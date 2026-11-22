@@ -1,7 +1,7 @@
 use glass_design::prelude::*;
 use leptos::prelude::*;
 
-/// 外观分区：颜色井、取色器、文件选择、拖放。
+/// 外观分区：玻璃效果档位、颜色井、取色器、文件选择、拖放。
 #[component]
 pub fn AppearancePage() -> impl IntoView {
     // —— 颜色 ——
@@ -26,6 +26,18 @@ pub fn AppearancePage() -> impl IntoView {
                     <p class="c-subtitle" style="white-space:normal">
                         "颜色井、取色器、文件选择与拖放：值都在调用方手里，控件只上报。"
                     </p>
+                </div>
+
+                <div class="l-stack l-stack--3">
+                    <SectionTitle>"玻璃效果"</SectionTitle>
+                    <Card>
+                        <div class="l-pad l-stack l-stack--3">
+                            <GlassEffectsSetting/>
+                            <span class="c-subtitle" style="white-space:normal">
+                                "写 <html data-gd-effects>，偏好存 localStorage。切到深色主题再点开下拉：浮层由库自绘，颜色走主题令牌。"
+                            </span>
+                        </div>
+                    </Card>
                 </div>
 
                 <div class="l-stack l-stack--3">

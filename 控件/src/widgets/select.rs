@@ -8,7 +8,10 @@ use wasm_bindgen::JsCast;
 use crate::base::anchor::{self, AnchorSpec, AnchorWatch};
 use crate::base::i18n::t;
 use crate::base::icon::{Icon, IconName};
-use crate::base::overlay::{schedule, OverlayHost, OverlayId, OverlayKind};
+use crate::base::overlay::{
+    active_element, focus_is_free, schedule, OverlayHost, OverlayId, OverlayKind,
+};
+use crate::widgets::menu::{focus_edge, focus_first_item, move_focus, typeahead};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SelectOption {
@@ -45,6 +48,8 @@ pub fn Select(
     let layer = RwSignal::new(None::<OverlayId>);
     // 跟随句柄：关闭时 take 掉，Drop 自动解绑滚动 / resize / 尺寸监听。
     let watch = StoredValue::new_local(None::<AnchorWatch>);
+    // 连打字母定位。与 Menu 共用实现：面板项带 data-label，按前缀找下一项。
+    let typeahead_buf = StoredValue::new_local((String::new(), 0.0f64));
     // Portal 的 children 必须是 `Fn`：捕获的句柄必须 Copy，否则内层闭包每次
     // 构造都会把捕获值 move 出去，整个组件视图就退化成 FnOnce。
     let options_for_menu = StoredValue::new_local(options.clone());
@@ -61,6 +66,13 @@ pub fn Select(
 
     // 关闭只有一条路：出栈 + 收起。点外、选中、Esc（host 回调）都走这里。
     let close = move || {
+        // 焦点只在「还在自己面板里 / 已经落到 body」时还给触发器：点外跳到别的
+        // 输入框时别抢焦点。原生 <select> 关闭后焦点也是留在触发器上的。
+        let own = panel_ref
+            .try_get_untracked()
+            .flatten()
+            .map(|p| p.unchecked_into::<web_sys::Node>());
+        let restore = focus_is_free(own.as_ref());
         // 先收起、再出栈：面板的 style 闭包依赖 open，先关掉能保证随后的
         // 栈变化只会重写成 `display:none`，不会擦掉已经写好的坐标。
         open.set(false);
@@ -68,6 +80,11 @@ pub fn Select(
         if let Some(id) = layer.get_untracked() {
             host.remove(id);
             layer.set(None);
+        }
+        if restore {
+            if let Some(trigger) = trigger_ref.try_get_untracked().flatten() {
+                let _ = trigger.focus();
+            }
         }
     };
     let dismiss = Callback::new(move |_| close());
@@ -129,6 +146,9 @@ pub fn Select(
             }
             let spec = AnchorSpec::dropdown();
             anchor::place_and_apply(&anchor_el, &panel, spec);
+            // 键盘流：打开后焦点落到已勾选项（没有就第一项）。停在容器上读屏
+            // 不会念出任何一项，停在触发器上方向键也不会有反应。
+            focus_first_item(panel.unchecked_ref());
             // 锚点被滚出视口就收起：留一个挂在屏幕外的面板没有意义。
             let on_gone: Rc<dyn Fn()> = Rc::new(move || close());
             watch.set_value(Some(anchor::watch(anchor_el, panel.into(), spec, Some(on_gone))));
@@ -251,6 +271,37 @@ pub fn Select(
                         data-state=move || open.get().then_some("open")
                         node_ref=panel_ref
                         style=panel_style
+                        on:keydown=move |ev: web_sys::KeyboardEvent| {
+                            // 与 Menu 同一套键盘流。自绘面板没有原生 <select> 的
+                            // 系统语义，方向键 / Home/End / Enter / typeahead 得自己给。
+                            if ev.is_composing() || ev.key_code() == 229 {
+                                return;
+                            }
+                            let Some(panel) = panel_ref.get() else { return; };
+                            let panel: &web_sys::HtmlElement = panel.unchecked_ref();
+                            match ev.key().as_str() {
+                                "ArrowDown" => { ev.prevent_default(); move_focus(panel, 1); }
+                                "ArrowUp" => { ev.prevent_default(); move_focus(panel, -1); }
+                                "Home" => { ev.prevent_default(); focus_edge(panel, false); }
+                                "End" => { ev.prevent_default(); focus_edge(panel, true); }
+                                "Enter" | " " | "Spacebar" => {
+                                    let Some(active) = active_element() else { return; };
+                                    let node: &web_sys::Node = active.unchecked_ref();
+                                    if !panel.contains(Some(node)) { return; }
+                                    ev.prevent_default();
+                                    // 触发项自己的 on:click：选中 → on_change → close。
+                                    let _ = active.click();
+                                }
+                                // 不 preventDefault：close 会把焦点还给触发器，Tab 再从触发器往后走。
+                                "Tab" => close(),
+                                key if key.chars().count() == 1
+                                    && !ev.meta_key() && !ev.ctrl_key() && !ev.alt_key() =>
+                                {
+                                    typeahead(panel, &typeahead_buf, key);
+                                }
+                                _ => {}
+                            }
+                        }
                     >
                         {items}
                     </div>

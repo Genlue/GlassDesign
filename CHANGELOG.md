@@ -4,6 +4,19 @@
 
 规则：新增 prop / 组件 = minor；改 props 形状、删组件、改 DOM 或键盘契约、改贴图尺寸 = major；CSS 变量改名先加别名再删。
 
+## [0.10.2] - 2026-11-22
+
+### Fixed
+
+- **深色主题下 `GlassEffectsSetting` 的下拉几乎白底白字。** 原生 `<select>` 的触发器会跟 `color-scheme: dark` 走，展开列表却由 WebView2 绘制 —— 白色面板配上从页面继承来的浅色文字，只有系统高亮的当前项看得清；`<select>` 本身和祖先链上的 computed `color-scheme` 都管不到这个弹层。组件改用库内 `Select`：浮层 `Portal` 到 `<body>`，面板和条目全部取 `--surface-*` / `--text-*` 主题令牌，不再把深色可读性交给浏览器自绘菜单。
+- **`Select` 补齐键盘语义**。自绘面板没有原生 `<select>` 白送的系统级交互；现在打开后焦点落在当前选中项（没有则第一项），`↑/↓` 漫游、`Home/End` 跳转、`Enter/空格` 选中、单字符 typeahead、`Tab` 收起并把焦点还给触发器。复用 `Menu` 里已验证过的那套焦点工具（`enabled_items` / `focus_first_item` / `move_focus` / `typeahead`），改成 `pub(crate)` 共享，不在 `Select` 里复制一份。
+
+### 兼容性
+
+- 按补丁发：公开 props、组件与 `effects()` / `set_effects()` / `save_effects_preference()` / `restore_effects_preference()` 契约都没变；值仍由 `localStorage`（`glass-design:effects`）受控，三档文案仍随 `t()` 切语言，键盘能力是补齐而不是删减。
+- 内部 DOM 变了：`.c-glass-effects-setting__select`（原生 `<select>`）随实现一起消失，外层 `<label>` 换成 `<div>`，控件是 `Select` 的 `.c-btn` 触发器 + Portal 面板。宿主若给外观页写过命中旧类的自定义样式，改挂 `.c-glass-effects-setting__control .c-select`。`Select` 的浮层走 `OverlayHost::use_or_provide()`，`bootstrap()` / `AppShell` 已提供，单独挂载会自己 provide。
+- 接入手册 `docs/05-接入手册.md` §5 记录了 WebView2 这条限制：宿主自己写外观页时也别用原生 `<select>`。
+
 ## [0.10.1] - 2026-11-22
 
 ### Fixed

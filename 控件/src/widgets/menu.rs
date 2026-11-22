@@ -160,7 +160,7 @@ fn direct_child(panel: &web_sys::HtmlElement, node: &web_sys::Node) -> Option<we
 ///
 /// 必须只看直接子项：子菜单是 body 下的兄弟节点，本来就不会混进来；但一旦有人把
 /// 子菜单嵌回面板，`query_selector_all` 会把孙项也捞出来，所以在源头就按 children 过滤。
-fn enabled_items(panel: &web_sys::HtmlElement) -> Vec<web_sys::HtmlElement> {
+pub(crate) fn enabled_items(panel: &web_sys::HtmlElement) -> Vec<web_sys::HtmlElement> {
     let children = panel.children();
     let mut out = Vec::new();
     for i in 0..children.length() {
@@ -178,7 +178,7 @@ fn enabled_items(panel: &web_sys::HtmlElement) -> Vec<web_sys::HtmlElement> {
     out
 }
 
-fn focus_item(el: &web_sys::HtmlElement) {
+pub(crate) fn focus_item(el: &web_sys::HtmlElement) {
     let _ = el.focus();
 }
 
@@ -187,7 +187,7 @@ fn focus_item(el: &web_sys::HtmlElement) {
 ///    而不是误高亮第一项让人以为默认选了第一个。
 /// 2. 容器虽然带 tabindex="-1"，但焦点停在容器上时读屏不会念出任何一项，
 ///    用户还得先按一次 ↓ 才知道菜单里有什么。
-fn focus_first_item(panel: &web_sys::HtmlElement) {
+pub(crate) fn focus_first_item(panel: &web_sys::HtmlElement) {
     let items = enabled_items(panel);
     if let Some(selected) = items.iter().find(|el| {
         el.get_attribute("aria-checked").as_deref() == Some("true")
@@ -199,7 +199,7 @@ fn focus_first_item(panel: &web_sys::HtmlElement) {
     }
 }
 
-fn move_focus(panel: &web_sys::HtmlElement, delta: i32) {
+pub(crate) fn move_focus(panel: &web_sys::HtmlElement, delta: i32) {
     let list = enabled_items(panel);
     if list.is_empty() {
         return;
@@ -227,7 +227,7 @@ fn move_focus(panel: &web_sys::HtmlElement, delta: i32) {
     focus_item(&list[next as usize]);
 }
 
-fn focus_edge(panel: &web_sys::HtmlElement, last: bool) {
+pub(crate) fn focus_edge(panel: &web_sys::HtmlElement, last: bool) {
     let list = enabled_items(panel);
     if let Some(el) = if last { list.last() } else { list.first() } {
         focus_item(el);
@@ -236,7 +236,11 @@ fn focus_edge(panel: &web_sys::HtmlElement, last: bool) {
 
 /// 连打字母定位。缓冲与时间戳都放在面板自己的 StoredValue 里 ——
 /// 子菜单各自一份，不会出现「在子菜单里打字却跳到父菜单项」。
-fn typeahead(panel: &web_sys::HtmlElement, buf: &StoredValue<(String, f64), LocalStorage>, ch: &str) {
+pub(crate) fn typeahead(
+    panel: &web_sys::HtmlElement,
+    buf: &StoredValue<(String, f64), LocalStorage>,
+    ch: &str,
+) {
     let now = js_sys::Date::now();
     let (mut acc, last) = buf.get_value();
     if now - last > TYPEAHEAD_WINDOW_MS {

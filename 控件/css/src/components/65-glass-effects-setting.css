@@ -1,6 +1,8 @@
 /* ==========================================================================
    65. 玻璃效果设置项（GlassEffectsSetting）
-   —— 原生 <select>：不依赖浮层栈，放在任何页面上下文都能渲染
+   —— 下拉走库内 Select 的自绘浮层，颜色全取主题令牌。
+      原生 <select> 的展开列表由 WebView2 绘制：深色主题下是白底 + 继承页面的
+      浅色文字，触发器上的 color-scheme: dark 管不到那个弹层（见 docs/05）。
    ========================================================================== */
 
 .c-glass-effects-setting {
@@ -16,25 +18,13 @@
   font-size: var(--fs-13);
 }
 
-.c-glass-effects-setting__select {
-  box-sizing: border-box;
-  min-height: 28px;
+.c-glass-effects-setting__control {
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 100%;
-  padding: 0 var(--s-4);
-  color: inherit;
-  font: inherit;
-  font-size: var(--fs-12);
-  background: var(--surface-control);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  transition: background-color var(--dur-1) var(--ease-out);
 }
 
-.c-glass-effects-setting__select:hover {
-  background: var(--surface-control-hover);
-}
-
-.c-glass-effects-setting__select:focus-visible {
-  outline: 3px solid var(--accent-ring);
-  outline-offset: 1px;
+/* Select 的宽度是内联的 px 档位；窄外观页里让它随容器收，别把整行撑出去。 */
+.c-glass-effects-setting__control .c-select {
+  max-width: 100%;
 }
