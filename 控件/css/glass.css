@@ -85,7 +85,12 @@
      --------------------------------------------------------------------- */
   --surface-window: #ffffff;
   --surface-content: #ffffff;
+  /* 兜底表面：性能优先 / 局部 data-gd-solid / 系统“减少透明度”共用它。
+     用 light-dark() 跟随**使用处**的 color-scheme —— 浅色应用里的局部暗色舞台
+     （沉浸播放、看图、演示模式等，元素上写了 color-scheme: dark）也能拿到暗色兜底，
+     不会在暗底上突然出现一块白胶囊。前一行是旧引擎的静态回退。 */
   --surface-elevated: #ffffff;
+  --surface-elevated: light-dark(#ffffff, #26262a);
   --surface-sunken: #f5f5f7;
 
   --surface-card: #ffffff;
