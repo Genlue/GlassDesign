@@ -29,7 +29,7 @@
 use leptos::prelude::*;
 
 use crate::base::i18n::{provide_locale, Locale};
-use crate::base::install::install;
+use crate::base::install::{install, restore_effects_preference};
 use crate::base::overlay::OverlayHost;
 use crate::base::theme::{Theme, ThemeMode};
 
@@ -66,6 +66,8 @@ impl Default for BootstrapOptions {
 /// 它是 `bootstrap()` 内部用的那一层，也可以直接写进自己的根节点。
 #[component]
 pub fn GlassApp(children: Children) -> impl IntoView {
+    // 先恢复玻璃档位再注入样式：属性在第一帧就位，不会先画一帧 Auto 再跳档。
+    restore_effects_preference();
     install();
     let _theme = Theme::provide();
     let _host = OverlayHost::use_or_provide();
@@ -87,13 +89,15 @@ where
 
 /// 与 [`bootstrap`] 相同，但默认值可改。
 ///
-/// 顺序是有意的：先把样式落进 DOM，再挂载 —— 挂载过程里组件量尺寸
-/// （胶囊贴图、波浪条）时样式已经在位，不会拿一帧裸 HTML 去算。
+/// 顺序是有意的：先恢复玻璃档位、再把样式落进 DOM，最后挂载 —— 挂载过程里组件量尺寸
+/// （胶囊贴图、波浪条）时样式已经在位，不会拿一帧裸 HTML 去算；档位也已经在位，
+/// 低配设备不会先吃到一帧 SVG 折射。
 pub fn bootstrap_with<F, N>(app: F, opts: BootstrapOptions)
 where
     F: FnOnce() -> N + 'static,
     N: IntoView + 'static,
 {
+    restore_effects_preference();
     if opts.install {
         install();
     }

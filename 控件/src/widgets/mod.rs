@@ -20,6 +20,7 @@ pub mod field;
 pub mod file_picker;
 pub mod form;
 pub mod form_field;
+pub mod glass_effects_setting;
 pub mod inline_message;
 pub mod inspector;
 pub mod list;

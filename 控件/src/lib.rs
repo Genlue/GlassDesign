@@ -23,7 +23,9 @@ pub mod prelude {
     pub use crate::base::i18n::{fill, provide_locale, t, Locale, Strings};
     pub use crate::base::icon::{Icon, IconName, ICON_COUNT};
     pub use crate::base::install::{
-        glass_defs_svg, install, install_with, styles_css, InstallConfig, InstallReport, VERSION,
+        effects, glass_defs_svg, install, install_with, restore_effects_preference,
+        save_effects_preference, set_effects, styles_css, GlassEffects, InstallConfig,
+        InstallReport, VERSION,
     };
     pub use crate::base::overlay::{OverlayHost, OverlayId, OverlayKind, Z_TOAST};
     pub use crate::base::scrollbar::{attach as attach_scrollbar, ScrollbarHandle};
@@ -56,6 +58,7 @@ pub mod prelude {
     pub use crate::widgets::file_picker::{DropZone, FileItem, FilePicker};
     pub use crate::widgets::form::{Form, FormActions};
     pub use crate::widgets::form_field::FormField;
+    pub use crate::widgets::glass_effects_setting::GlassEffectsSetting;
     pub use crate::widgets::inline_message::{InlineMessage, Tone};
     pub use crate::widgets::inspector::{Inspector, Outline, OutlineItem, PropList, PropRow};
     pub use crate::widgets::list::{List, ListItem, ListSelection};

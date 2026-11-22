@@ -1,6 +1,6 @@
 /* 由 scripts/build-css.mjs 生成，请勿手改。
-   源：控件/css/src/{tokens,optics,base,layout,components}.css
-   顺序是契约：tokens → base → layout → components（64 个分区）→ optics（各面最终参数，必须最后）。 */
+   源：控件/css/src/{tokens,optics,base,layout,components,effects}.css
+   顺序是契约：tokens → base → layout → components（65 个分区）→ optics（各面最终参数）→ effects（降级兜底，必须最后）。 */
 
 /* ===== tokens.css ===== */
 /* ==========================================================================
@@ -11405,127 +11405,127 @@ html[data-resizing] {
 }
 
 @supports (backdrop-filter: url(#gd-glass-capsule-34)) {
-  :root:has(#gd-glass-capsule-34) .c-capsule--round {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-34);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-capsule-34) .c-capsule--round::before,
-  :root:has(#gd-glass-capsule-34) .c-capsule--round::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
-  :root:has(#gd-glass-capsule-112) .c-capsule[data-size="112"] {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-112);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-capsule-112) .c-capsule[data-size="112"]::before,
-  :root:has(#gd-glass-capsule-112) .c-capsule[data-size="112"]::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
-  :root:has(#gd-glass-capsule-180) .c-capsule[data-size="180"] {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-180);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-capsule-180) .c-capsule[data-size="180"]::before,
-  :root:has(#gd-glass-capsule-180) .c-capsule[data-size="180"]::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
-  :root:has(#gd-glass-thumb) .c-slider__thumb {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-thumb) .c-slider__thumb:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-thumb);
   }
 
-  :root:has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"] {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-panel-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-panel-320x220);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]::before,
-  :root:has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
-  :root:has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"] {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-panel-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-panel-480x320);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]::before,
-  :root:has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
-  :root:has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"] {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-panel-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-panel-640x420);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]::before,
-  :root:has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
-  :root:has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"] {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-menu-240x200);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]::before,
-  :root:has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
-  :root:has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"] {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-menu-240x280);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]::before,
-  :root:has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
-  :root:has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"] {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-sheet-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-sheet-520x360);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]::before,
-  :root:has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
-  :root:has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"] {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(calc(10px + 26px * var(--lg)) * var(--glass-blur-k, 0.9))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-toast-320x34);
     /* Once the SVG takes over the optical layer, don't draw two coatings. */
     background: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]::before,
-  :root:has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]::after {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *)::before,
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 }
@@ -12473,6 +12473,49 @@ html[data-resizing] {
 }
 
 
+/* ===== components/65-glass-effects-setting.css ===== */
+/* ==========================================================================
+   65. 玻璃效果设置项（GlassEffectsSetting）
+   —— 原生 <select>：不依赖浮层栈，放在任何页面上下文都能渲染
+   ========================================================================== */
+
+.c-glass-effects-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  color: var(--text-primary);
+}
+
+.c-glass-effects-setting__label {
+  font-size: var(--fs-13);
+}
+
+.c-glass-effects-setting__select {
+  box-sizing: border-box;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 0 var(--s-4);
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-12);
+  background: var(--surface-control);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.c-glass-effects-setting__select:hover {
+  background: var(--surface-control-hover);
+}
+
+.c-glass-effects-setting__select:focus-visible {
+  outline: 3px solid var(--accent-ring);
+  outline-offset: 1px;
+}
+
+
 
 /* ===== optics.css ===== */
 /* 由 scripts/build-optics.mjs 生成，请勿手改。
@@ -12651,5 +12694,64 @@ html[data-resizing] {
   --lg-sheen: 0.1;
   --lg-sheen-depth: 7;
   --glass-blur-k: 1;
+}
+
+
+/* ===== effects.css ===== */
+/* ==========================================================================
+   玻璃效果兜底（必须排在 optics 之后）
+   --------------------------------------------------------------------------
+   四个触发源，效果只会更弱，不会更强：
+   1. 用户在设置项选了「性能优先」→ <html data-gd-effects="solid">
+   2. 局部退出玻璃 → [data-gd-solid]（Portal 不继承祖先属性，需要时设在浮层节点上）
+   3. 系统「减少透明度」
+   4. 引擎不支持 backdrop-filter
+   前三条共用同一份不透明表面；第 4 条不写 !important，允许后续覆写。
+   ========================================================================== */
+
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq) {
+  background: var(--surface-elevated) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil)::before,
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil)::after {
+  display: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 封面上那排跳动柱靠后景模糊保证白色可见；没有后景处理时换成黑底。 */
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *).c-cover__eq {
+  background: #000 !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq) {
+    background: var(--surface-elevated) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .c-topveil::before,
+  .c-topveil::after {
+    display: none;
+  }
+  .c-cover__eq {
+    background: #000 !important;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq) {
+    background: var(--surface-elevated);
+  }
+  .c-topveil::before,
+  .c-topveil::after {
+    display: none;
+  }
+  .c-cover__eq {
+    background: #000;
+  }
 }
 

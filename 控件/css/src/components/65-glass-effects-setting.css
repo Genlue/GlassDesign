@@ -1,0 +1,40 @@
+/* ==========================================================================
+   65. 玻璃效果设置项（GlassEffectsSetting）
+   —— 原生 <select>：不依赖浮层栈，放在任何页面上下文都能渲染
+   ========================================================================== */
+
+.c-glass-effects-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  color: var(--text-primary);
+}
+
+.c-glass-effects-setting__label {
+  font-size: var(--fs-13);
+}
+
+.c-glass-effects-setting__select {
+  box-sizing: border-box;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 0 var(--s-4);
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-12);
+  background: var(--surface-control);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.c-glass-effects-setting__select:hover {
+  background: var(--surface-control-hover);
+}
+
+.c-glass-effects-setting__select:focus-visible {
+  outline: 3px solid var(--accent-ring);
+  outline-offset: 1px;
+}

@@ -4,6 +4,38 @@
 
 规则：新增 prop / 组件 = minor；改 props 形状、删组件、改 DOM 或键盘契约、改贴图尺寸 = major；CSS 变量改名先加别名再删。
 
+## [0.10.0] - 2026-11-22
+
+新增「玻璃效果」三档性能开关：同一套控件在低配机器上可以只留 CSS 模糊，或彻底关掉后景处理。
+
+### Added
+
+- **`GlassEffects` 与四个入口**。`effects()` 读当前档位、`set_effects()` 临时切档不记忆、
+  `save_effects_preference()` 切档并写 localStorage、`restore_effects_preference()` 在挂载前恢复。
+  档位只写 `<html data-gd-effects>`：不重建组件，也不动焦点、键盘与动画语义。
+  `GlassEffects::from_value()` 本版起公开，宿主不必自己解析字符串。
+- **`GlassEffectsSetting` 控件**。原生 `<select>`，不依赖浮层栈，放进「外观」页即可；
+  选择即时生效，刷新后由 `bootstrap` 系列恢复。
+- **`css/src/effects.css`**。把「性能优先」「局部 `data-gd-solid`」「系统减少透明度」
+  「引擎不支持 `backdrop-filter`」四种情况统一压成不透明面，并隐藏顶部雾帘；
+  封面的均衡器条在没有后景处理时换黑底，保住白色柱子的对比度。
+
+### Changed
+
+- `bootstrap()` / `bootstrap_with()` / `<GlassApp>` 在注入样式**之前**恢复上次档位：
+  低配机器不会先画一帧 SVG 折射再跳档。
+- 固定档的折射选择器加了 `:not([data-gd-effects="blur"], [data-gd-effects="solid"])`
+  与 `:not([data-gd-solid], [data-gd-solid] *)` 门控，由 `scripts/build-glass.mjs` 生成。
+- `scripts/build-css.mjs` 的合成顺序变为 `tokens → base → layout → components → optics → effects`，
+  `effects.css` 必须在最后：它靠 `!important` 收口，排在 optics 之前会被逐面覆写。
+
+### 消费方要做什么
+
+- **不接设置项**：行为不变，默认仍是 `Auto`。
+- **接设置项**：在外观页放 `<GlassEffectsSetting/>`；自定义 UI 调 `save_effects_preference()`。
+- **自定义材质**：库只处理自己的 `.c-*` 面；项目自有的磨砂背景（例如侧栏）需要自己跟随
+  `:root[data-gd-effects="solid"]` 降级，否则「性能优先」只生效一半。
+
 ## [0.8.3] - 2026-11-17
 
 修一个 0.8.1 引入的回归：滑块拇指和进度条脱节。

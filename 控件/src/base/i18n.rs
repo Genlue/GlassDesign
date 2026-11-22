@@ -183,6 +183,16 @@ pub struct Strings {
     /* -------------------------------------------------------------------- 校验 */
     /// 必填模板：`{name}` 不能为空。**本批未接线**：表单校验文案目前由调用方给。
     pub required_fmt: &'static str,
+
+    /* ---------------------------------------------------------------- 外观与性能 */
+    /// 玻璃效果设置项的名字。
+    pub glass_effects_label: &'static str,
+    /// 完整效果：允许固定档走静态 SVG 折射。
+    pub glass_effects_auto: &'static str,
+    /// 仅模糊：关掉折射，只留 CSS 背景模糊。
+    pub glass_effects_blur: &'static str,
+    /// 性能优先：不透明面，关掉库内后景滤镜。
+    pub glass_effects_solid: &'static str,
 }
 
 impl Strings {
@@ -264,6 +274,11 @@ impl Strings {
         list_sep: "；",
 
         required_fmt: "{name}不能为空",
+
+        glass_effects_label: "玻璃效果",
+        glass_effects_auto: "完整效果",
+        glass_effects_blur: "仅模糊",
+        glass_effects_solid: "性能优先",
     };
 
     /// English。
@@ -344,6 +359,11 @@ impl Strings {
         list_sep: "; ",
 
         required_fmt: "{name} is required",
+
+        glass_effects_label: "Glass effects",
+        glass_effects_auto: "Full effects",
+        glass_effects_blur: "Blur only",
+        glass_effects_solid: "Prioritize performance",
     };
 
     /// 按语言取表。`const` 是有意的：调用方可以在常量里挑一张表。

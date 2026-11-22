@@ -130,7 +130,11 @@ ${built.map((b) => b.filter).join('\n')}
 
 // Keep the material base until the corresponding inline definition is available.
 // In particular, a missing asset must not replace blur with a broken url() filter.
-const optical = (b) => `:root:has(#gd-glass-${b.id}) ${b.css}`;
+// 两档性能开关：选了 blur / solid 就不再引用静态 SVG（退回 CSS 模糊或不透明面）；
+// 局部 data-gd-solid 同样让这个元素及其子树退出折射。
+const NOSVG = ':root:not([data-gd-effects="blur"], [data-gd-effects="solid"])';
+const SOLID = ':not([data-gd-solid], [data-gd-solid] *)';
+const optical = (b) => `${NOSVG}:has(#gd-glass-${b.id}) ${b.css}${SOLID}`;
 const css = `/* 由 scripts/build-glass.mjs 生成，请勿手改。
    静态 SVG filter：位移 + 高光贴图在构建期算好，运行时没有 JavaScript。 */
 ${built.map((b) => {

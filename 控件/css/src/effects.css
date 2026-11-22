@@ -1,0 +1,56 @@
+/* ==========================================================================
+   玻璃效果兜底（必须排在 optics 之后）
+   --------------------------------------------------------------------------
+   四个触发源，效果只会更弱，不会更强：
+   1. 用户在设置项选了「性能优先」→ <html data-gd-effects="solid">
+   2. 局部退出玻璃 → [data-gd-solid]（Portal 不继承祖先属性，需要时设在浮层节点上）
+   3. 系统「减少透明度」
+   4. 引擎不支持 backdrop-filter
+   前三条共用同一份不透明表面；第 4 条不写 !important，允许后续覆写。
+   ========================================================================== */
+
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq) {
+  background: var(--surface-elevated) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil)::before,
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil)::after {
+  display: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 封面上那排跳动柱靠后景模糊保证白色可见；没有后景处理时换成黑底。 */
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *).c-cover__eq {
+  background: #000 !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq) {
+    background: var(--surface-elevated) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .c-topveil::before,
+  .c-topveil::after {
+    display: none;
+  }
+  .c-cover__eq {
+    background: #000 !important;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq) {
+    background: var(--surface-elevated);
+  }
+  .c-topveil::before,
+  .c-topveil::after {
+    display: none;
+  }
+  .c-cover__eq {
+    background: #000;
+  }
+}
