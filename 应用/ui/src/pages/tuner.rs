@@ -8,7 +8,8 @@
 //!    `--lg-dispersion` / `--lg-stroke-alpha` / `--lg-vibrancy` / `--hl-bottom`
 //!    是 CSS 真读的，拖了立刻变；而 `--lg-band` / `--lg-amount` / `--lg-depth` /
 //!    `--lg-stroke-half` / `--lg-stroke-feather` / `--lg-falloff` / `--lg-light` /
-//!    `--lg-sheen` / `--lg-sheen-depth` 会被 `build-glass.mjs` 烘进位移与高光贴图，
+//!    `--lg-sheen` / `--lg-sheen-depth` / `--lg-corner-gap` / `--lg-dark-width` /
+//!    `--lg-dark-alpha` / `--lg-corner-k` 会被 `build-glass.mjs` 烘进位移与高光贴图，
 //!    运行期改它们没有任何效果 —— 所以只读展示，不放假滑块。
 //! 3. **初值从 DOM 实测。** 每块面的参数不是写死在这里，而是现场建一个探针元素、
 //!    读 `getComputedStyle`。所以打开页面不会有任何视觉变化，只有拖过的那些参数
@@ -59,7 +60,7 @@ const KNOBS: [Knob; 8] = [
 ];
 
 /// 烘进贴图的参数：只读展示，改了要重跑 build-glass。
-const BAKED: [(&str, &str); 9] = [
+const BAKED: [(&str, &str); 13] = [
     ("--lg-band", "折射带宽"),
     ("--lg-amount", "折射位移"),
     ("--lg-depth", "透镜深度"),
@@ -69,6 +70,10 @@ const BAKED: [(&str, &str); 9] = [
     ("--lg-light", "光源角"),
     ("--lg-sheen", "镜面光泽"),
     ("--lg-sheen-depth", "光泽深度"),
+    ("--lg-corner-gap", "高光内敛"),
+    ("--lg-dark-width", "黑线宽度"),
+    ("--lg-dark-alpha", "黑线浓度"),
+    ("--lg-corner-k", "圆角连续度"),
 ];
 
 const NS: usize = SURFACES.len();
@@ -284,7 +289,7 @@ pub fn TunerPage() -> impl IntoView {
                     <Card>
                         <div class="l-pad l-stack l-stack--4">
                             <p class="c-caption" style="white-space:normal">
-                                "这九项在构建期被烘进位移图与高光贴图，运行期改 CSS 变量没有效果。"
+                                "这十三项在构建期被烘进位移图与高光贴图，运行期改 CSS 变量没有效果。"
                                 "要改：编辑 scripts/glass/glass-schema.js，重跑 build-optics 与 build-glass。"
                             </p>
                             {baked_rows}

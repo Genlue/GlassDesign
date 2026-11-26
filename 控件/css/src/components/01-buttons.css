@@ -194,3 +194,11 @@
   pointer-events: none;
 }
 
+/* 根治：.c-iconbtn[aria-pressed="true"] 特异度 (0,2,0) 高于 .c-iconbtn--on (0,1,0)，
+   带强调色实底的切换按钮在按下态会被覆盖成 var(--accent)，导致「蓝底蓝图标」整颗变蓝消失。
+   显式保证实心变体在 aria-pressed="true" 时仍保留 --text-on-accent 前景。 */
+.c-iconbtn--on[aria-pressed="true"],
+.c-iconbtn--on[aria-pressed="true"]:hover {
+  color: var(--text-on-accent);
+}
+

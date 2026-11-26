@@ -9,6 +9,14 @@ pub fn DataPage() -> impl IntoView {
         key: "name".to_string(),
         dir: SortDir::Asc,
     }));
+    let table_query = RwSignal::new(String::new());
+    let table_kind = RwSignal::new("all".to_string());
+    let table_kind_opts = vec![
+        SegmentedOption::new("all", "全部"),
+        SegmentedOption::new("设计", "设计"),
+        SegmentedOption::new("文档", "文档"),
+        SegmentedOption::new("图片", "图片"),
+    ];
 
     let items = vec![
         ListItem::new("1", "设计稿")
@@ -306,20 +314,61 @@ pub fn DataPage() -> impl IntoView {
                 </div>
 
                 <div class="l-stack l-stack--3">
-                    <SectionTitle>"数据表"</SectionTitle>
+                    <SectionTitle>"数据表 & 吸顶长胶囊栏"</SectionTitle>
+                    <StickyBar
+                        actions=Box::new(move || view! {
+                            <Button
+                                label="重置筛选"
+                                variant=ButtonVariant::Plain
+                                on_click=Callback::new(move |_| {
+                                    table_query.set(String::new());
+                                    table_kind.set("all".to_string());
+                                })
+                            />
+                        }.into_any())
+                    >
+                        <Segmented
+                            options=table_kind_opts.clone()
+                            value=Signal::derive(move || table_kind.get())
+                            on_change=Callback::new(move |v| table_kind.set(v))
+                        />
+                        <SearchField
+                            value=Signal::derive(move || table_query.get())
+                            placeholder="筛选名称或状态…"
+                            width=180
+                            on_input=Callback::new(move |v| table_query.set(v))
+                        />
+                    </StickyBar>
                     <Card>
                         <div class="l-pad">
                             <div class="l-stack l-stack--6">
                                 <div class="l-stack l-stack--3">
-                                    <p class="c-subtitle">"5 列 × 16 行：名称 / 大小可排序，类型列 140px 下限，多选（Ctrl/Cmd 切换、Shift 连选、Ctrl+A 全选）；↑/↓ 只移焦点，Space 切换选中。"</p>
+                                    <p class="c-subtitle">"5 列 × 16 行：名称 / 大小可排序，类型列 140px 下限，多选（Ctrl/Cmd 切换、Shift 连选、Ctrl+A 全选）；↑/↓ 只移焦点，Space 切换选中。向下滚动时上方筛选条会 Q 弹化身为顶栏下一行的吸顶长胶囊。"</p>
                                     <div style="width:720px;height:320px;display:grid">
-                                        <DataTable
-                                            columns=table_columns
-                                            rows=table_rows
-                                            selection=SelectionMode::Multiple
-                                            default_selected=vec!["t2".to_string()]
-                                            label="素材"
-                                        />
+                                        {move || {
+                                            let kind_filter = table_kind.get();
+                                            let q = table_query.get().trim().to_lowercase();
+                                            let filtered: Vec<DataTableRow> = table_rows
+                                                .iter()
+                                                .filter(|r| {
+                                                    let kind_ok = kind_filter == "all"
+                                                        || r.cells.get(1).map(|c| c == &kind_filter).unwrap_or(false);
+                                                    let q_ok = q.is_empty()
+                                                        || r.cells.iter().any(|c| c.to_lowercase().contains(&q));
+                                                    kind_ok && q_ok
+                                                })
+                                                .cloned()
+                                                .collect();
+                                            view! {
+                                                <DataTable
+                                                    columns=table_columns.clone()
+                                                    rows=filtered
+                                                    selection=SelectionMode::Multiple
+                                                    default_selected=vec!["t2".to_string()]
+                                                    label="素材"
+                                                />
+                                            }
+                                        }}
                                     </div>
                                 </div>
                                 <div class="l-stack l-stack--3">

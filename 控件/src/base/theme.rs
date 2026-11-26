@@ -18,6 +18,15 @@ impl ThemeMode {
             Self::System => "system",
         }
     }
+
+    /// 单按钮三态轮换顺序：浅色 → 深色 → 跟随系统 → 浅色。
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Light => Self::Dark,
+            Self::Dark => Self::System,
+            Self::System => Self::Light,
+        }
+    }
 }
 
 /// 全局主题。只写 CSS 变量与根属性，不产生任何样式规则。
@@ -66,6 +75,13 @@ impl Theme {
 
     pub fn set_mode(&self, mode: ThemeMode) {
         self.mode.set(mode);
+    }
+
+    /// 按「浅色 → 深色 → 跟随系统」轮换主题模式，并返回切换后的模式。
+    pub fn cycle_mode(&self) -> ThemeMode {
+        let next = self.mode.get_untracked().next();
+        self.set_mode(next);
+        next
     }
 
     pub fn set_accent(&self, hex: &'static str) {
@@ -224,4 +240,16 @@ fn apply_accent(style: &web_sys::CssStyleDeclaration, hex: &str, resolved: &str)
             "#ffffff"
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_mode_cycles_light_dark_system() {
+        assert_eq!(ThemeMode::Light.next(), ThemeMode::Dark);
+        assert_eq!(ThemeMode::Dark.next(), ThemeMode::System);
+        assert_eq!(ThemeMode::System.next(), ThemeMode::Light);
+    }
 }

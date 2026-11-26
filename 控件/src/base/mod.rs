@@ -5,6 +5,7 @@ pub mod i18n;
 pub mod id;
 pub mod install;
 pub mod overlay;
+pub mod scroll_guard;
 pub mod scrollbar;
 pub mod theme;
 pub mod types;

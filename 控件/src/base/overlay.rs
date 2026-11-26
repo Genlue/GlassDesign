@@ -292,6 +292,17 @@ impl OverlayHost {
                 .any(|panel| panel.contains(Some(target)))
         })
     }
+
+    /// 当前是否仍有挂在 `id` 下面的活跃子浮层（未进入退场态）。
+    ///
+    /// 悬停展开型容器里放 `Select` / `Menu` 时，指针移进子面板会触发父面板的
+    /// `pointerleave`；用它判断「子浮层还开着」，避免悬停关闭计时器把父容器收掉。
+    pub(crate) fn has_descendant(&self, id: OverlayId) -> bool {
+        self.entries.with_untracked(|list| {
+            list.iter()
+                .any(|e| e.id != id && !e.closing && chain(list, e.id).contains(&id))
+        })
+    }
 }
 
 /// 当前组件树属于哪个浮层：`push_adopted` 用它给新层填 `parent`。

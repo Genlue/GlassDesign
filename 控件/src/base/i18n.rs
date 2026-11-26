@@ -48,6 +48,8 @@ pub struct Strings {
     pub dialog_label: &'static str,
     /// 气泡的 `aria-label` 兜底。
     pub popover_label: &'static str,
+    /// 原位扩展卡的 `aria-label` 兜底。
+    pub expand_card_label: &'static str,
     /// 流程面板的 `aria-label` 兜底。
     pub sheet_label: &'static str,
     /// 抽屉的 `aria-label` 兜底。
@@ -66,6 +68,10 @@ pub struct Strings {
     /* -------------------------------------------------------------------- 动作 */
     /// 关闭。浮层右上角的关闭按钮。
     pub close: &'static str,
+    /// 固定原位扩展卡（悬停预览锁定为常驻）。
+    pub pin: &'static str,
+    /// 取消固定原位扩展卡。
+    pub unpin: &'static str,
     /// 取消。**本批未接线**：`FormActions` 的兜底还没迁（不在本批清单里）。
     pub cancel: &'static str,
     /// 确定。**本批未接线**，理由同上。
@@ -193,6 +199,16 @@ pub struct Strings {
     pub glass_effects_blur: &'static str,
     /// 性能优先：不透明面，关掉库内后景滤镜。
     pub glass_effects_solid: &'static str,
+
+    /* ---------------------------------------------------------------- 主题切换 */
+    /// 浅色主题。
+    pub theme_light: &'static str,
+    /// 深色主题。
+    pub theme_dark: &'static str,
+    /// 跟随系统主题。
+    pub theme_system: &'static str,
+    /// 单按钮三态主题切换提示模板：`主题：{cur}（点击切换为{next}）`。
+    pub theme_cycle_fmt: &'static str,
 }
 
 impl Strings {
@@ -207,6 +223,7 @@ impl Strings {
         menu_label: "菜单",
         dialog_label: "对话框",
         popover_label: "浮层",
+        expand_card_label: "扩展信息",
         sheet_label: "流程面板",
         drawer_label: "抽屉",
         table_label: "数据表",
@@ -216,6 +233,8 @@ impl Strings {
         file_picker_label: "选择文件",
 
         close: "关闭",
+        pin: "固定面板",
+        unpin: "取消固定",
         cancel: "取消",
         confirm: "确定",
         today: "今天",
@@ -279,6 +298,11 @@ impl Strings {
         glass_effects_auto: "完整效果",
         glass_effects_blur: "仅模糊",
         glass_effects_solid: "性能优先",
+
+        theme_light: "浅色",
+        theme_dark: "深色",
+        theme_system: "跟随系统",
+        theme_cycle_fmt: "主题：{cur}（点击切换为{next}）",
     };
 
     /// English。
@@ -292,6 +316,7 @@ impl Strings {
         menu_label: "Menu",
         dialog_label: "Dialog",
         popover_label: "Popover",
+        expand_card_label: "Expanded card",
         sheet_label: "Sheet",
         drawer_label: "Drawer",
         table_label: "Data table",
@@ -301,6 +326,8 @@ impl Strings {
         file_picker_label: "Choose files",
 
         close: "Close",
+        pin: "Pin panel",
+        unpin: "Unpin panel",
         cancel: "Cancel",
         confirm: "OK",
         today: "Today",
@@ -364,6 +391,11 @@ impl Strings {
         glass_effects_auto: "Full effects",
         glass_effects_blur: "Blur only",
         glass_effects_solid: "Prioritize performance",
+
+        theme_light: "Light",
+        theme_dark: "Dark",
+        theme_system: "System",
+        theme_cycle_fmt: "Theme: {cur} (switch to {next})",
     };
 
     /// 按语言取表。`const` 是有意的：调用方可以在常量里挑一张表。

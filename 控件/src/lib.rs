@@ -54,6 +54,9 @@ pub mod prelude {
     pub use crate::widgets::disclosure::Disclosure;
     pub use crate::widgets::document_tabs::{DocumentTab, DocumentTabs};
     pub use crate::widgets::drawer::{Drawer, DrawerSide};
+    pub use crate::widgets::expand_card::{
+        ExpandCard, ExpandOrigin, ExpandSurface, ExpandTrigger,
+    };
     pub use crate::widgets::field::Field;
     pub use crate::widgets::file_picker::{DropZone, FileItem, FilePicker};
     pub use crate::widgets::form::{Form, FormActions};
@@ -90,10 +93,12 @@ pub mod prelude {
     pub use crate::widgets::split_view::{SplitOrientation, SplitView};
     pub use crate::widgets::status_bar::{StatusBar, StatusItem, StatusProgress, StatusTone};
     pub use crate::widgets::stepper::{Stepper, StepperOrientation};
+    pub use crate::widgets::sticky_bar::StickyBar;
     pub use crate::widgets::switch::Switch;
     pub use crate::widgets::table::{SortDir, Table, TableColumn, TableRow, TableSort};
     pub use crate::widgets::tabs::{TabItem, Tabs};
     pub use crate::widgets::text_area::TextArea;
+    pub use crate::widgets::theme_toggle::ThemeToggle;
     pub use crate::widgets::tile::Tile;
     pub use crate::widgets::toast::{toast, toast_with, ToastHost, ToastItem};
     pub use crate::widgets::tooltip::{Tooltip, TooltipPlacement};
@@ -104,6 +109,7 @@ pub mod prelude {
     pub use crate::widgets::toolbar_overflow::{ToolbarAction, ToolbarOverflow};
     pub use crate::widgets::tree_view::{TreeNode, TreeState, TreeView};
 
+    pub use crate::layout::columns::{Column, ColumnTone, Columns};
     pub use crate::layout::glass_panel::{GlassPanel, GlassPanelSize};
     pub use crate::layout::primitives::*;
     pub use crate::layout::shell::{

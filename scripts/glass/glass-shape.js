@@ -1,6 +1,6 @@
 // ============================================================
 // Lumina · Glass Shape
-// 液态玻璃的形状层：把 { w, h, radius | polygon } 变成一个可求值的场。
+// 液态玻璃的形状层：把 { w, h, radius | rx/ry/cornerK | polygon } 变成一个可求值的场。
 //
 // 这里是**唯一**一版 SDF。CSS 那条路（refraction.js 生成位移贴图）和渲染层
 // （glass-optics.js 生成位移图与高光图）都从这里取数，不允许各写一份 ——
@@ -54,9 +54,77 @@ export function gradSdRoundedRect(px, py, hw, hh, r) {
 }
 
 /**
+ * 连续圆角矩形（超椭圆）场：与 CSS `corner-shape: superellipse(K)` + `border-radius: rx / ry` 对齐。
+ * 指数 p = 2^K（K=1 为普通圆角 p=2；K=1.3 为柔和连续圆角 p≈2.46）。
+ * 写进 out：[sd（内负外正）, 法线x, 法线y, 圆角进度 t ∈ [0, 1]]。
+ * t=0 为上下直边进入圆角的切点，t=1 为过完圆角进入左右直边的切点。
+ */
+export function superellipseRectField(px, py, hw, hh, rx, ry, K = 1.3, out = [0, 0, 0, 0]) {
+  const p = Math.pow(2, K);
+  const cx = Math.min(Math.max(rx, 0), hw);
+  const cy = Math.min(Math.max(ry, 0), hh);
+  const qx = Math.abs(px) - (hw - cx);
+  const qy = Math.abs(py) - (hh - cy);
+  const sx = px >= 0 ? 1 : -1;
+  const sy = py >= 0 ? 1 : -1;
+
+  if (qx > 0 && qy > 0 && cx > G_EPS && cy > G_EPS) {
+    const u = qx / cx;
+    const v = qy / cy;
+    const up = Math.pow(u, p);
+    const vp = Math.pow(v, p);
+    const sum = up + vp;
+    if (sum <= 1e-12) {
+      out[0] = -Math.min(cx, cy);
+      out[1] = 0;
+      out[2] = sy;
+      out[3] = 0;
+      return out;
+    }
+    const upm1 = Math.pow(u, p - 1);
+    const vpm1 = Math.pow(v, p - 1);
+    const gx = upm1 / cx;
+    const gy = vpm1 / cy;
+    const gLen = Math.hypot(gx, gy) || 1e-6;
+    out[0] = (sum - Math.pow(sum, (p - 1) / p)) / gLen;
+    out[1] = sx * (gx / gLen);
+    out[2] = sy * (gy / gLen);
+    out[3] = Math.atan2(gx, gy) / (Math.PI * 0.5);
+    return out;
+  }
+
+  if (qx <= 0 && qy > 0) {
+    out[0] = qy - cy;
+    out[1] = 0;
+    out[2] = sy;
+    out[3] = 0;
+    return out;
+  }
+  if (qy <= 0 && qx > 0) {
+    out[0] = qx - cx;
+    out[1] = sx;
+    out[2] = 0;
+    out[3] = 1;
+    return out;
+  }
+  if (qx > qy) {
+    out[0] = qx - cx;
+    out[1] = sx;
+    out[2] = 0;
+    out[3] = 1;
+  } else {
+    out[0] = qy - cy;
+    out[1] = 0;
+    out[2] = sy;
+    out[3] = 0;
+  }
+  return out;
+}
+
+/**
  * 任意闭合多边形：贪心求最近边 + 射线奇偶判内外，逐字对应 PolygonField。
  * verts 是「以形状中心为原点」的顶点环，首尾自动闭合（不要重复首点）。
- * 写进 out：[sd（内负外正）, 法线x, 法线y]，不返回新数组 —— 这是个逐像素热路径。
+ * 写进 out：[sd（内负外正）, 法线x, 法线y, cornerT]，不返回新数组 —— 这是个逐像素热路径。
  */
 export function polygonField(px, py, verts, out) {
   let nearestX = 0;
@@ -95,23 +163,18 @@ export function polygonField(px, py, verts, out) {
     out[0] = 0;
     out[1] = 0;
     out[2] = 0;
+    out[3] = 0;
     return out;
   }
   out[0] = sign * len;
   out[1] = (sign * nearestX) / len;
   out[2] = (sign * nearestY) / len;
+  out[3] = Math.atan2(Math.abs(out[1]), Math.abs(out[2])) / (Math.PI * 0.5);
   return out;
 }
 
 /**
  * 四角半径不同的圆角矩形 → 多边形顶点环（元素本地像素，左上角为原点）。
- *
- * 解析式 SDF 只认一个 radius，可贴边面板天然是「外侧圆、贴边侧方」——
- * 只读 borderTopLeftRadius 会让四个角都按圆角算，贴边那一侧被磨圆，
- * 抽屉就浮起来了。四角一致时仍走解析式；只有不一致才折线化。
- *
- * 半径按 CSS 的规则先等比收缩：相邻两角之和超过边长时四角一起缩。
- * arcStep 是折线步长（px），半径 20 时最大偏差约 0.2px，肉眼不可见。
  */
 export function roundedRectPolygon(w, h, radii, arcStep = 2) {
   const [tl, tr, br, bl] = (radii || []).map((r) => Math.max(0, Number(r) || 0));
@@ -154,31 +217,40 @@ export function glassGradientRadius(w, h, radius) {
 
 /**
  * 把用户给的形状描述补齐成求值用的结构（幂等：已经是解析过的直接返回）。
- * @param {{w?:number,h?:number,radius?:number,polygon?:number[][]}} [shape]
- *   多边形顶点用元素本地像素（左上角为原点），首尾自动闭合。
+ * @param {{w?:number,h?:number,radius?:number,rx?:number,ry?:number,cornerK?:number,polygon?:number[][]}} [shape]
  */
 export function resolveGlassShape(shape = {}) {
   if (shape && shape.__resolved) return shape;
 
   const w = Math.max(1, Number(shape?.w) || 24);
   const h = Math.max(1, Number(shape?.h) || 16);
+  const hw = w / 2;
+  const hh = h / 2;
   const short = Math.min(w, h);
   const rawPolygon = Array.isArray(shape?.polygon) && shape.polygon.length >= 3 ? shape.polygon : null;
   const radius = Math.min(Math.max(Number(shape?.radius ?? h / 2) || 0, 0), short / 2);
+  const rx = Math.min(Math.max(Number(shape?.rx ?? radius) || 0, 0), hw);
+  const ry = Math.min(Math.max(Number(shape?.ry ?? radius) || 0, 0), hh);
+  const cornerK = Number.isFinite(Number(shape?.cornerK)) ? Math.max(0.5, Number(shape.cornerK)) : 1.15;
 
   // 顶点换算到「以中心为原点」的坐标系，一次算完，逐像素循环里不再减
   const verts = rawPolygon
-    ? rawPolygon.map(([x, y]) => [Number(x) - w / 2, Number(y) - h / 2])
+    ? rawPolygon.map(([x, y]) => [Number(x) - hw, Number(y) - hh])
     : null;
 
   return {
     __resolved: true,
     w,
     h,
-    hw: w / 2,
-    hh: h / 2,
+    hw,
+    hh,
     radius,
+    rx,
+    ry,
+    cornerK,
     gradRadius: glassGradientRadius(w, h, radius),
+    gradRx: Math.min(Math.max(rx * 1.5, rx), hw),
+    gradRy: Math.min(Math.max(ry * 1.5, ry), hh),
     isPolygon: !!verts,
     verts,
     edgeCount: verts ? verts.length : 0,
@@ -187,42 +259,39 @@ export function resolveGlassShape(shape = {}) {
 
 /**
  * 求一点的场。cx/cy 是以中心为原点的本地像素。
- * 写进 out：[sd, 法线x, 法线y]（法线是「真实圆角 / 最近边」的那一版，用于打光）
+ * 写进 out：[sd, 法线x, 法线y, cornerT]
  */
-export function glassField(shape, cx, cy, out = [0, 0, 0]) {
+export function glassField(shape, cx, cy, out = [0, 0, 0, 0]) {
   if (shape.isPolygon) return polygonField(cx, cy, shape.verts, out);
-  out[0] = sdRoundedRect(cx, cy, shape.hw, shape.hh, shape.radius);
-  const g = gradSdRoundedRect(cx, cy, shape.hw, shape.hh, shape.gradRadius);
-  out[1] = g[0];
-  out[2] = g[1];
-  return out;
+  return superellipseRectField(cx, cy, shape.hw, shape.hh, shape.rx, shape.ry, shape.cornerK, out);
 }
 
-/** 位移用的方向场：多边形走最近边法线，圆角矩形走膨胀圆角 */
+/** 位移用的方向场：多边形走最近边法线，圆角矩形走膨胀超椭圆/圆角 */
 export function glassGradient(shape, cx, cy, out = [0, 0]) {
   if (shape.isPolygon) {
-    const f = polygonField(cx, cy, shape.verts, [0, 0, 0]);
+    const f = polygonField(cx, cy, shape.verts, [0, 0, 0, 0]);
     out[0] = f[1];
     out[1] = f[2];
     return out;
   }
-  const g = gradSdRoundedRect(cx, cy, shape.hw, shape.hh, shape.gradRadius);
-  out[0] = g[0];
-  out[1] = g[1];
+  if (Math.abs(shape.cornerK - 1) <= 1e-4 && Math.abs(shape.rx - shape.ry) <= 1e-4) {
+    const g = gradSdRoundedRect(cx, cy, shape.hw, shape.hh, shape.gradRadius);
+    out[0] = g[0];
+    out[1] = g[1];
+    return out;
+  }
+  const f = superellipseRectField(cx, cy, shape.hw, shape.hh, shape.gradRx, shape.gradRy, shape.cornerK, [0, 0, 0, 0]);
+  out[0] = f[1];
+  out[1] = f[2];
   return out;
 }
 
-/**
- * 形状掩膜：内部 1、外部 0。
- * @param {number} sd 有符号距离（内部为负）
- * @param {number} [edge=0.75] 抗锯齿半宽，**以输出像素为单位**
- *   —— 渲染层会传 `0.75 / (输出像素/本地像素)`，这样 DPR 2/3 下边缘依旧只糊 1~2 个像素
- */
+/** 形状掩膜：内部 1、外部 0。 */
 export function glassMask(sd, edge = 0.75) {
   return 1 - gSmoothstep(-edge, edge, sd);
 }
 
 /** 判断一点是否在形状内，给测试和命中检测用 */
 export function glassContains(shape, cx, cy) {
-  return glassField(shape, cx, cy, [0, 0, 0])[0] < 0;
+  return glassField(shape, cx, cy, [0, 0, 0, 0])[0] < 0;
 }

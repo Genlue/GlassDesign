@@ -64,6 +64,10 @@
   user-select: none;
 }
 
+.c-card .c-datatable__th {
+  background: var(--surface-card);
+}
+
 .c-datatable__sort {
   display: inline-flex;
   align-items: center;

@@ -15,23 +15,11 @@
      三件事：① 给玻璃一块「真实的背景」 ② 顶部渐进模糊的落点 ③ 标本页排版
      ========================================================================== */
 
-  /* ① 背景层。**它不是装饰，是输入。**
-     #wallpaper 是页面最底层的内置合成渐变背景（data-source="demo" / tokens.css 的 --wallpaper）。
-     玻璃（胶囊 / 侧栏 / 卡片）折的就是这一层。所以内容面必须留一点透光，
-     否则 backdrop-filter 采到的永远是纯色 —— 那正是上一版「没有玻璃味」的根因。 */
-  #wallpaper[data-source="demo"] {
-    background:
-      radial-gradient(1100px 760px at 16% 8%, rgb(122 92 214 / 0.85), transparent 62%),
-      radial-gradient(900px 680px at 84% 14%, rgb(214 122 84 / 0.72), transparent 58%),
-      radial-gradient(1000px 900px at 72% 92%, rgb(52 116 148 / 0.78), transparent 62%),
-      linear-gradient(158deg, #191a2b 0%, #2a2338 42%, #3a2b33 72%, #241f2c 100%);
-    background-size: cover;
-  }
-
-  /* 内容面：94% 不透明 —— 桌面只透上来一层气氛，正文对比度不动。
-     卡片再叠 84%，两层加起来正好是「磨砂压在有内容的桌面上」。 */
+  /* ① 背景层与内容面透光。
+     #wallpaper 直接由库内 tokens.css 的 --wallpaper 提供随主题与 --accent 联动的合成渐变；
+     内容面留 92% 不透明，卡片再叠 84%，让磨砂层能透出柔和氛围。 */
   .l-main {
-    background: color-mix(in srgb, var(--surface-content) 94%, transparent);
+    background: color-mix(in srgb, var(--surface-content) 92%, transparent);
   }
   .l-stage { position: relative; z-index: 1; }
 
@@ -40,18 +28,7 @@
      模糊的「起点」更低、拖尾更长 —— 但依然不碰第一个元素。 */
   .l-main { --veil-h: 64px; }
 
-  /* ③ 侧栏透成玻璃柱：它背后就是那张桌面快照。 */
-  .l-app > .l-nav {
-    border-right: 1px solid var(--line-soft);
-    -webkit-backdrop-filter: blur(34px) saturate(1.5);
-    backdrop-filter: blur(34px) saturate(1.5);
-  }
-  [data-theme="dark"] .l-app > .l-nav {
-    background: color-mix(in srgb, var(--surface-window) 62%, transparent);
-  }
-  [data-theme="light"] .l-app > .l-nav {
-    background: color-mix(in srgb, var(--surface-window) 78%, transparent);
-  }
+  /* ③ 侧栏磨砂与强调色氛围涂层已由库内 17-materials.css 默认提供（同 Aria 体系）。 */
 
   /* ③a 悬浮导航要浮在内容之上。画廊为了让内容压住壁纸，把 `.l-stage`
      提到了 z-index:1，而库里 `.c-dock` 也是 1 —— 同层时 DOM 在后的 stage 赢，

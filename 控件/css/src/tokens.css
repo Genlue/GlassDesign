@@ -17,8 +17,8 @@
   --lg: 1;
 
   /* 材质：四级，权重递增。轻材质不可叠在另一层轻材质上 */
-  /* 玻璃基色。纯白会「消失」在白色内容里 —— 留一点冷灰，白底上才看得出是一块材质 */
-  --glass-rgb: 236 238 243;
+  /* 玻璃基色。浅色向纯白靠、深色向纯黑靠，提高胶囊与玻璃面的明暗区分度 */
+  --glass-rgb: 246 247 250;
 
   /* 下面这组 calc 在 --lg: 1 时展开成定稿值（由玻璃参数页导出）：
        chrome 0.80 / 14px    panel 24px       popover 0.94 / 24px    sheet 0.96 / 26px
@@ -58,18 +58,23 @@
   /* 兜底值与胶囊那一档一致（改胶囊默认值时记得同步这几行）。 */
   --lg-band: 20;
   --lg-amount: 12;
+  --lg-amount-k: 1;
   --lg-depth: 0.6;
   --lg-dispersion: 0;
   --lg-vibrancy: 1.8;
-  --lg-coating: 0.3;
-  --lg-stroke-half: 0.8;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.34;
+  --lg-coating: 0.64;
+  --lg-stroke-half: 0.75;
+  --lg-stroke-feather: 0.45;
+  --lg-stroke-alpha: 0.28;
   --lg-falloff: 1;
   --lg-light: 0;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.60;
+  --lg-dark-alpha: 0.20;
+  --lg-corner-k: 1.15;
   --glass-blur-k: 1;
   /* 对称高光：底部聚光 / 底边高光相对顶部的比例。0 = 只有上方有光 */
-  --hl-bottom: 0.55;
+  --hl-bottom: 0.88;
 
   --accent-rgb: 10 132 255;
 
@@ -86,11 +91,12 @@
      不会在暗底上突然出现一块白胶囊。前一行是旧引擎的静态回退。 */
   --surface-elevated: #ffffff;
   --surface-elevated: light-dark(#ffffff, #26262a);
-  --surface-sunken: #f5f5f7;
+  --surface-sunken: #ededf1;
 
-  --surface-card: #ffffff;
-  --surface-card-hover: #fafafc;
-  --surface-well: rgb(120 120 128 / 0.08);
+  /* macOS 风格浅灰分组表面：用于 Card / 列表分组框住内容，与纯白内容画布清晰分层 */
+  --surface-card: #f5f5f7;
+  --surface-card-hover: #eeeef2;
+  --surface-well: rgb(120 120 128 / 0.09);
 
   --surface-control: rgb(120 120 128 / 0.12);
   --surface-control-hover: rgb(120 120 128 / 0.18);
@@ -143,7 +149,7 @@
      4. 描边
      --------------------------------------------------------------------- */
   --line: rgb(0 0 0 / 0.08);
-  --line-soft: rgb(0 0 0 / 0.05);
+  --line-soft: rgb(0 0 0 / 0.06);
   --line-strong: rgb(0 0 0 / 0.14);
   --line-highlight: rgb(255 255 255 / 0.55);
 
@@ -213,15 +219,26 @@
   --topbar-gap: var(--s-7);     /* 16 */
 
   /* ---------------------------------------------------------------------
-     8. 圆角（Golden Gate 统一圆角标准）
+     8. 圆角（双轨制：矩形面板/控件默认连续平滑圆角，圆形/药丸按钮保持纯圆角）
      --------------------------------------------------------------------- */
-  --r-xs: 6px;
-  --r-sm: 9px;
-  --r-md: 12px;
-  --r-lg: 15px;
-  --r-xl: 18px;
-  --r-window: 20px;
+  /* 原生纯圆角套组（--r-round-*，供真圆/药丸按钮及显式回退使用） */
+  --r-round-xs: 6px;
+  --r-round-sm: 9px;
+  --r-round-md: 12px;
+  --r-round-lg: 15px;
+  --r-round-xl: 18px;
+  --r-round-window: 20px;
+  --corner-round: round;
+
+  /* 连续平滑圆角套组（逼近纯圆角弧度，仅在切点处柔和过渡 · superellipse 1.15） */
+  --r-xs: 9px;
+  --r-sm: 13px;
+  --r-md: 17px;
+  --r-lg: 22px;
+  --r-xl: 26px;
+  --r-window: 28px;
   --r-pill: 999px;
+  --corner-shape: superellipse(1.15);
 
   /* ---------------------------------------------------------------------
      8.5 控件尺寸阶梯
@@ -301,12 +318,13 @@
   --grid-gap: 4px;
 
   /* ---------------------------------------------------------------------
-     12. 壁纸（Golden Gate：黄昏时分的暖光）
+     12. 壁纸（默认采用 Aria 主题色联动合成渐变）
      --------------------------------------------------------------------- */
-  --wallpaper: radial-gradient(70% 55% at 74% 18%, rgb(255 201 130 / 0.55), transparent 64%),
-    radial-gradient(58% 48% at 18% 76%, rgb(94 124 214 / 0.42), transparent 62%),
-    radial-gradient(120% 78% at 52% 106%, rgb(255 143 92 / 0.82), transparent 56%),
-    linear-gradient(168deg, #1b2148 0%, #3a3566 36%, #7a4e6e 62%, #c4735c 84%, #e9a46b 100%);
+  --wallpaper:
+    radial-gradient(1000px 720px at 16% 8%, rgb(var(--accent-rgb, 10 132 255) / 0.28), transparent 62%),
+    radial-gradient(900px 640px at 84% 14%, color-mix(in srgb, var(--accent, #0a84ff) 16%, rgb(224 232 246 / 0.55)), transparent 58%),
+    radial-gradient(1000px 840px at 72% 92%, rgb(var(--accent-rgb, 10 132 255) / 0.14), transparent 62%),
+    linear-gradient(158deg, #e7edf6 0%, #eff2f7 48%, #eaeef5 100%);
 }
 
 /* ==========================================================================
@@ -316,7 +334,7 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --glass-rgb: 28 28 32;
+  --glass-rgb: 20 20 24;
 
   --m-chrome-a: calc(0.34 + 0.38 * var(--lg));
   --m-popover-a: calc(0.70 + 0.24 * var(--lg));
@@ -387,9 +405,11 @@
   --shadow-card-hover: 0 0 0 0.5px rgb(255 255 255 / 0.10), 0 6px 18px -6px rgb(0 0 0 / calc(0.5 * var(--shadow-k)));
   --shadow-thumb: 0 1px 2px rgb(0 0 0 / calc(0.4 * var(--shadow-k)));
 
-  --wallpaper: radial-gradient(68% 52% at 76% 16%, rgb(212 148 84 / 0.30), transparent 62%),
-    radial-gradient(56% 46% at 16% 78%, rgb(60 84 168 / 0.32), transparent 62%),
-    linear-gradient(168deg, #0a0d1e 0%, #191733 38%, #33243c 64%, #4a2f36 86%, #5d3c33 100%);
+  --wallpaper:
+    radial-gradient(1080px 760px at 14% 10%, rgb(var(--accent-rgb, 10 132 255) / 0.44), transparent 64%),
+    radial-gradient(920px 680px at 84% 14%, color-mix(in srgb, var(--accent, #0a84ff) 32%, rgb(120 130 185 / 0.24)), transparent 60%),
+    radial-gradient(980px 880px at 72% 92%, color-mix(in srgb, var(--accent, #0a84ff) 22%, rgb(46 92 128 / 0.30)), transparent 62%),
+    linear-gradient(158deg, #12141e 0%, #171926 48%, #14151e 100%);
 }
 
 /* ==========================================================================

@@ -34,7 +34,7 @@
 /* 提示条：与滑块拇指同一套液态玻璃材质（涂层 → 模糊 → 高光） */
 .c-toast {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -45,31 +45,52 @@
   font-weight: 500;
   letter-spacing: var(--tracking-body);
   color: var(--text-glass-1);
-  background:
-    /* 上下对称的两道聚光，下方弱一档 */
+  background-image:
+    /* 上下对称的两道贴边内高光，下方乘 --hl-bottom */
     radial-gradient(
-      150% 130% at 50% -34%,
-      rgb(255 255 255 / calc(0.5 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-      rgb(255 255 255 / 0) 62%
+      140% 52% at 50% -18%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      rgb(255 255 255 / 0) 68%
     ),
     radial-gradient(
-      150% 130% at 50% 134%,
-      rgb(255 255 255 / calc(0.5 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 62%
-    ),
-    color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+      140% 52% at 50% 118%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / 0) 68%
+    );
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
   backdrop-filter: blur(calc((10px + 26px * var(--lg)) * var(--glass-blur-k, 0.9)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc((10px + 26px * var(--lg)) * var(--glass-blur-k, 0.9)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    0 0 0 0.5px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
     0 10px 30px -10px rgb(0 0 0 / calc(0.28 * var(--shadow-k))),
     0 2px 6px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
     inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
-    inset 0 -1px 2px rgb(0 0 0 / calc(0.1 * var(--shadow-k)));
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom)));
   will-change: transform, opacity;
+}
+
+/* 外轮廓细黑线：严格画在提示条盒外 */
+.c-toast::before {
+  content: "";
+  position: absolute;
+  inset: -0.6px;
+  border-radius: inherit;
+  padding: 0.6px;
+  background: linear-gradient(
+    90deg,
+    rgb(0 0 0 / 1) 0px,
+    rgb(0 0 0 / 0) 17px,
+    rgb(0 0 0 / 0) calc(100% - 17px),
+    rgb(0 0 0 / 1) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--lg-dark-alpha, 0.20);
+  pointer-events: none;
+  z-index: 2;
 }
 
 /* 顶部镜面：高光必须由**形状本身**裁出来，不是一块浮在里面的小圆角矩形。

@@ -412,3 +412,116 @@ html[data-shell="host"] .l-app {
 .l-page-inset {
   padding-top: var(--toolbar-h);
 }
+
+/* ==========================================================================
+   多竖直栏布局（Columns / Column）
+   —— 单页需要双栏（如设置分类 + 详情）或多栏工作区时，取代“左一个框、
+      右一个框”的堆叠卡片做法。每栏都从最顶边贯穿到最底边，依靠细腻发丝
+      分隔线与微弱底色阶差区隔，栏内各自独立上下贯穿滚动并配覆盖式滚动条。
+   ========================================================================== */
+
+.l-columns {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.l-main > .l-columns {
+  position: absolute;
+  inset: 0;
+}
+
+/* 即便误套在 ScrollArea(.l-stage) 内也强制解除外层滚动裁切，保住上下贯穿 */
+.l-stage:has(> .l-columns) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.l-columns[data-flush="1"] {
+  --cols-top-inset: 0px;
+}
+
+.l-column {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.l-column[data-fixed="1"] {
+  flex: 0 0 var(--col-w);
+  max-width: 100%;
+}
+
+.l-column[data-min="1"] {
+  min-width: var(--col-min);
+}
+
+.l-column:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-soft);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.l-column[data-tone="subtle"] {
+  background: color-mix(in srgb, var(--surface-sunken) 78%, transparent);
+  --col-px: var(--s-3);
+  --col-pt: var(--s-3);
+}
+
+.l-column[data-tone="plain"] {
+  background: transparent;
+}
+
+.l-column[data-tone="elevated"] {
+  background: color-mix(in srgb, var(--surface-window) 34%, transparent);
+}
+
+.l-column__scroll {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: calc(var(--cols-top-inset, var(--toolbar-h, 52px)) + var(--col-pt, var(--s-4)))
+    var(--col-px, var(--s-6))
+    var(--s-8);
+}
+
+.l-column[data-flush="1"] > .l-column__scroll {
+  padding: var(--cols-top-inset, var(--toolbar-h, 52px)) 0 0;
+}
+
+.l-app:has(> .c-dock[data-hidden="0"][data-edge="bottom"]) .l-column__scroll {
+  padding-bottom: var(--dock-gutter);
+}
+
+/* 嵌在外层页面滚动容器（.l-stage / .l-column__scroll）内部的局部可滚动组件：
+   解除 overscroll-behavior 锁死，滑到顶/底后允许自然交还给外层页面；
+   独立 Portal 浮层（挂在 body 下）与顶层舞台仍保持 contain */
+:is(.l-stage, .l-column__scroll) :is(
+  .l-scroll,
+  .l-column__scroll,
+  .c-datatable__scroll,
+  .c-collection,
+  .c-tree,
+  .c-inspector__body,
+  .c-split[data-overflow="1"],
+  .c-lyric,
+  .c-textarea
+) {
+  overscroll-behavior-y: auto;
+}

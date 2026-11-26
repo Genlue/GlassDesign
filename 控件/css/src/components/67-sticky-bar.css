@@ -1,0 +1,194 @@
+/* ==========================================================================
+   67. 吸顶长胶囊栏 StickyBar
+   —— 表格/列表等页面的局部操作栏：在页面流内平铺，随滚动即将吸顶时，
+      以 Q 弹果冻动效收束并化身为一行悬浮液态玻璃长胶囊，落位在顶部原胶囊行
+      的下一行（top = --toolbar-h + 6px），内容继续从其下方贯穿滚过。
+   ========================================================================== */
+
+.c-sticky-bar__sentinel {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.c-sticky-bar {
+  position: sticky;
+  top: var(--sticky-top, calc(var(--toolbar-h, 52px) + var(--s-2)));
+  z-index: 3;
+  min-height: 44px;
+  pointer-events: none;
+}
+
+/* .l-stage 已带 padding-top: var(--toolbar-h)，CSS sticky 从滚动容器 padding 内缘起算，
+   只补 --s-2(4px) 即可精确贴在顶部原胶囊行正下方（视口相对顶栏 +56px），不会多留一条空隙 */
+.l-stage {
+  --sticky-top: var(--s-2);
+}
+
+.l-stage--flush {
+  --sticky-top: calc(var(--toolbar-h, 52px) + var(--s-2));
+}
+
+.l-column__scroll {
+  --sticky-top: 0px;
+}
+
+.l-columns[data-flush="1"] .l-column__scroll {
+  --sticky-top: var(--s-2);
+}
+
+.c-sticky-bar__pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: 44px;
+  margin: 0;
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--surface-card) 78%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--line-soft);
+  pointer-events: auto;
+  transform-origin: 50% 0%;
+  transition:
+    margin 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    padding 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    min-height 380ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-radius 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 220ms var(--ease-out),
+    box-shadow 260ms var(--ease-out);
+}
+
+.c-sticky-bar__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.c-sticky-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: none;
+  margin-left: auto;
+}
+
+/* 准备吸顶 → 化身为一行悬浮液态玻璃长胶囊，内部控件同心胶囊化 */
+.c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill {
+  --ctl-h: 28px;
+  --ctl-ic: 14px;
+  --ctl-r: var(--r-pill);
+  --seg-pad: 0;
+  min-height: 38px;
+  margin: 0 var(--s-3);
+  padding: 4px var(--s-4);
+  border-radius: var(--r-pill);
+  background:
+    radial-gradient(
+      150% 130% at 50% -34%,
+      rgb(255 255 255 / calc(0.55 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      rgb(255 255 255 / 0) 62%
+    ),
+    radial-gradient(
+      150% 130% at 50% 134%,
+      rgb(255 255 255 / calc(0.55 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / 0) 62%
+    ),
+    linear-gradient(
+      90deg,
+      rgb(255 226 190 / calc(0.5 * var(--lg-css-dispersion, var(--lg-dispersion)))) 0%,
+      rgb(255 255 255 / 0) 18%,
+      rgb(255 255 255 / 0) 82%,
+      rgb(186 220 255 / calc(0.5 * var(--lg-css-dispersion, var(--lg-dispersion)))) 100%
+    ),
+    color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+  backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
+    saturate(calc(var(--lg-vibrancy) * 100%));
+  -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
+    saturate(calc(var(--lg-vibrancy) * 100%));
+  box-shadow:
+    inset 0.9px 0 0 rgb(255 214 168 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
+    inset -0.9px 0 0 rgb(168 216 255 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
+    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    0 8px 24px -8px rgb(0 0 0 / calc(0.22 * var(--shadow-k))),
+    0 2px 6px -1px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
+    0 0 0 0.5px rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
+  animation: gd-sticky-q-in 480ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 0.8px;
+  background: linear-gradient(
+    168deg,
+    rgb(255 255 255 / 1) 0%,
+    rgb(255 255 255 / 0.22) 36%,
+    rgb(255 255 255 / 0) 64%,
+    rgb(255 255 255 / var(--hl-bottom)) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--lg-css-stroke-alpha, var(--lg-stroke-alpha));
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 吸顶长胶囊内子控件同步同心圆角 */
+.c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill :is(.c-btn, .c-iconbtn, .c-seg, .c-seg__ind, .c-seg__opt, .c-field, .c-search, .c-select__btn, .c-chip) {
+  border-radius: var(--r-pill);
+}
+
+.c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill .c-seg {
+  background: transparent;
+}
+
+.c-sticky-bar[data-was-stuck="1"][data-stuck="0"] .c-sticky-bar__pill {
+  animation: gd-sticky-q-out 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes gd-sticky-q-in {
+  0% {
+    transform: translateY(-4px) scaleX(1.025) scaleY(0.86);
+  }
+  42% {
+    transform: translateY(3px) scaleX(0.985) scaleY(1.06);
+  }
+  72% {
+    transform: translateY(-1px) scaleX(1.005) scaleY(0.985);
+  }
+  100% {
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes gd-sticky-q-out {
+  0% {
+    transform: translateY(2px) scaleX(0.985) scaleY(1.04);
+  }
+  55% {
+    transform: translateY(-1px) scaleX(1.01) scaleY(0.98);
+  }
+  100% {
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-sticky-bar__pill,
+  .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill,
+  .c-sticky-bar[data-was-stuck="1"][data-stuck="0"] .c-sticky-bar__pill {
+    transition: none;
+    animation: none;
+  }
+}

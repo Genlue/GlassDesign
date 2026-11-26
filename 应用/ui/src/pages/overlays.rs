@@ -63,6 +63,10 @@ pub fn OverlayPage() -> impl IntoView {
     // 气泡里放下拉：验证「父链」（下拉把气泡当父层，收起下拉不收气泡）。
     let pop_inner = RwSignal::new(false);
     let pop_inner_plan = RwSignal::new("pro".to_string());
+    // 原位扩展卡状态
+    let ec_click_open = RwSignal::new(false);
+    let ec_quality = RwSignal::new("lossless".to_string());
+    let ec_auto_sync = RwSignal::new(true);
 
     let on_pick = Callback::new(move |id: String| {
         picked.set(id.clone());
@@ -204,6 +208,137 @@ pub fn OverlayPage() -> impl IntoView {
                 </div>
 
                 <div class="l-stack l-stack--3">
+                    <SectionTitle>"原位扩展卡"</SectionTitle>
+                    <Card>
+                        <div class="l-pad l-stack l-stack--3">
+                            <div class="l-row l-row--3" style="align-items:center;flex-wrap:wrap">
+                                // 1. Hover 原位扩展：纯图标触发点（占极小空间），悬停后原位伸展出大容量可滚动信息卡
+                                <ExpandCard
+                                    trigger_mode=ExpandTrigger::Hover
+                                    origin=ExpandOrigin::TopStart
+                                    width=360
+                                    max_height=280
+                                    label="构建与材质详情"
+                                    trigger=Box::new(move || view! {
+                                        <span class="c-chip" style="cursor:default">
+                                            <Icon name=IconName::INFO size=14 />
+                                            <span>"Hover 查看详情"</span>
+                                        </span>
+                                    }.into_any())
+                                    header=Box::new(move || view! {
+                                        <div class="l-row l-row--2" style="align-items:center">
+                                            <Icon name=IconName::LAYERS size=16 />
+                                            <strong style="font-size:var(--fs-13)">"液态玻璃光学管线摘要"</strong>
+                                        </div>
+                                    }.into_any())
+                                >
+                                    <div class="l-stack l-stack--2">
+                                        <p class="c-subtitle" style="white-space:normal">
+                                            "触发点只占一枚小胶囊或图标，悬停后从触发点原位展开大容量可滚动信息，不挤压周边布局。"
+                                        </p>
+                                        <PropList title="实时参数快照">
+                                            <PropRow label="渲染路径"><span>"静态 SVG feDisplacementMap"</span></PropRow>
+                                            <PropRow label="材质层级"><span>"L4 · Sheet（heavy frost）"</span></PropRow>
+                                            <PropRow label="背景采样"><span>"#wallpaper 合成渐变"</span></PropRow>
+                                            <PropRow label="入场策略"><span>"仅背景层缩放，内容零位移"</span></PropRow>
+                                            <PropRow label="视口碰撞"><span>"自动翻转并夹取 8px 安全边距"</span></PropRow>
+                                            <PropRow label="滚动支持"><span>"超出 max_height 自动启用覆盖式滚动条"</span></PropRow>
+                                            <PropRow label="键盘可达"><span>"Enter / Space 展开，Esc 逐层收起"</span></PropRow>
+                                            <PropRow label="降级兼容"><span>"solid / reduce-transparency 自动退回"</span></PropRow>
+                                        </PropList>
+                                    </div>
+                                </ExpandCard>
+
+                                // 2. Click 原位扩展：自定义图标按钮触发点 + 受控开关 + 内嵌 Select（验证父链）
+                                <ExpandCard
+                                    open=Signal::derive(move || ec_click_open.get())
+                                    on_open_change=Callback::new(move |v| ec_click_open.set(v))
+                                    trigger_mode=ExpandTrigger::Click
+                                    origin=ExpandOrigin::TopStart
+                                    surface=ExpandSurface::Panel
+                                    width=340
+                                    max_height=320
+                                    closable=true
+                                    label="音频输出配置"
+                                    trigger=Box::new(move || view! {
+                                        <Button label="Click 原位扩展" icon=IconName::SLIDERS />
+                                    }.into_any())
+                                    header=Box::new(move || view! {
+                                        <div class="l-row l-row--2" style="align-items:center">
+                                            <Icon name=IconName::SLIDERS size=15 />
+                                            <strong style="font-size:var(--fs-13)">"音频与同步配置"</strong>
+                                        </div>
+                                    }.into_any())
+                                    footer=Box::new(move || view! {
+                                        <Button label="完成" variant=ButtonVariant::Primary
+                                            on_click=Callback::new(move |_| ec_click_open.set(false)) />
+                                    }.into_any())
+                                >
+                                    <div class="l-stack l-stack--3">
+                                        <span class="c-subtitle" style="white-space:normal">
+                                            "点击原位扩展，内部控件和嵌套下拉（ParentScope）可正常交互而不误关面板。"
+                                        </span>
+                                        <PropList title="输出设置">
+                                            <PropRow label="采样档位">
+                                                <Select
+                                                    width=136
+                                                    options=vec![
+                                                        SelectOption::new("standard", "标准 44.1kHz"),
+                                                        SelectOption::new("lossless", "无损 96kHz"),
+                                                        SelectOption::new("hires", "母带 192kHz"),
+                                                    ]
+                                                    value=Signal::derive(move || ec_quality.get())
+                                                    on_change=Callback::new(move |v| ec_quality.set(v))
+                                                />
+                                            </PropRow>
+                                            <PropRow label="自动云同步">
+                                                <Switch
+                                                    label="自动云同步"
+                                                    checked=Signal::derive(move || ec_auto_sync.get())
+                                                    on_change=Callback::new(move |v| ec_auto_sync.set(v))
+                                                />
+                                            </PropRow>
+                                        </PropList>
+                                    </div>
+                                </ExpandCard>
+
+                                // 3. Both 模式：悬停预览 + 点击锁定，中心原位扩展
+                                <ExpandCard
+                                    trigger_mode=ExpandTrigger::Both
+                                    origin=ExpandOrigin::Center
+                                    width=320
+                                    closable=true
+                                    label="悬停预览与锁定"
+                                    trigger=Box::new(move || view! {
+                                        <IconButton icon=IconName::SPARKLES label="悬停预览或点击锁定" variant=IconButtonVariant::Tonal />
+                                    }.into_any())
+                                    header=Box::new(move || view! {
+                                        <div class="l-row l-row--2" style="align-items:center">
+                                            <Icon name=IconName::SPARKLES size=15 />
+                                            <strong style="font-size:var(--fs-13)">"Both 模式 · 中心扩展"</strong>
+                                        </div>
+                                    }.into_any())
+                                >
+                                    <div class="l-stack l-stack--2">
+                                        <p class="c-subtitle" style="white-space:normal">
+                                            "纯图标触发：悬停即预览，移开自动收起；点击图钉按钮或触发器可钉住常驻，点外或 Esc 收起。"
+                                        </p>
+                                        <InlineMessage
+                                            tone=Tone::Info
+                                            title="中心原位形变"
+                                            description="背景玻璃层从触发图标中心点按比例放大展开，文字仅做淡入。"
+                                        />
+                                    </div>
+                                </ExpandCard>
+                            </div>
+                            <span class="c-subtitle" style="white-space:normal">
+                                "触发点支持任意自定义内容（图标/徽章/按钮），支持 Hover / Click / Both（预览+锁定）三种触发与五向原位原点。"
+                            </span>
+                        </div>
+                    </Card>
+                </div>
+
+                <div class="l-stack l-stack--3">
                     <SectionTitle>"提示"</SectionTitle>
                     <Card>
                         <div class="l-pad l-row l-row--3" style="align-items:center">
@@ -253,6 +388,21 @@ pub fn OverlayPage() -> impl IntoView {
                                         }.into_any())>
                                         <span class="c-subtitle">"面板挂在 body 上，所以不受这个盒子的坐标影响。"</span>
                                     </Popover>
+                                    <ExpandCard
+                                        trigger_mode=ExpandTrigger::Hover
+                                        width=280
+                                        label="容器内原位扩展卡"
+                                        trigger=Box::new(move || view! {
+                                            <span class="c-chip">
+                                                <Icon name=IconName::INFO size=13 />
+                                                <span>"容器内扩展"</span>
+                                            </span>
+                                        }.into_any())
+                                    >
+                                        <span class="c-subtitle" style="white-space:normal">
+                                            "同样 Portal 到 body 并按触发器视口坐标原位展开，不受 transform 容器限制。"
+                                        </span>
+                                    </ExpandCard>
                                 </div>
                             </div>
                             <span class="c-subtitle" style="white-space:normal">

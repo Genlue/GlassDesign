@@ -54,7 +54,7 @@ fn install_context_menu(ctx: RwSignal<Option<(f64, f64)>>) {
 
 #[component]
 fn App() -> impl IntoView {
-    let theme = Theme::provide();
+    let _theme = Theme::provide();
     // 界面语言：控件库内部只认 `Locale`，切换器与 provider 都在这一层，
     // 所以工具栏那个分段与所有控件的文案看的是同一个信号。
     let locale = RwSignal::new_local(Locale::ZhCn);
@@ -66,22 +66,6 @@ fn App() -> impl IntoView {
     let nav_form = RwSignal::new("side".to_string());
     let nav_hidden = RwSignal::new(false);
     let dock_edge = RwSignal::new("left".to_string());
-
-    // 主题三态。旧库是 sun / moon / monitor 三选一，不是「一个按钮来回切」——
-    // 少了「跟随系统」这一档，用户就再也没法回到自动。
-    let theme_options = vec![
-        SegmentedOption::new("light", "").icon(IconName::SUN).title("浅色"),
-        SegmentedOption::new("dark", "").icon(IconName::MOON).title("深色"),
-        SegmentedOption::new("system", "").icon(IconName::MONITOR).title("跟随系统"),
-    ];
-    let theme_value = Signal::derive(move || theme.mode.get().as_str().to_string());
-    let set_theme = Callback::new(move |v: String| {
-        theme.set_mode(match v.as_str() {
-            "light" => ThemeMode::Light,
-            "dark" => ThemeMode::Dark,
-            _ => ThemeMode::System,
-        });
-    });
 
     let lang_options = vec![
         SegmentedOption::new("zh", "中").title("中文"),
@@ -162,31 +146,38 @@ fn App() -> impl IntoView {
                     />
                     // 收起/展开：必须挂在 `.l-chrome__toggle` 上，CSS 靠它把按钮
                     // 顶到导航栏右上角；换了类名就落回顶栏左侧。
-                    {move || {
-                        let hidden = nav_hidden.get();
-                        let dock = nav_form.get() == "dock";
-                        let (icon, label) = match (hidden, dock) {
-                            (false, false) => (IconName::PANEL_LEFT, "收起导航栏"),
-                            (true, false) => (IconName::PANEL_RIGHT, "展开导航栏"),
-                            (false, true) => (IconName::PANEL_LEFT, "收起悬浮导航"),
-                            (true, true) => (IconName::PANEL_RIGHT, "展开悬浮导航"),
-                        };
-                        view! {
-                            // 用 Auto + `--circle`，**不要用 Round**：
-                            // Round 会挂 `url(#gd-glass-capsule-34)` 这张构建期贴图，
-                            // 贴图里的镜面高光是烘死的 —— 把「高光」调到 0 时，
-                            // 其它胶囊都干净了，只有它还留着半圈描边。
-                            // 另外 Round 自带 width:34 与 padding:0 4px 打架，
-                            // 内件 34 撑出 42，贴图还按 34 画，看起来就是重影。
-                            <Capsule class="l-chrome__toggle c-capsule--circle">
+                    // 用 Auto + `--circle`，**不要用 Round**：
+                    // Round 会挂 `url(#gd-glass-capsule-34)` 这张构建期贴图，
+                    // 贴图里的镜面高光是烘死的 —— 把「高光」调到 0 时，
+                    // 其它胶囊都干净了，只有它还留着半圈描边。
+                    // 另外 Round 自带 width:34 与 padding:0 4px 打架，
+                    // 内件 34 撑出 42，贴图还按 34 画，看起来就是重影。
+                    <Capsule class="l-chrome__toggle c-capsule--circle">
+                        {move || {
+                            let hidden = nav_hidden.get();
+                            let dock = nav_form.get() == "dock";
+                            let (icon, label) = match (hidden, dock) {
+                                (false, false) => (IconName::PANEL_LEFT, "收起导航栏"),
+                                (true, false) => (IconName::PANEL_RIGHT, "展开导航栏"),
+                                (false, true) => (IconName::PANEL_LEFT, "收起悬浮导航"),
+                                (true, true) => (IconName::PANEL_RIGHT, "展开悬浮导航"),
+                            };
+                            // 展开时填充强调色（On），收起时无填充（Plain），分两态。
+                            let variant = if hidden {
+                                IconButtonVariant::Plain
+                            } else {
+                                IconButtonVariant::On
+                            };
+                            view! {
                                 <IconButton
                                     icon=icon
                                     label=label
+                                    variant=variant
                                     on_click=Callback::new(move |_| nav_hidden.update(|h| *h = !*h))
                                 />
-                            </Capsule>
-                        }
-                    }}
+                            }
+                        }}
+                    </Capsule>
                 </ToolbarChrome>
                 <ToolbarLead>
                     <ToolbarTitle title="GlassDesign" subtitle=format!("Rust 控件库 · v{VERSION}") />
@@ -212,12 +203,8 @@ fn App() -> impl IntoView {
                             </Capsule>
                         })
                     }}
-                    <Capsule>
-                        <Segmented
-                            options=theme_options.clone()
-                            value=theme_value
-                            on_change=set_theme
-                        />
+                    <Capsule class="c-capsule--circle">
+                        <ThemeToggle />
                     </Capsule>
                     // 分段控件整枚 69px 宽。**不能再套固定档位**：
                     // Sm = 112×34 是给「尺寸已知、要吃到 112 折射贴图」的胶囊用的，

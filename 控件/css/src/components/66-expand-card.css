@@ -1,0 +1,184 @@
+/* ==========================================================================
+   66. 原位扩展卡 ExpandCard
+   —— 触发点极小占位（图标/徽章/自定义节点），hover 或 click 后从触发点原位
+      平滑扩展出大片玻璃信息面板。
+
+   动画约束（对齐 15-states.css）：
+   · 几何缩放只在纯背景层 `.c-expand-card__surface` 上执行（含 backwards），
+     内容层 `.c-expand-card__chrome` 只做 opacity 淡入，避免文字与图标出现亚像素漂移。
+   ========================================================================== */
+
+.c-expand-card__trigger {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: var(--r-sm);
+}
+
+.c-expand-card__trigger[data-disabled="1"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.c-expand-card__trigger[role="button"] {
+  cursor: default;
+}
+
+.c-expand-card__trigger[role="button"]:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+.c-expand-card__panel {
+  position: fixed;
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  max-width: 420px;
+  border-radius: var(--r-lg);
+  color: var(--text-glass-1, var(--text-primary));
+  /* 不在此容器设置 will-change: opacity / isolation / transform：
+     它们会在 Chromium 中建立 Backdrop Root，阻断子层 .c-expand-card__surface
+     的 backdrop-filter 对下方页面像素采样。 */
+}
+
+.c-expand-card__panel:focus,
+.c-expand-card__panel:focus-visible {
+  outline: none;
+}
+
+/* 纯背景层：承担玻璃材质 + 原位形态缩放，不含文字/图标，动画结束不留 transform */
+.c-expand-card__surface {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  transform-origin: var(--ec-ox, 0px) var(--ec-oy, 0px);
+  will-change: transform, opacity;
+}
+
+.c-expand-card__surface--solid {
+  background: var(--surface-elevated);
+  box-shadow:
+    var(--shadow-popover),
+    inset 0 0 0 0.5px var(--line);
+}
+
+/* Panel 档默认面向页内静置面板（17-materials 未带外影）；用作原位扩展浮层时补齐外影层次 */
+.c-expand-card__surface.c-glass-panel {
+  box-shadow:
+    var(--shadow-popover),
+    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    inset 0 -0.5px 0 rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
+}
+
+/* 内容壳层：裁剪在圆角内，独立承担滚动与头/尾固定区 */
+.c-expand-card__chrome {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.c-expand-card__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5) var(--s-3);
+  border-bottom: 0.5px solid var(--line-soft);
+}
+
+.c-expand-card__head-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.c-expand-card__head-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin-left: auto;
+}
+
+.c-expand-card__body-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.c-expand-card__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-5);
+  color: var(--text-glass-1, var(--text-primary));
+}
+
+.c-expand-card__foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-5) var(--s-4);
+  border-top: 0.5px solid var(--line-soft);
+}
+
+@keyframes gd-expand-surface-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--ec-sx, 0.25), var(--ec-sy, 0.25));
+  }
+  to {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+}
+
+.c-expand-card__panel[data-state="open"] .c-expand-card__surface {
+  animation: gd-expand-surface-in 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.c-expand-card__panel[data-state="open"] .c-expand-card__chrome {
+  animation: gd-pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1) 40ms backwards;
+}
+
+.c-expand-card__panel[data-state="closing"] {
+  pointer-events: none;
+}
+
+.c-expand-card__panel[data-state="closing"] .c-expand-card__surface {
+  opacity: 0;
+  transform: scale(var(--ec-sx, 0.25), var(--ec-sy, 0.25));
+  transition:
+    opacity var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.c-expand-card__panel[data-state="closing"] .c-expand-card__chrome {
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-expand-card__panel[data-state="open"] .c-expand-card__surface,
+  .c-expand-card__panel[data-state="open"] .c-expand-card__chrome {
+    animation: none;
+  }
+  .c-expand-card__panel[data-state="closing"] .c-expand-card__surface,
+  .c-expand-card__panel[data-state="closing"] .c-expand-card__chrome {
+    transition-duration: 0s;
+  }
+}

@@ -8,6 +8,84 @@
   box-sizing: border-box;
 }
 
+/* 显式切换回原版纯圆角套组（面板/局部容器均可用 [data-corner="round"] 或 .c-round） */
+[data-corner="round"],
+.c-round {
+  --r-xs: var(--r-round-xs);
+  --r-sm: var(--r-round-sm);
+  --r-md: var(--r-round-md);
+  --r-lg: var(--r-round-lg);
+  --r-xl: var(--r-round-xl);
+  --r-window: var(--r-round-window);
+  --corner-shape: var(--corner-round, round);
+}
+
+@supports (corner-shape: superellipse(1.15)) {
+  /* 仅矩形容器与矩形控件启用连续圆角；圆形按钮、胶囊药丸、布局裁切壳与渐进面纱维持纯 round */
+  .c-card,
+  .c-glass-panel,
+  .c-glass-panel::before,
+  .c-glass-sheet,
+  .c-glass-sheet::before,
+  .c-glass-chrome,
+  .c-glass-chrome::before,
+  .c-menu,
+  .c-menu__item,
+  .c-popover,
+  .c-dialog,
+  .c-dialog__icon,
+  .c-sheet,
+  .c-btn,
+  .c-iconbtn,
+  .c-seg,
+  .c-seg__ind,
+  .c-seg__opt,
+  .c-field,
+  .c-search,
+  .c-textarea,
+  .c-select__btn,
+  .c-combobox__box,
+  .c-numberfield,
+  .c-stepper,
+  .c-check,
+  .c-kbd,
+  .c-nav__item,
+  .c-navcard,
+  .c-navgroup,
+  .c-doctab,
+  .c-tab,
+  .c-tree__row,
+  .c-table,
+  .c-datatable,
+  .c-collection__item,
+  .c-cover:not([data-spinning="true"]),
+  .c-avatar--square,
+  .c-playerbar,
+  .c-expandcard {
+    corner-shape: var(--corner-shape, superellipse(1.15));
+  }
+
+  /* 圆形按钮、药丸胶囊与全圆控件强制使用纯圆角 */
+  .c-capsule,
+  .c-capsule::before,
+  .c-capsule--round,
+  .c-capsule--round::before,
+  .c-capsule--circle,
+  .c-capsule--circle::before,
+  .c-toast,
+  .c-toast::before,
+  .c-dock__pill,
+  .c-dock__pill::before,
+  .c-btn--pill,
+  .c-iconbtn--circle,
+  [data-corner="round"],
+  [data-corner="round"] *,
+  .c-round,
+  .c-round * {
+    corner-shape: var(--corner-round, round);
+  }
+}
+
 html,
 body {
   height: 100%;
@@ -38,7 +116,7 @@ body {
   background: var(--wallpaper);
   background-size: cover;
   background-position: center;
-  transition: opacity var(--dur-3) var(--ease-out);
+  transition: background 280ms var(--ease-out), opacity var(--dur-3) var(--ease-out);
 }
 
 /* 可选：应用显式传入 --wallpaper-image 与 data-has-image="1" 时覆盖默认渐变；

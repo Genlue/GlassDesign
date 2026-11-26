@@ -1,3 +1,4 @@
+pub mod columns;
 pub mod glass_panel;
 pub mod primitives;
 pub mod shell;

@@ -82,6 +82,8 @@ pub fn install_with(cfg: InstallConfig) -> InstallReport {
         let _ = root.set_attribute("data-gd-version", VERSION);
     }
 
+    crate::base::scroll_guard::install(&doc);
+
     if cfg.styles && doc.get_element_by_id("gd-styles").is_none() && !STYLES.is_empty() {
         if let Ok(style) = doc.create_element("style") {
             style.set_id("gd-styles");

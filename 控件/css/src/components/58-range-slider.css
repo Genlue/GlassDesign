@@ -119,6 +119,7 @@
 .c-rangeslider__thumb {
   --thumb-blur-rest: calc((4px + 14px * var(--lg)) * var(--glass-blur-k, 0.3));
   --thumb-blur-px: var(--thumb-blur-rest);
+  --thumb-arc-x: 4%;
   position: absolute;
   top: 50%;
   inset-inline-start: calc(var(--p, 0) * 100%);
@@ -136,31 +137,27 @@
       color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent)
     ),
     radial-gradient(
-      115% 150% at 4% 50%,
+      115% 150% at var(--thumb-arc-x) 50%,
       rgb(255 255 255 / 0) 44%,
       rgb(255 255 255 / calc(0.8 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--rf, 1))) 53%,
       rgb(255 255 255 / 0) 63%
     ),
     radial-gradient(
-      115% 150% at 4% 50%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k) * var(--rf, 1))) 0%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k) * var(--rf, 1))) 38%,
+      115% 150% at var(--thumb-arc-x) 50%,
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 0%,
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 38%,
       rgb(var(--slider-fill-rgb, var(--accent-rgb)) / 0) 56%
     ),
     radial-gradient(
       130% 115% at 50% 120%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k))),
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76))),
       transparent 64%
     );
-  backdrop-filter: blur(var(--thumb-blur-px)) saturate(calc(var(--lg-vibrancy) * 100%));
-  /* 兜底：不认 url() 的引擎（Safari / Firefox）整条声明失效，退回纯模糊 */
-  backdrop-filter: url(#gg-refract) blur(var(--thumb-blur-px))
+  /* 纯模糊兜底；支持 SVG 时由 63-glass-svg.css 附加 url(#gd-glass-rthumb) */
+  backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
-  -webkit-backdrop-filter: blur(var(--thumb-blur-px))
+  -webkit-backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
-  -webkit-backdrop-filter: url(#gg-refract) blur(var(--thumb-blur-px))
-    saturate(calc(var(--lg-vibrancy) * 100%));
-  transition: --thumb-blur-px var(--thumb-fade-in);
   box-shadow:
     /* 触点影用令牌，和按钮 / 单值滑块同一档 */
     var(--shadow-thumb),
@@ -178,6 +175,11 @@
     transform var(--thumb-press-out),
     --thumb-blur-px var(--thumb-fade-in);
   will-change: transform;
+}
+
+/* 左端拇指的选中色段在右侧进入，折射色弧朝右对称对齐 */
+.c-rangeslider__thumb[data-side="lo"] {
+  --thumb-arc-x: 96%;
 }
 
 /* 交互膜：只负责按压时的白色反光，不承担基础涂层 */

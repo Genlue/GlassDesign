@@ -4,6 +4,29 @@
 
 规则：新增 prop / 组件 = minor；改 props 形状、删组件、改 DOM 或键盘契约、改贴图尺寸 = major；CSS 变量改名先加别名再删。
 
+## [0.12.0] - 2026-11-26
+
+新增四组布局/交互组件与嵌套滚动协调器，并升级液态玻璃连续圆角与外轮廓高光/细黑线光学管线。
+
+### Added
+
+- **`Columns` / `Column`（`ColumnTone`）**（`layout::columns`）：单页双栏/多竖直栏上下贯穿容器。在 `<Main>` 内替代 `<ScrollArea>`，各栏自带独立覆盖式滚动条，通过 `1px` 发丝线与 `Plain` / `Subtle` / `Elevated` 色阶区分。
+- **`ExpandCard`**（`widgets::expand_card`、`ExpandTrigger` / `ExpandOrigin` / `ExpandSurface`）：支持自定义 `trigger` / `header` / `footer` 与可滚动主体的原位扩展玻璃信息卡，提供 `Hover` / `Click` / `Both`（悬停预览 + 点击锁定）三种触发模式与五向原位原点；`OverlayHost` 新增 `has_descendant` 以防交互子浮层时误收悬停父卡。
+- **`StickyBar`**（`widgets::sticky_bar`）：吸顶长胶囊栏。平铺在页面流中，滚动至顶栏胶囊下方（默认 `56px`）时以 Q 弹动效收束为悬浮液态玻璃长胶囊，并接入 `effects.css` 降级规则。
+- **`ThemeToggle`**（`widgets::theme_toggle`）与 `ThemeMode::next()` / `Theme::cycle_mode()`：单按钮按「浅色 → 深色 → 跟随系统」三态轮换主题。
+- **`base::scroll_guard`**：由 `install()` 全局挂接嵌套滚轮协调器，避免外层滚动画布惯性掠过页内 `DataTable` / `CollectionView` / `TreeView` 等局部滚动区时中途截胡，触边后平滑交还外层页面；Portal 浮层仍严格保持独立滚动隔离。
+
+### Changed
+
+- **连续圆角双轨制与光学贴图升级**：`scripts/glass/*` 与 `build-glass.mjs` / `build-optics.mjs` 引入超椭圆连续圆角 `superellipse(1.15)`（`--lg-corner-k`，正圆/药丸/滑块拇指保留 `round`）、高光内敛（`--lg-corner-gap`）、外轮廓细黑线（`--lg-dark-width` / `--lg-dark-alpha`）与底部高光（`--hl-bottom`），高光贴图拆为 `512px` 分辨率，新增双值滑块拇指 `rthumb` 贴图；`feComposite` 改用 `operator="over"`。
+- **壁纸、侧栏与表面分层**：默认 `#wallpaper` 改为随 `--accent` 联动的合成渐变；`.l-nav` 默认采用强调色氛围磨砂（支持 `html[data-nav-bg="neutral"]` 切换为中性半透）；`--surface-card` 调整为浅灰分层表面。
+- **顶栏胶囊同心适配**：`.c-capsule` 内的控件统一锁定 `28px` 高度与 `--r-pill` 全圆角，剥离单件输入/下拉内层底框。
+
+### Fixed
+
+- **实心强调色切换按钮图标不可见**：`.c-iconbtn--on[aria-pressed="true"]` 显式保留 `--text-on-accent` 前景色，不再被普通按下态的 `var(--accent)` 覆盖。
+- **双值滑块左端拇指折射色弧朝向**：`.c-rangeslider__thumb[data-side="lo"]` 将 `--thumb-arc-x` 设为 `96%`，与右侧选中轨道对称。
+
 ## [0.10.2] - 2026-11-22
 
 ### Fixed

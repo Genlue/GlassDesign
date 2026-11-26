@@ -1,7 +1,8 @@
 // ============================================================
 // Lumina · Glass Schema
 // 无 DOM 的光学契约：raw 默认值、各面覆盖项、存储范围与 UI 推荐范围。
-// band / amount / strokeHalf / strokeFeather 使用形状本地 px；light 使用角度。
+// band / amount / strokeHalf / strokeFeather / cornerGap / darkWidth 使用形状本地 px；
+// light 使用角度；cornerK 为超椭圆连续圆角指数（1.0 = 普通圆角，1.3 = 连续平滑圆角）。
 // effective coating 由 theme 另乘全局通透度，不写回这里的 raw 参数。
 // ============================================================
 
@@ -13,35 +14,74 @@ export const GLASS_OPTICS_DEFAULTS = Object.freeze({
   vibrancy: 1.15,
   coating: 0.2,
   coatingColor: 'glass',
-  strokeHalf: 1,
-  strokeFeather: 0.25,
-  strokeAlpha: 0.6,
+  strokeHalf: 0.6,
+  strokeFeather: 0.22,
+  strokeAlpha: 0.72,
   falloff: 1,
   light: 0,
   blurK: 1,
-  // 边缘柔光：发丝高光之外的第二层 —— 法线朝光的一侧从边缘往内扩散的光晕。
-  // 只有发丝边时玻璃「描了边但不接光」；这一层补的就是「玻璃接住了光」。
-  sheen: 0.1,
-  sheenDepth: 7,
+  // 边缘柔光：贴边锐利主高光之内极微的体积过渡
+  sheen: 0.12,
+  sheenDepth: 4.5,
+  // macOS 风格高光内敛与外轮廓细黑线（外黑线由 CSS ::before 在盒外绘制，不挤压内部）
+  cornerGap: 0.5,
+  darkWidth: 0.60,
+  darkAlpha: 0.22,
+  hlBottom: 0.88,
+  cornerK: 1.15,
 });
 
 /** 各面只列覆盖项；glassSurfaceDefaults(id) 返回一套完整 raw 参数。 */
 export const GLASS_SURFACE_DEFAULTS = Object.freeze({
-  // amount / band ≈ 0.6：折射要看得出来才叫透镜。
-  // 参考 Kyant0/AndroidLiquidGlass 的示例组件（按钮 lens(12dp, 24dp)、标签栏 lens(24, 24)），
-  // 它的位移是带宽的 1–2 倍；这里取中间值 —— 再大会在小件上把边缘读成"错位"。
-  chrome: Object.freeze({ band: 26, amount: 15, coating: 0.46, vibrancy: 1.8, strokeAlpha: 0.22, strokeHalf: 0.5, blurK: 0.7 }),
-  panel: Object.freeze({ band: 30, amount: 18, coating: 0.7, vibrancy: 1.8, strokeAlpha: 0.2, strokeHalf: 0.5, blurK: 0.85 }),
-  // capsule：描边收到 0.22、顶部晕光关掉 —— 顶栏两枚小胶囊本来就小，
-  // 晕光铺上去只剩一层白雾，看起来像没擦干净。
-  capsule: Object.freeze({ band: 20, amount: 12, coating: 0.3, vibrancy: 1.8, strokeAlpha: 0.22, strokeHalf: 0.8, blurK: 0.5, bloom: 0 }),
-  menu: Object.freeze({ band: 24, amount: 14, coating: 0.62, vibrancy: 1.8, strokeAlpha: 0.2, strokeHalf: 0.5, blurK: 0.7 }),
-  toast: Object.freeze({ band: 18, amount: 11, coating: 0.36, vibrancy: 1.8, strokeAlpha: 0.24, strokeHalf: 0.6, blurK: 0.55, bloom: 0 }),
-  sheet: Object.freeze({ band: 32, amount: 19, coating: 0.8, vibrancy: 1.8, strokeAlpha: 0.24, strokeHalf: 0.6, blurK: 0.9 }),
-  // 悬浮导航：长条、竖直/水平都可能，折射带按短边给，别按长边 —— 否则两端会糊掉
-  dock: Object.freeze({ band: 22, amount: 13, coating: 0.52, vibrancy: 1.8, strokeAlpha: 0.3, strokeHalf: 0.7, blurK: 0.6, bloom: 0 }),
-  // 拇指只有 24×16：比例提上去会"折起来"，所以留在 0.44 左右
-  thumb: Object.freeze({ band: 4, amount: 7.6, coating: 0.34, vibrancy: 1, strokeAlpha: 0, strokeHalf: 0.8, strokeFeather: 0.35, blurK: 1 }),
+  chrome: Object.freeze({
+    band: 26, amount: 15, coating: 0.46, vibrancy: 1.8,
+    strokeAlpha: 0.26, strokeHalf: 0.70, strokeFeather: 0.42,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.18,
+    blurK: 0.7,
+  }),
+  panel: Object.freeze({
+    band: 30, amount: 18, coating: 0.7, vibrancy: 1.8,
+    strokeAlpha: 0.72, strokeHalf: 0.6, strokeFeather: 0.24,
+    sheen: 0.12, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.24,
+    blurK: 0.85,
+  }),
+  capsule: Object.freeze({
+    band: 20, amount: 12, coating: 0.64, vibrancy: 1.8,
+    strokeAlpha: 0.28, strokeHalf: 0.75, strokeFeather: 0.45,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.20,
+    cornerK: 1.0, blurK: 0.5, bloom: 0,
+  }),
+  menu: Object.freeze({
+    band: 24, amount: 14, coating: 0.62, vibrancy: 1.8,
+    strokeAlpha: 0.46, strokeHalf: 0.65, strokeFeather: 0.34,
+    sheen: 0.10, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.22,
+    blurK: 0.7,
+  }),
+  toast: Object.freeze({
+    band: 18, amount: 11, coating: 0.36, vibrancy: 1.8,
+    strokeAlpha: 0.28, strokeHalf: 0.75, strokeFeather: 0.45,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.20,
+    cornerK: 1.0, blurK: 0.55, bloom: 0,
+  }),
+  sheet: Object.freeze({
+    band: 32, amount: 19, coating: 0.8, vibrancy: 1.8,
+    strokeAlpha: 0.72, strokeHalf: 0.6, strokeFeather: 0.24,
+    sheen: 0.12, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.24,
+    blurK: 0.9,
+  }),
+  dock: Object.freeze({
+    band: 22, amount: 13, coating: 0.52, vibrancy: 1.8,
+    strokeAlpha: 0.30, strokeHalf: 0.75, strokeFeather: 0.45,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.20,
+    cornerK: 1.0, blurK: 0.6, bloom: 0,
+  }),
+  // 拇指只有 24×16：保留自身 CSS 交互镜面环，贴图仅补微弱内衬
+  thumb: Object.freeze({
+    band: 4, amount: 7.6, coating: 0.34, vibrancy: 1,
+    strokeAlpha: 0, strokeHalf: 0.70, strokeFeather: 0.40,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.55, darkAlpha: 0.16,
+    cornerK: 1.0, blurK: 1,
+  }),
 });
 
 export function glassSurfaceDefaults(id) {
@@ -49,7 +89,7 @@ export function glassSurfaceDefaults(id) {
 }
 
 /**
- * UI 直接消费的 14 项数值参数。min/max 是控件推荐范围；
+ * UI 直接消费的数值参数。min/max 是控件推荐范围；
  * storageMin/storageMax 是 raw 存储合法范围，二者可以不同。
  */
 export const GLASS_PARAM_DEFS = Object.freeze([
@@ -59,14 +99,19 @@ export const GLASS_PARAM_DEFS = Object.freeze([
   Object.freeze({ k: 'dispersion', label: '色散', hint: '沿位移方向的红/蓝分离，对角象限反向', min: 0, max: 1, step: 0.01, unit: '', digits: 2, storageMin: 0, storageMax: 1 }),
   Object.freeze({ k: 'vibrancy', label: '饱和度', hint: '透过玻璃后色彩的浓度，1 = 原样', min: 0, max: 2.5, step: 0.01, unit: '×', digits: 2, storageMin: 0, storageMax: 4 }),
   Object.freeze({ k: 'coating', label: '涂层', hint: '表面色压上去的强度；0 = 纯折射，1 = 完全不透明', min: 0, max: 1, step: 0.01, unit: '', digits: 2, storageMin: 0, storageMax: 1 }),
-  Object.freeze({ k: 'strokeAlpha', label: '描边高光', hint: '法线朝向光源那一侧的发丝光强度', min: 0, max: 1, step: 0.01, unit: '', digits: 2, storageMin: 0, storageMax: 1 }),
-  Object.freeze({ k: 'strokeHalf', label: '高光半宽', hint: '发丝线的半宽（本地 px）', min: 0, max: 4, step: 0.05, unit: 'px', digits: 2, storageMin: 0, storageMax: 20 }),
+  Object.freeze({ k: 'strokeAlpha', label: '内部高光', hint: '贴着外轮廓内侧染白亮带的强度', min: 0, max: 1, step: 0.01, unit: '', digits: 2, storageMin: 0, storageMax: 1 }),
+  Object.freeze({ k: 'strokeHalf', label: '高光半宽', hint: '内部主高光亮带的半宽（本地 px）', min: 0, max: 4, step: 0.05, unit: 'px', digits: 2, storageMin: 0, storageMax: 20 }),
   Object.freeze({ k: 'strokeFeather', label: '高光羽化', hint: '高光边缘的过渡宽度（本地 px）', min: 0, max: 2, step: 0.05, unit: 'px', digits: 2, storageMin: 0, storageMax: 20 }),
   Object.freeze({ k: 'falloff', label: '高光衰减', hint: '越大越收在法线上；1 = 宽泛光', min: 0.2, max: 4, step: 0.05, unit: '', digits: 2, storageMin: 0.05, storageMax: 20 }),
   Object.freeze({ k: 'light', label: '光照角度', hint: '0° = 光从上方来，90° = 从右侧来', min: 0, max: 360, step: 5, unit: '°', digits: 0, storageMin: 0, storageMax: 360 }),
   Object.freeze({ k: 'blurK', label: '背景模糊', hint: '背景模糊倍数；CSS 兜底与原生 lens 都读取', min: 0, max: 2, step: 0.05, unit: '×', digits: 2, storageMin: 0, storageMax: 3 }),
-  Object.freeze({ k: 'sheen', label: '边缘柔光', hint: '发丝边之内那一层定向柔光的强度；0 = 只剩发丝边', min: 0, max: 1, step: 0.01, unit: '', digits: 2, storageMin: 0, storageMax: 1 }),
+  Object.freeze({ k: 'sheen', label: '边缘柔光', hint: '主高光之内极淡的体积衬托强度；0 = 纯锐利亮带', min: 0, max: 1, step: 0.01, unit: '', digits: 2, storageMin: 0, storageMax: 1 }),
   Object.freeze({ k: 'sheenDepth', label: '柔光深度', hint: '柔光从边缘往内衰减的距离（本地 px）', min: 0, max: 80, step: 0.5, unit: 'px', digits: 1, storageMin: 0, storageMax: 240 }),
+  Object.freeze({ k: 'cornerGap', label: '高光内敛', hint: '圆角处高光相对外黑线向内收缩的空隙（本地 px）', min: 0, max: 8, step: 0.1, unit: 'px', digits: 2, storageMin: 0, storageMax: 20 }),
+  Object.freeze({ k: 'darkWidth', label: '黑线宽度', hint: '外轮廓细黑线宽度（本地 px）', min: 0, max: 3, step: 0.02, unit: 'px', digits: 2, storageMin: 0, storageMax: 10 }),
+  Object.freeze({ k: 'darkAlpha', label: '黑线浓度', hint: '过完圆角后两侧外轮廓细黑线的不透明度', min: 0, max: 1, step: 0.01, unit: '', digits: 2, storageMin: 0, storageMax: 1 }),
+  Object.freeze({ k: 'hlBottom', label: '底部高光', hint: '底部高光相对顶部的比例', min: 0, max: 1, step: 0.01, unit: '', digits: 2, storageMin: 0, storageMax: 1 }),
+  Object.freeze({ k: 'cornerK', label: '圆角连续度', hint: '超椭圆指数 K；1.0 = 普通圆角，1.3 = 苹果连续圆角', min: 1, max: 2.5, step: 0.05, unit: '', digits: 2, storageMin: 0.5, storageMax: 4 }),
 ]);
 
 const GLASS_PARAM_BY_KEY = Object.fromEntries(GLASS_PARAM_DEFS.map((d) => [d.k, d]));

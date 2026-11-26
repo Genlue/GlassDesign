@@ -27,6 +27,10 @@
   border-bottom: 0.5px solid var(--line);
 }
 
+.c-card .c-table th {
+  background: var(--surface-card);
+}
+
 .c-table td {
   height: var(--row-h, 28px);
   padding: 0 var(--s-6);

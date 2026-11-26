@@ -1,12 +1,6 @@
 // ============================================================
 // Lumina · Glass Optics
-// 渲染层里**只跟形状和参数有关**的那部分：位移图、描边高光图。
-//
-// 为什么要把它们单独抽出来：
-//   1. 它们不需要 DOM —— 传形状和尺寸，返回 Uint8ClampedArray，node 里能直接单测；
-//   2. 它们和背板完全无关，所以可以预先算好、缓存、复用；
-//   3. 位移图有两个消费者（合成器滤镜、CSS 兜底的 feDisplacementMap），
-//      两边必须用同一份数学，否则对拍时分不清是算法错了还是系数错了。
+// 渲染层里**只跟形状和参数有关**的那部分：位移图、内部高光贴图。
 //
 // 坐标系：形状是**元素本地 CSS 像素**（左上角原点）；贴图按 mw × mh 生成，
 // 内部把形状等比缩到贴图空间再求 SDF。
@@ -15,7 +9,6 @@
 import { resolveGlassShape, glassField, glassGradient, gSmoothstep } from './glass-shape.js';
 import { GLASS_OPTICS_DEFAULTS, normalizeGlassOptics } from './glass-schema.js';
 
-// 保留旧入口；构建拍平模块时只会有 schema 中的一份声明。
 export { GLASS_OPTICS_DEFAULTS, normalizeGlassOptics };
 
 const optClamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -37,14 +30,18 @@ export function glassMapSize(shape, max) {
   return [Math.max(8, Math.round(shape.w * k)), Math.max(8, Math.round(shape.h * k))];
 }
 
-/** 把形状按贴图尺寸重解析一遍（多边形顶点也要跟着缩放） */
-function shapeAt(shape, mw, mh) {
+/** 把形状按贴图尺寸重解析一遍（多边形顶点与超椭圆半径跟着缩放） */
+function shapeAt(shape, mw, mh, params) {
   const kx = mw / shape.w;
   const ky = mh / shape.h;
+  const kMin = Math.min(kx, ky);
   return resolveGlassShape({
     w: mw,
     h: mh,
-    radius: shape.radius * Math.min(kx, ky),
+    radius: shape.radius * kMin,
+    rx: shape.rx * kx,
+    ry: shape.ry * ky,
+    cornerK: Number.isFinite(Number(params?.cornerK)) ? Number(params.cornerK) : shape.cornerK,
     polygon: shape.verts
       ? shape.verts.map(([x, y]) => [x * kx + mw / 2, y * ky + mh / 2])
       : null,
@@ -53,27 +50,17 @@ function shapeAt(shape, mw, mh) {
 
 /**
  * 位移贴图：R/G 存单位方向 × 圆弧剖面，B 恒 1，A 恒 255。
- *
- * 未量化时 channel = 127.5 + 127.5 × q（q ∈ [-1, 1]），覆盖完整 0…255。
- * feDisplacementMap 的 offset = scale × (channel / 255 - 0.5) ≈ scale × q / 2，
- * 因此渲染层用 scale = 2 × amount，amount 才是理论单轴峰值 CSS px。
- * 换 amount 不用重画；band / depth 会改变剖面形状，它们进缓存键。
- * 8 位通道最多有 amount / 255 px 量化误差；零折射由渲染层显式设 scale = 0。
- *
- * 剖面必须是圆弧 `1 - √(1-λ²)`，不是线性衰减 —— 线性衰减会让整条边缘带
- * 位移量接近常数，看起来是「整体平移」而不是一块透镜。
  */
 export function glassDisplacementField(shape, params, mw, mh) {
   const p = normalizeGlassOptics(params);
   const base = resolveGlassShape(shape);
-  const s = shapeAt(base, mw, mh);
+  const s = shapeAt(base, mw, mh, p);
   const data = new Uint8ClampedArray(mw * mh * 4);
 
-  const field = [0, 0, 0];
+  const field = [0, 0, 0, 0];
   const grad = [0, 0];
   const bandPx = p.band * (mw / base.w);
 
-  // 没有折射带宽时返回明确的恒等图，不必再求方向场。
   if (bandPx <= 0) {
     for (let i = 0; i < data.length; i += 4) {
       data[i] = 128;
@@ -106,7 +93,6 @@ export function glassDisplacementField(shape, params, mw, mh) {
         ux = uy = 0;
       }
 
-      // 原式 sample = p - g·d；feDisplacementMap 是 p + offset，所以取反
       const i = (y * mw + x) * 4;
       data[i] = Math.round(127.5 - ux * profile * 127.5);
       data[i + 1] = Math.round(127.5 - uy * profile * 127.5);
@@ -118,90 +104,115 @@ export function glassDisplacementField(shape, params, mw, mh) {
 }
 
 /**
- * 高光贴图：纯白 + alpha。**两层叠在同一个 alpha 通道里**：
+ * 内部高光贴图（纯白 RGBA8，配合 feComposite operator="over"）：
  *
- *   ① 发丝边（strokeAlpha / strokeHalf / strokeFeather）—— 一条 1–2px 的硬边光
- *   ② 边缘柔光（sheen / sheenDepth）—— 从边缘往内衰减的定向光晕
+ *   ① 内部主高光（strokeAlpha / strokeHalf / strokeFeather）—— 贴着外轮廓、在形状内部染白；
+ *      上下直边紧贴外沿，进入圆角后平滑内敛 cornerGap（0.5px）并沿圆角渐隐。
+ *   ② 微弱体积衬托（sheen / sheenDepth）—— 主高光带内侧的极浅过渡。
  *
- * 只有 ① 时玻璃「描了边但不接光」：边界清清楚楚，表面却是平的。② 补的就是
- * 「玻璃接住了光」—— 法线朝光那一侧往里化开，衰减距离由 sheenDepth 给。
- * 这一层是照 Kyant0/AndroidLiquidGlass 的做法加的（它用一条运行时着色器
- * 直接画 pow(|n·L|, falloff) 的整面渐变；我们用烤图，效果同形）。
- *
- * 高光**只跟形状和光照角度有关，跟背板无关** —— 所以可以预先烤成一张图，
- * 用 feComposite(arithmetic) 加在涂层之上。
- *
- * 光从上方来（light = 0）时亮度 ∝ |法线·光源|，所以上下两条边同时亮、左右两侧暗，
- * 这是这套材质「上下对称高光」的来源。
+ *   注：外轮廓黑线严格画在形状外侧（由 CSS ::before 以 inset:-0.6px 承载），
+ *   绝不占用 sd < 0 的玻璃内部空间，避免圆形/胶囊被压成竖直椭圆。
  */
 export function glassHighlightField(shape, params, mw, mh) {
   const p = normalizeGlassOptics(params);
   const base = resolveGlassShape(shape);
-  const s = shapeAt(base, mw, mh);
+  const s = shapeAt(base, mw, mh, p);
   const data = new Uint8ClampedArray(mw * mh * 4);
 
+  const kx = mw / base.w;
+  const specWidthPx = Math.max(0, p.strokeHalf * 2) * kx;
+  const specFeatherPx = Math.max(0.05, p.strokeFeather) * kx;
+  const specAlpha = p.strokeAlpha;
+  const specOn = specAlpha > 0 && specWidthPx > 0;
+
+  const washDepthPx = p.sheenDepth * kx;
+  const washAlpha = p.sheen;
+  const washOn = washAlpha > 0 && washDepthPx > 0;
+  if (!specOn && !washOn) return data;
+
+  const cornerGapPx = p.cornerGap * kx;
+  const washFadeEnd = 0.90;
+
+  const useCustomLight = Math.abs(p.light % 180) > 1e-3;
   const rad = (p.light * Math.PI) / 180;
   const lx = -Math.sin(rad);
   const ly = Math.cos(rad);
-  const kx = mw / base.w;
-  const f0 = (p.strokeHalf - p.strokeFeather) * kx;
-  const f1 = (p.strokeHalf + p.strokeFeather) * kx;
+  const cornerTFor = (f) => {
+    if (!useCustomLight) return f[3];
+    const dh = optClamp01(Math.abs(f[1] * lx + f[2] * ly));
+    return Math.acos(dh) / (Math.PI * 0.5);
+  };
 
-  const rimOn = p.strokeAlpha > 0 && f1 > 0;
-  const sheenPx = p.sheenDepth * kx;
-  const sheenOn = p.sheen > 0 && sheenPx > 0;
-  if (!rimOn && !sheenOn) return data;
-
-  // 细高光可能只占一个输出像素的一小部分。4×4 分层采样估计像素内的
-  // 平均 alpha（面积覆盖率），不永久加粗线条，也不提高贴图分辨率上限。
-  // 中心 SDF 距高光带超过像素外接圆半径时，所有子采样都必然在带外。
   const SS = 4;
   const SAMPLES = SS * SS;
   const pixelRadius = Math.SQRT1_2;
-  // 两层里更快消失的那一层决定要扫多深：发丝边是 f1，柔光是 sheenPx。
-  // 超出这条带就整像素跳过 —— 加柔光之前这里只扫带内，别让它退化成全图扫。
-  const reach = Math.max(rimOn ? f1 : 0, sheenOn ? sheenPx : 0) + pixelRadius;
-  const field = [0, 0, 0];
+  const maxSpecReach = cornerGapPx + specWidthPx + specFeatherPx + 1.0 * kx;
+  const reach = Math.max(
+    specOn ? maxSpecReach : 0,
+    washOn ? washDepthPx + cornerGapPx : 0
+  ) + pixelRadius;
+
+  const fCenter = [0, 0, 0, 0];
+  const fSub = [0, 0, 0, 0];
+
   for (let y = 0; y < mh; y++) {
     for (let x = 0; x < mw; x++) {
-      glassField(s, x + 0.5 - s.hw, y + 0.5 - s.hh, field);
-      // 形状外（sd > 0）不画；-sd 是「离边缘多深」
-      if (field[0] > pixelRadius || -field[0] > reach) continue;
+      const px = x + 0.5 - s.hw;
+      const py = y + 0.5 - s.hh;
+      glassField(s, px, py, fCenter);
+      const sdCenter = fCenter[0];
+      if (sdCenter > pixelRadius || -sdCenter > reach) continue;
 
-      let a = 0;
+      const tCenter = cornerTFor(fCenter);
+      const yScale = useCustomLight
+        ? ((fCenter[1] * lx + fCenter[2] * ly) <= 0 ? 1.0 : p.hlBottom)
+        : (py < 0 ? 1.0 : p.hlBottom);
 
-      // ① 发丝边：只在带内做超采样
-      if (rimOn && Math.abs(field[0]) <= f1 + pixelRadius) {
-        let coverage = 0;
+      // ① 内部主高光带（4×4 超采样，只在轮廓内部生成）
+      let specVal = 0;
+      if (specOn && sdCenter <= pixelRadius && -sdCenter <= maxSpecReach + pixelRadius && tCenter < washFadeEnd) {
+        let sCov = 0;
         for (let sy = 0; sy < SS; sy++) {
           const cy = y + (sy + 0.5) / SS - s.hh;
           for (let sx = 0; sx < SS; sx++) {
             const cx = x + (sx + 0.5) / SS - s.hw;
-            glassField(s, cx, cy, field);
-            const strokeMask = 1 - gSmoothstep(f0, f1, Math.abs(field[0]));
-            if (strokeMask <= 0) continue;
-            const dh = Math.abs(field[1] * lx + field[2] * ly);
-            coverage += Math.pow(dh, p.falloff) * strokeMask;
+            glassField(s, cx, cy, fSub);
+            if (fSub[0] > 0) continue;
+            const t = cornerTFor(fSub);
+            if (t >= washFadeEnd) continue;
+            const inward = -fSub[0];
+            const gap = cornerGapPx * gSmoothstep(0.0, 0.72, t);
+            const outerEdge = gSmoothstep(gap - specFeatherPx * 0.5, gap + specFeatherPx * 0.8, inward);
+            const innerEdge = 1 - gSmoothstep(gap + specWidthPx - specFeatherPx, gap + specWidthPx + specFeatherPx, inward);
+            if (outerEdge <= 0 || innerEdge <= 0) continue;
+            const cornerFade = 1 - Math.pow(gSmoothstep(0.12, washFadeEnd, t), 1 / Math.max(0.2, p.falloff));
+            sCov += outerEdge * innerEdge * cornerFade;
           }
         }
-        a += (coverage / SAMPLES) * p.strokeAlpha;
+        specVal = (sCov / SAMPLES) * specAlpha * yScale;
       }
 
-      // ② 边缘柔光：平滑场，取像素中心即可，不必超采样
-      if (sheenOn) {
-        const inward = 1 - gSmoothstep(0, sheenPx, Math.max(0, -field[0]));
-        if (inward > 0) {
-          const dh = Math.abs(field[1] * lx + field[2] * ly);
-          a += Math.pow(dh, p.falloff) * inward * p.sheen;
+      // ② 内侧极淡体积衬托
+      let washVal = 0;
+      if (washOn && sdCenter <= 0 && tCenter < washFadeEnd) {
+        const inward = -sdCenter;
+        const gap = cornerGapPx * gSmoothstep(0.0, 0.72, tCenter);
+        if (inward > gap) {
+          const dRel = inward - gap;
+          const fade = Math.pow(1 - gSmoothstep(0, washDepthPx, dRel), 2.0);
+          const cornerFade = 1 - gSmoothstep(0.08, washFadeEnd, tCenter);
+          washVal = fade * washAlpha * cornerFade * yScale;
         }
       }
 
-      if (a <= 0) continue;
+      const wVal = optClamp01(Math.max(specVal, washVal + specVal * 0.5));
+      if (wVal <= 0) continue;
+
       const i = (y * mw + x) * 4;
       data[i] = 255;
       data[i + 1] = 255;
       data[i + 2] = 255;
-      data[i + 3] = Math.round(optClamp01(a) * 255);
+      data[i + 3] = Math.round(wVal * 255);
     }
   }
   return data;

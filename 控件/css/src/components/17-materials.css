@@ -35,18 +35,18 @@
   --glass-blur-k: 1;
   --glass-blur-base: var(--m-panel-blur);
   position: relative;
-  background:
-    /* 顶部聚光 */
+  background-image:
+    /* 顶部贴边内染白 */
     radial-gradient(
-      150% 130% at 50% -34%,
-      rgb(255 255 255 / calc(0.5 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w))) 0%,
-      rgb(255 255 255 / 0) 62%
+      140% 52% at 50% -18%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w))) 0%,
+      rgb(255 255 255 / 0) 68%
     ),
-    /* 底部聚光：顶部的镜像，弱 --hl-bottom */
+    /* 底部镜像内染白 */
     radial-gradient(
-      150% 130% at 50% 134%,
-      rgb(255 255 255 / calc(0.5 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 62%
+      140% 52% at 50% 118%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / 0) 68%
     ),
     /* 色散：左右边缘的暖/冷分离 */
     linear-gradient(
@@ -55,17 +55,42 @@
       rgb(255 255 255 / 0) 18%,
       rgb(255 255 255 / 0) 82%,
       rgb(186 220 255 / calc(0.55 * var(--lg-css-dispersion, var(--lg-dispersion)) * var(--glass-w))) 100%
-    ),
-    /* 涂层 = 底色浓度。渲染层的 coating 就是这个数，两条路看到的是同一层 */
-    color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+    );
+  /* 涂层 = 底色浓度，拆出 background-color 避免 color-mix 在 shorthand 末位被整条判无效 */
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
   backdrop-filter: blur(calc(var(--glass-blur-base) * var(--glass-blur-k)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--glass-blur-base) * var(--glass-blur-k)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     inset 0 -0.5px 0 rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
+}
+
+/* 外轮廓细黑线：严格画在盒外（inset: -0.6px），从圆角切点渐变到左右两侧 */
+.c-glass-panel::before,
+.c-glass-chrome::before,
+.c-glass-sheet::before {
+  content: "";
+  position: absolute;
+  inset: -0.6px;
+  border-radius: inherit;
+  padding: 0.6px;
+  background: linear-gradient(
+    90deg,
+    rgb(0 0 0 / 1) 0px,
+    rgb(0 0 0 / 0) var(--lg-rim-fade, 26px),
+    rgb(0 0 0 / 0) calc(100% - var(--lg-rim-fade, 26px)),
+    rgb(0 0 0 / 1) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--lg-dark-alpha, 0.22);
+  pointer-events: none;
+  z-index: 2;
 }
 
 /* L1 chrome —— 最轻 */
@@ -73,6 +98,7 @@
   --glass-w: 0.55;
   --glass-blur-k: 0.6;
   --glass-blur-base: var(--m-chrome-blur);
+  --lg-rim-fade: 18px;
 }
 
 /* L4 sheet —— 最重，另外带一层外影 */
@@ -80,10 +106,11 @@
   --glass-w: 1.3;
   --glass-blur-k: 1.5;
   --glass-blur-base: var(--m-sheet-blur);
+  --lg-rim-fade: 28px;
   box-shadow:
     var(--shadow-popover),
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     inset 0 -0.5px 0 rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
 }
 
@@ -93,8 +120,8 @@
   position: fixed;
   box-shadow:
     var(--shadow-popover),
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     inset 0 -0.5px 0 rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
 }
 
@@ -127,4 +154,44 @@
 
    没有 data-glass 的元素不受任何影响：本文件里的基础类仍只负责涂层与模糊。
    -------------------------------------------------------------------------- */
+
+/* --------------------------------------------------------------------------
+   侧边导航栏默认氛围磨砂（同步 Aria 体系）
+   —— 采样底层 #wallpaper，并默认叠加随 --accent-rgb 联动的轻柔径向光晕与
+      高不透明度渐变涂层；如需纯中性半透，可在 <html> 上写 data-nav-bg="neutral"。
+   -------------------------------------------------------------------------- */
+
+.l-app > .l-nav {
+  border-right: 1px solid var(--line-soft);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(34px) saturate(1.5);
+  backdrop-filter: blur(34px) saturate(1.5);
+  background:
+    radial-gradient(130% 62% at 15% 0%, rgb(var(--accent-rgb, 10 132 255) / 0.16), transparent 70%),
+    radial-gradient(110% 58% at 88% 100%, rgb(var(--accent-rgb, 10 132 255) / 0.08), transparent 72%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-window) 84%, rgb(var(--accent-rgb, 10 132 255) / 0.12)) 0%,
+      color-mix(in srgb, var(--surface-sunken) 90%, transparent) 100%
+    );
+}
+
+[data-theme="dark"] .l-app > .l-nav {
+  background:
+    radial-gradient(130% 62% at 15% 0%, rgb(var(--accent-rgb, 10 132 255) / 0.24), transparent 70%),
+    radial-gradient(110% 58% at 88% 100%, rgb(var(--accent-rgb, 10 132 255) / 0.13), transparent 72%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-window) 78%, rgb(var(--accent-rgb, 10 132 255) / 0.22)) 0%,
+      color-mix(in srgb, var(--surface-sunken) 86%, transparent) 100%
+    );
+}
+
+[data-nav-bg="neutral"] .l-app > .l-nav {
+  background: color-mix(in srgb, var(--surface-sunken) 90%, transparent);
+}
+
+[data-theme="dark"][data-nav-bg="neutral"] .l-app > .l-nav {
+  background: color-mix(in srgb, var(--surface-sunken) 86%, transparent);
+}
 

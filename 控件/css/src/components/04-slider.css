@@ -132,24 +132,19 @@
     ),
     radial-gradient(
       115% 150% at 4% 50%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k) * var(--rf, 1))) 0%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k) * var(--rf, 1))) 38%,
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 0%,
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 38%,
       rgb(var(--slider-fill-rgb, var(--accent-rgb)) / 0) 56%
     ),
     radial-gradient(
       130% 115% at 50% 120%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k))),
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76))),
       transparent 64%
     );
-  backdrop-filter: blur(var(--thumb-blur-px))
+  /* 纯模糊兜底；支持 SVG 时由 63-glass-svg.css 附加 url(#gd-glass-thumb) */
+  backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
-  /* 上一行是兜底：不认 url() 的引擎（Safari / Firefox）整条声明失效，
-     退回纯模糊。认的引擎用下一行 —— 后景会被位移贴图真正弯折。 */
-  backdrop-filter: url(#gg-refract) blur(var(--thumb-blur-px))
-    saturate(calc(var(--lg-vibrancy) * 100%));
-  -webkit-backdrop-filter: blur(var(--thumb-blur-px))
-    saturate(calc(var(--lg-vibrancy) * 100%));
-  -webkit-backdrop-filter: url(#gg-refract) blur(var(--thumb-blur-px))
+  -webkit-backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   /* 过渡的是「模糊半径」这个变量，不是 backdrop-filter 本身 ——
      滤镜列表里带 url() 时不可插值，直接过渡 backdrop-filter 会变成硬切。

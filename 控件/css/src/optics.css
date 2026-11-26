@@ -9,16 +9,20 @@
   --lg-vibrancy: 1.8;
   --lg-coating: 0.46;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.5;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.22;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
-  --lg-bloom: 0.22;
+  --lg-stroke-half: 0.7;
+  --lg-stroke-feather: 0.42;
+  --lg-stroke-alpha: 0.26;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0.26;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.18;
+  --lg-corner-k: 1.15;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.7;
 }
 
@@ -31,16 +35,20 @@
   --lg-vibrancy: 1.8;
   --lg-coating: 0.7;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.5;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.2;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
-  --lg-bloom: 0.2;
+  --lg-stroke-half: 0.6;
+  --lg-stroke-feather: 0.24;
+  --lg-stroke-alpha: 0.72;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0.72;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.12;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.24;
+  --lg-corner-k: 1.15;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.85;
 }
 
@@ -51,18 +59,22 @@
   --lg-depth: 0.6;
   --lg-dispersion: 0;
   --lg-vibrancy: 1.8;
-  --lg-coating: 0.3;
+  --lg-coating: 0.64;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.8;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.22;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
+  --lg-stroke-half: 0.75;
+  --lg-stroke-feather: 0.45;
+  --lg-stroke-alpha: 0.28;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: 0;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.2;
+  --lg-corner-k: 1;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.5;
 }
 
@@ -75,16 +87,20 @@
   --lg-vibrancy: 1.8;
   --lg-coating: 0.52;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.7;
-  --lg-stroke-feather: 0.25;
+  --lg-stroke-half: 0.75;
+  --lg-stroke-feather: 0.45;
   --lg-stroke-alpha: 0.3;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: 0;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.2;
+  --lg-corner-k: 1;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.6;
 }
 
@@ -97,16 +113,20 @@
   --lg-vibrancy: 1.8;
   --lg-coating: 0.62;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.5;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.2;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
-  --lg-bloom: 0.2;
+  --lg-stroke-half: 0.65;
+  --lg-stroke-feather: 0.34;
+  --lg-stroke-alpha: 0.46;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0.46;
   --lg-falloff: 1;
   --lg-light: 0;
   --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.22;
+  --lg-corner-k: 1.15;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.7;
 }
 
@@ -119,16 +139,20 @@
   --lg-vibrancy: 1.8;
   --lg-coating: 0.36;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.6;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.24;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
+  --lg-stroke-half: 0.75;
+  --lg-stroke-feather: 0.45;
+  --lg-stroke-alpha: 0.28;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: 0;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.2;
+  --lg-corner-k: 1;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.55;
 }
 
@@ -142,19 +166,23 @@
   --lg-coating: 0.8;
   --lg-coating-color: rgb(var(--glass-rgb));
   --lg-stroke-half: 0.6;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.24;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
-  --lg-bloom: 0.24;
+  --lg-stroke-feather: 0.24;
+  --lg-stroke-alpha: 0.72;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0.72;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.12;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.24;
+  --lg-corner-k: 1.15;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.9;
 }
 
-.c-slider__thumb {
+.c-slider__thumb, .c-rangeslider__thumb {
   --lg-band: 4;
   --lg-amount: 7.6;
   --lg-amount-k: 0.760;
@@ -163,15 +191,19 @@
   --lg-vibrancy: 1;
   --lg-coating: 0.34;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.8;
-  --lg-stroke-feather: 0.35;
+  --lg-stroke-half: 0.7;
+  --lg-stroke-feather: 0.4;
   --lg-stroke-alpha: 0;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: 0;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.55;
+  --lg-dark-alpha: 0.16;
+  --lg-corner-k: 1;
+  --hl-bottom: 0.88;
   --glass-blur-k: 1;
 }

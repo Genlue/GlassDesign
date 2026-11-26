@@ -1,6 +1,6 @@
 // 从 glass-schema.js 的默认值生成每个玻璃面的 CSS 变量。
 // Rust 只覆写变量；没覆写时用这里的默认值。
-import { readFileSync, writeFileSync, statSync } from 'node:fs';
+import { writeFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -16,7 +16,7 @@ const SURFACES = [
   ['menu', '.c-menu'],
   ['toast', '.c-toast'],
   ['sheet', '.c-glass-sheet'],
-  ['thumb', '.c-slider__thumb'],
+  ['thumb', '.c-slider__thumb, .c-rangeslider__thumb'],
 ];
 
 const color = (v) => (v === 'glass' ? 'rgb(var(--glass-rgb))' : v);
@@ -36,13 +36,17 @@ const blocks = SURFACES.map(([id, cls]) => {
   --lg-stroke-half: ${o.strokeHalf};
   --lg-stroke-feather: ${o.strokeFeather};
   --lg-stroke-alpha: ${o.strokeAlpha};
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: ${o.bloom ?? o.strokeAlpha};
   --lg-falloff: ${o.falloff};
   --lg-light: ${o.light};
   --lg-sheen: ${o.sheen};
   --lg-sheen-depth: ${o.sheenDepth};
+  --lg-corner-gap: ${o.cornerGap};
+  --lg-dark-width: ${o.darkWidth};
+  --lg-dark-alpha: ${o.darkAlpha};
+  --lg-corner-k: ${o.cornerK};
+  --hl-bottom: ${o.hlBottom};
   --glass-blur-k: ${o.blurK};
 }`;
 });

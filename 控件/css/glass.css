@@ -22,8 +22,8 @@
   --lg: 1;
 
   /* 材质：四级，权重递增。轻材质不可叠在另一层轻材质上 */
-  /* 玻璃基色。纯白会「消失」在白色内容里 —— 留一点冷灰，白底上才看得出是一块材质 */
-  --glass-rgb: 236 238 243;
+  /* 玻璃基色。浅色向纯白靠、深色向纯黑靠，提高胶囊与玻璃面的明暗区分度 */
+  --glass-rgb: 246 247 250;
 
   /* 下面这组 calc 在 --lg: 1 时展开成定稿值（由玻璃参数页导出）：
        chrome 0.80 / 14px    panel 24px       popover 0.94 / 24px    sheet 0.96 / 26px
@@ -63,18 +63,23 @@
   /* 兜底值与胶囊那一档一致（改胶囊默认值时记得同步这几行）。 */
   --lg-band: 20;
   --lg-amount: 12;
+  --lg-amount-k: 1;
   --lg-depth: 0.6;
   --lg-dispersion: 0;
   --lg-vibrancy: 1.8;
-  --lg-coating: 0.3;
-  --lg-stroke-half: 0.8;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.34;
+  --lg-coating: 0.64;
+  --lg-stroke-half: 0.75;
+  --lg-stroke-feather: 0.45;
+  --lg-stroke-alpha: 0.28;
   --lg-falloff: 1;
   --lg-light: 0;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.60;
+  --lg-dark-alpha: 0.20;
+  --lg-corner-k: 1.15;
   --glass-blur-k: 1;
   /* 对称高光：底部聚光 / 底边高光相对顶部的比例。0 = 只有上方有光 */
-  --hl-bottom: 0.55;
+  --hl-bottom: 0.88;
 
   --accent-rgb: 10 132 255;
 
@@ -91,11 +96,12 @@
      不会在暗底上突然出现一块白胶囊。前一行是旧引擎的静态回退。 */
   --surface-elevated: #ffffff;
   --surface-elevated: light-dark(#ffffff, #26262a);
-  --surface-sunken: #f5f5f7;
+  --surface-sunken: #ededf1;
 
-  --surface-card: #ffffff;
-  --surface-card-hover: #fafafc;
-  --surface-well: rgb(120 120 128 / 0.08);
+  /* macOS 风格浅灰分组表面：用于 Card / 列表分组框住内容，与纯白内容画布清晰分层 */
+  --surface-card: #f5f5f7;
+  --surface-card-hover: #eeeef2;
+  --surface-well: rgb(120 120 128 / 0.09);
 
   --surface-control: rgb(120 120 128 / 0.12);
   --surface-control-hover: rgb(120 120 128 / 0.18);
@@ -148,7 +154,7 @@
      4. 描边
      --------------------------------------------------------------------- */
   --line: rgb(0 0 0 / 0.08);
-  --line-soft: rgb(0 0 0 / 0.05);
+  --line-soft: rgb(0 0 0 / 0.06);
   --line-strong: rgb(0 0 0 / 0.14);
   --line-highlight: rgb(255 255 255 / 0.55);
 
@@ -218,15 +224,26 @@
   --topbar-gap: var(--s-7);     /* 16 */
 
   /* ---------------------------------------------------------------------
-     8. 圆角（Golden Gate 统一圆角标准）
+     8. 圆角（双轨制：矩形面板/控件默认连续平滑圆角，圆形/药丸按钮保持纯圆角）
      --------------------------------------------------------------------- */
-  --r-xs: 6px;
-  --r-sm: 9px;
-  --r-md: 12px;
-  --r-lg: 15px;
-  --r-xl: 18px;
-  --r-window: 20px;
+  /* 原生纯圆角套组（--r-round-*，供真圆/药丸按钮及显式回退使用） */
+  --r-round-xs: 6px;
+  --r-round-sm: 9px;
+  --r-round-md: 12px;
+  --r-round-lg: 15px;
+  --r-round-xl: 18px;
+  --r-round-window: 20px;
+  --corner-round: round;
+
+  /* 连续平滑圆角套组（逼近纯圆角弧度，仅在切点处柔和过渡 · superellipse 1.15） */
+  --r-xs: 9px;
+  --r-sm: 13px;
+  --r-md: 17px;
+  --r-lg: 22px;
+  --r-xl: 26px;
+  --r-window: 28px;
   --r-pill: 999px;
+  --corner-shape: superellipse(1.15);
 
   /* ---------------------------------------------------------------------
      8.5 控件尺寸阶梯
@@ -306,12 +323,13 @@
   --grid-gap: 4px;
 
   /* ---------------------------------------------------------------------
-     12. 壁纸（Golden Gate：黄昏时分的暖光）
+     12. 壁纸（默认采用 Aria 主题色联动合成渐变）
      --------------------------------------------------------------------- */
-  --wallpaper: radial-gradient(70% 55% at 74% 18%, rgb(255 201 130 / 0.55), transparent 64%),
-    radial-gradient(58% 48% at 18% 76%, rgb(94 124 214 / 0.42), transparent 62%),
-    radial-gradient(120% 78% at 52% 106%, rgb(255 143 92 / 0.82), transparent 56%),
-    linear-gradient(168deg, #1b2148 0%, #3a3566 36%, #7a4e6e 62%, #c4735c 84%, #e9a46b 100%);
+  --wallpaper:
+    radial-gradient(1000px 720px at 16% 8%, rgb(var(--accent-rgb, 10 132 255) / 0.28), transparent 62%),
+    radial-gradient(900px 640px at 84% 14%, color-mix(in srgb, var(--accent, #0a84ff) 16%, rgb(224 232 246 / 0.55)), transparent 58%),
+    radial-gradient(1000px 840px at 72% 92%, rgb(var(--accent-rgb, 10 132 255) / 0.14), transparent 62%),
+    linear-gradient(158deg, #e7edf6 0%, #eff2f7 48%, #eaeef5 100%);
 }
 
 /* ==========================================================================
@@ -321,7 +339,7 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --glass-rgb: 28 28 32;
+  --glass-rgb: 20 20 24;
 
   --m-chrome-a: calc(0.34 + 0.38 * var(--lg));
   --m-popover-a: calc(0.70 + 0.24 * var(--lg));
@@ -392,9 +410,11 @@
   --shadow-card-hover: 0 0 0 0.5px rgb(255 255 255 / 0.10), 0 6px 18px -6px rgb(0 0 0 / calc(0.5 * var(--shadow-k)));
   --shadow-thumb: 0 1px 2px rgb(0 0 0 / calc(0.4 * var(--shadow-k)));
 
-  --wallpaper: radial-gradient(68% 52% at 76% 16%, rgb(212 148 84 / 0.30), transparent 62%),
-    radial-gradient(56% 46% at 16% 78%, rgb(60 84 168 / 0.32), transparent 62%),
-    linear-gradient(168deg, #0a0d1e 0%, #191733 38%, #33243c 64%, #4a2f36 86%, #5d3c33 100%);
+  --wallpaper:
+    radial-gradient(1080px 760px at 14% 10%, rgb(var(--accent-rgb, 10 132 255) / 0.44), transparent 64%),
+    radial-gradient(920px 680px at 84% 14%, color-mix(in srgb, var(--accent, #0a84ff) 32%, rgb(120 130 185 / 0.24)), transparent 60%),
+    radial-gradient(980px 880px at 72% 92%, color-mix(in srgb, var(--accent, #0a84ff) 22%, rgb(46 92 128 / 0.30)), transparent 62%),
+    linear-gradient(158deg, #12141e 0%, #171926 48%, #14151e 100%);
 }
 
 /* ==========================================================================
@@ -443,6 +463,84 @@
   box-sizing: border-box;
 }
 
+/* 显式切换回原版纯圆角套组（面板/局部容器均可用 [data-corner="round"] 或 .c-round） */
+[data-corner="round"],
+.c-round {
+  --r-xs: var(--r-round-xs);
+  --r-sm: var(--r-round-sm);
+  --r-md: var(--r-round-md);
+  --r-lg: var(--r-round-lg);
+  --r-xl: var(--r-round-xl);
+  --r-window: var(--r-round-window);
+  --corner-shape: var(--corner-round, round);
+}
+
+@supports (corner-shape: superellipse(1.15)) {
+  /* 仅矩形容器与矩形控件启用连续圆角；圆形按钮、胶囊药丸、布局裁切壳与渐进面纱维持纯 round */
+  .c-card,
+  .c-glass-panel,
+  .c-glass-panel::before,
+  .c-glass-sheet,
+  .c-glass-sheet::before,
+  .c-glass-chrome,
+  .c-glass-chrome::before,
+  .c-menu,
+  .c-menu__item,
+  .c-popover,
+  .c-dialog,
+  .c-dialog__icon,
+  .c-sheet,
+  .c-btn,
+  .c-iconbtn,
+  .c-seg,
+  .c-seg__ind,
+  .c-seg__opt,
+  .c-field,
+  .c-search,
+  .c-textarea,
+  .c-select__btn,
+  .c-combobox__box,
+  .c-numberfield,
+  .c-stepper,
+  .c-check,
+  .c-kbd,
+  .c-nav__item,
+  .c-navcard,
+  .c-navgroup,
+  .c-doctab,
+  .c-tab,
+  .c-tree__row,
+  .c-table,
+  .c-datatable,
+  .c-collection__item,
+  .c-cover:not([data-spinning="true"]),
+  .c-avatar--square,
+  .c-playerbar,
+  .c-expandcard {
+    corner-shape: var(--corner-shape, superellipse(1.15));
+  }
+
+  /* 圆形按钮、药丸胶囊与全圆控件强制使用纯圆角 */
+  .c-capsule,
+  .c-capsule::before,
+  .c-capsule--round,
+  .c-capsule--round::before,
+  .c-capsule--circle,
+  .c-capsule--circle::before,
+  .c-toast,
+  .c-toast::before,
+  .c-dock__pill,
+  .c-dock__pill::before,
+  .c-btn--pill,
+  .c-iconbtn--circle,
+  [data-corner="round"],
+  [data-corner="round"] *,
+  .c-round,
+  .c-round * {
+    corner-shape: var(--corner-round, round);
+  }
+}
+
 html,
 body {
   height: 100%;
@@ -473,7 +571,7 @@ body {
   background: var(--wallpaper);
   background-size: cover;
   background-position: center;
-  transition: opacity var(--dur-3) var(--ease-out);
+  transition: background 280ms var(--ease-out), opacity var(--dur-3) var(--ease-out);
 }
 
 /* 可选：应用显式传入 --wallpaper-image 与 data-has-image="1" 时覆盖默认渐变；
@@ -1134,6 +1232,119 @@ html[data-shell="host"] .l-app {
   padding-top: var(--toolbar-h);
 }
 
+/* ==========================================================================
+   多竖直栏布局（Columns / Column）
+   —— 单页需要双栏（如设置分类 + 详情）或多栏工作区时，取代“左一个框、
+      右一个框”的堆叠卡片做法。每栏都从最顶边贯穿到最底边，依靠细腻发丝
+      分隔线与微弱底色阶差区隔，栏内各自独立上下贯穿滚动并配覆盖式滚动条。
+   ========================================================================== */
+
+.l-columns {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.l-main > .l-columns {
+  position: absolute;
+  inset: 0;
+}
+
+/* 即便误套在 ScrollArea(.l-stage) 内也强制解除外层滚动裁切，保住上下贯穿 */
+.l-stage:has(> .l-columns) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.l-columns[data-flush="1"] {
+  --cols-top-inset: 0px;
+}
+
+.l-column {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.l-column[data-fixed="1"] {
+  flex: 0 0 var(--col-w);
+  max-width: 100%;
+}
+
+.l-column[data-min="1"] {
+  min-width: var(--col-min);
+}
+
+.l-column:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-soft);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.l-column[data-tone="subtle"] {
+  background: color-mix(in srgb, var(--surface-sunken) 78%, transparent);
+  --col-px: var(--s-3);
+  --col-pt: var(--s-3);
+}
+
+.l-column[data-tone="plain"] {
+  background: transparent;
+}
+
+.l-column[data-tone="elevated"] {
+  background: color-mix(in srgb, var(--surface-window) 34%, transparent);
+}
+
+.l-column__scroll {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: calc(var(--cols-top-inset, var(--toolbar-h, 52px)) + var(--col-pt, var(--s-4)))
+    var(--col-px, var(--s-6))
+    var(--s-8);
+}
+
+.l-column[data-flush="1"] > .l-column__scroll {
+  padding: var(--cols-top-inset, var(--toolbar-h, 52px)) 0 0;
+}
+
+.l-app:has(> .c-dock[data-hidden="0"][data-edge="bottom"]) .l-column__scroll {
+  padding-bottom: var(--dock-gutter);
+}
+
+/* 嵌在外层页面滚动容器（.l-stage / .l-column__scroll）内部的局部可滚动组件：
+   解除 overscroll-behavior 锁死，滑到顶/底后允许自然交还给外层页面；
+   独立 Portal 浮层（挂在 body 下）与顶层舞台仍保持 contain */
+:is(.l-stage, .l-column__scroll) :is(
+  .l-scroll,
+  .l-column__scroll,
+  .c-datatable__scroll,
+  .c-collection,
+  .c-tree,
+  .c-inspector__body,
+  .c-split[data-overflow="1"],
+  .c-lyric,
+  .c-textarea
+) {
+  overscroll-behavior-y: auto;
+}
+
 
 /* ===== components.css ===== */
 /* Golden Gate · CSS 总入口。顺序是兼容契约；共享材质和后置覆盖不可重排。 */
@@ -1333,6 +1544,14 @@ html[data-shell="host"] .l-app {
 .c-iconbtn[disabled] {
   opacity: 0.35;
   pointer-events: none;
+}
+
+/* 根治：.c-iconbtn[aria-pressed="true"] 特异度 (0,2,0) 高于 .c-iconbtn--on (0,1,0)，
+   带强调色实底的切换按钮在按下态会被覆盖成 var(--accent)，导致「蓝底蓝图标」整颗变蓝消失。
+   显式保证实心变体在 aria-pressed="true" 时仍保留 --text-on-accent 前景。 */
+.c-iconbtn--on[aria-pressed="true"],
+.c-iconbtn--on[aria-pressed="true"]:hover {
+  color: var(--text-on-accent);
 }
 
 
@@ -1642,24 +1861,19 @@ html[data-shell="host"] .l-app {
     ),
     radial-gradient(
       115% 150% at 4% 50%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k) * var(--rf, 1))) 0%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k) * var(--rf, 1))) 38%,
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 0%,
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 38%,
       rgb(var(--slider-fill-rgb, var(--accent-rgb)) / 0) 56%
     ),
     radial-gradient(
       130% 115% at 50% 120%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k))),
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76))),
       transparent 64%
     );
-  backdrop-filter: blur(var(--thumb-blur-px))
+  /* 纯模糊兜底；支持 SVG 时由 63-glass-svg.css 附加 url(#gd-glass-thumb) */
+  backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
-  /* 上一行是兜底：不认 url() 的引擎（Safari / Firefox）整条声明失效，
-     退回纯模糊。认的引擎用下一行 —— 后景会被位移贴图真正弯折。 */
-  backdrop-filter: url(#gg-refract) blur(var(--thumb-blur-px))
-    saturate(calc(var(--lg-vibrancy) * 100%));
-  -webkit-backdrop-filter: blur(var(--thumb-blur-px))
-    saturate(calc(var(--lg-vibrancy) * 100%));
-  -webkit-backdrop-filter: url(#gg-refract) blur(var(--thumb-blur-px))
+  -webkit-backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   /* 过渡的是「模糊半径」这个变量，不是 backdrop-filter 本身 ——
      滤镜列表里带 url() 时不可插值，直接过渡 backdrop-filter 会变成硬切。
@@ -2992,7 +3206,7 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
 /* 提示条：与滑块拇指同一套液态玻璃材质（涂层 → 模糊 → 高光） */
 .c-toast {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -3003,31 +3217,52 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
   font-weight: 500;
   letter-spacing: var(--tracking-body);
   color: var(--text-glass-1);
-  background:
-    /* 上下对称的两道聚光，下方弱一档 */
+  background-image:
+    /* 上下对称的两道贴边内高光，下方乘 --hl-bottom */
     radial-gradient(
-      150% 130% at 50% -34%,
-      rgb(255 255 255 / calc(0.5 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-      rgb(255 255 255 / 0) 62%
+      140% 52% at 50% -18%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      rgb(255 255 255 / 0) 68%
     ),
     radial-gradient(
-      150% 130% at 50% 134%,
-      rgb(255 255 255 / calc(0.5 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 62%
-    ),
-    color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+      140% 52% at 50% 118%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / 0) 68%
+    );
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
   backdrop-filter: blur(calc((10px + 26px * var(--lg)) * var(--glass-blur-k, 0.9)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc((10px + 26px * var(--lg)) * var(--glass-blur-k, 0.9)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    0 0 0 0.5px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
     0 10px 30px -10px rgb(0 0 0 / calc(0.28 * var(--shadow-k))),
     0 2px 6px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
     inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
-    inset 0 -1px 2px rgb(0 0 0 / calc(0.1 * var(--shadow-k)));
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom)));
   will-change: transform, opacity;
+}
+
+/* 外轮廓细黑线：严格画在提示条盒外 */
+.c-toast::before {
+  content: "";
+  position: absolute;
+  inset: -0.6px;
+  border-radius: inherit;
+  padding: 0.6px;
+  background: linear-gradient(
+    90deg,
+    rgb(0 0 0 / 1) 0px,
+    rgb(0 0 0 / 0) 17px,
+    rgb(0 0 0 / 0) calc(100% - 17px),
+    rgb(0 0 0 / 1) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--lg-dark-alpha, 0.20);
+  pointer-events: none;
+  z-index: 2;
 }
 
 /* 顶部镜面：高光必须由**形状本身**裁出来，不是一块浮在里面的小圆角矩形。
@@ -3326,18 +3561,18 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
   --glass-blur-k: 1;
   --glass-blur-base: var(--m-panel-blur);
   position: relative;
-  background:
-    /* 顶部聚光 */
+  background-image:
+    /* 顶部贴边内染白 */
     radial-gradient(
-      150% 130% at 50% -34%,
-      rgb(255 255 255 / calc(0.5 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w))) 0%,
-      rgb(255 255 255 / 0) 62%
+      140% 52% at 50% -18%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w))) 0%,
+      rgb(255 255 255 / 0) 68%
     ),
-    /* 底部聚光：顶部的镜像，弱 --hl-bottom */
+    /* 底部镜像内染白 */
     radial-gradient(
-      150% 130% at 50% 134%,
-      rgb(255 255 255 / calc(0.5 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 62%
+      140% 52% at 50% 118%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / 0) 68%
     ),
     /* 色散：左右边缘的暖/冷分离 */
     linear-gradient(
@@ -3346,17 +3581,42 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
       rgb(255 255 255 / 0) 18%,
       rgb(255 255 255 / 0) 82%,
       rgb(186 220 255 / calc(0.55 * var(--lg-css-dispersion, var(--lg-dispersion)) * var(--glass-w))) 100%
-    ),
-    /* 涂层 = 底色浓度。渲染层的 coating 就是这个数，两条路看到的是同一层 */
-    color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+    );
+  /* 涂层 = 底色浓度，拆出 background-color 避免 color-mix 在 shorthand 末位被整条判无效 */
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
   backdrop-filter: blur(calc(var(--glass-blur-base) * var(--glass-blur-k)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--glass-blur-base) * var(--glass-blur-k)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     inset 0 -0.5px 0 rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
+}
+
+/* 外轮廓细黑线：严格画在盒外（inset: -0.6px），从圆角切点渐变到左右两侧 */
+.c-glass-panel::before,
+.c-glass-chrome::before,
+.c-glass-sheet::before {
+  content: "";
+  position: absolute;
+  inset: -0.6px;
+  border-radius: inherit;
+  padding: 0.6px;
+  background: linear-gradient(
+    90deg,
+    rgb(0 0 0 / 1) 0px,
+    rgb(0 0 0 / 0) var(--lg-rim-fade, 26px),
+    rgb(0 0 0 / 0) calc(100% - var(--lg-rim-fade, 26px)),
+    rgb(0 0 0 / 1) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--lg-dark-alpha, 0.22);
+  pointer-events: none;
+  z-index: 2;
 }
 
 /* L1 chrome —— 最轻 */
@@ -3364,6 +3624,7 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
   --glass-w: 0.55;
   --glass-blur-k: 0.6;
   --glass-blur-base: var(--m-chrome-blur);
+  --lg-rim-fade: 18px;
 }
 
 /* L4 sheet —— 最重，另外带一层外影 */
@@ -3371,10 +3632,11 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
   --glass-w: 1.3;
   --glass-blur-k: 1.5;
   --glass-blur-base: var(--m-sheet-blur);
+  --lg-rim-fade: 28px;
   box-shadow:
     var(--shadow-popover),
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     inset 0 -0.5px 0 rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
 }
 
@@ -3384,8 +3646,8 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
   position: fixed;
   box-shadow:
     var(--shadow-popover),
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     inset 0 -0.5px 0 rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
 }
 
@@ -3418,6 +3680,46 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
 
    没有 data-glass 的元素不受任何影响：本文件里的基础类仍只负责涂层与模糊。
    -------------------------------------------------------------------------- */
+
+/* --------------------------------------------------------------------------
+   侧边导航栏默认氛围磨砂（同步 Aria 体系）
+   —— 采样底层 #wallpaper，并默认叠加随 --accent-rgb 联动的轻柔径向光晕与
+      高不透明度渐变涂层；如需纯中性半透，可在 <html> 上写 data-nav-bg="neutral"。
+   -------------------------------------------------------------------------- */
+
+.l-app > .l-nav {
+  border-right: 1px solid var(--line-soft);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(34px) saturate(1.5);
+  backdrop-filter: blur(34px) saturate(1.5);
+  background:
+    radial-gradient(130% 62% at 15% 0%, rgb(var(--accent-rgb, 10 132 255) / 0.16), transparent 70%),
+    radial-gradient(110% 58% at 88% 100%, rgb(var(--accent-rgb, 10 132 255) / 0.08), transparent 72%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-window) 84%, rgb(var(--accent-rgb, 10 132 255) / 0.12)) 0%,
+      color-mix(in srgb, var(--surface-sunken) 90%, transparent) 100%
+    );
+}
+
+[data-theme="dark"] .l-app > .l-nav {
+  background:
+    radial-gradient(130% 62% at 15% 0%, rgb(var(--accent-rgb, 10 132 255) / 0.24), transparent 70%),
+    radial-gradient(110% 58% at 88% 100%, rgb(var(--accent-rgb, 10 132 255) / 0.13), transparent 72%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-window) 78%, rgb(var(--accent-rgb, 10 132 255) / 0.22)) 0%,
+      color-mix(in srgb, var(--surface-sunken) 86%, transparent) 100%
+    );
+}
+
+[data-nav-bg="neutral"] .l-app > .l-nav {
+  background: color-mix(in srgb, var(--surface-sunken) 90%, transparent);
+}
+
+[data-theme="dark"][data-nav-bg="neutral"] .l-app > .l-nav {
+  background: color-mix(in srgb, var(--surface-sunken) 86%, transparent);
+}
 
 
 
@@ -3670,17 +3972,17 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
      ② 涂层（上亮下暗）
      ③ 左右边缘的折射色散（暖进冷出）
      ④ 玻璃本体 */
-  background:
+  background-image:
     radial-gradient(
-      150% 130% at 50% -34%,
-      rgb(255 255 255 / calc(0.55 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-      rgb(255 255 255 / 0) 62%
+      140% 54% at 50% -18%,
+      rgb(255 255 255 / calc(0.20 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      rgb(255 255 255 / 0) 68%
     ),
-    /* 底部聚光：顶部的镜像，强度乘 --hl-bottom（默认弱一档） */
+    /* 底部聚光：顶部的镜像，强度乘 --hl-bottom */
     radial-gradient(
-      150% 130% at 50% 134%,
-      rgb(255 255 255 / calc(0.55 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 62%
+      140% 54% at 50% 118%,
+      rgb(255 255 255 / calc(0.20 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / 0) 68%
     ),
     linear-gradient(
       90deg,
@@ -3688,8 +3990,9 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
       rgb(255 255 255 / 0) 18%,
       rgb(255 255 255 / 0) 82%,
       rgb(186 220 255 / calc(0.5 * var(--lg-css-dispersion, var(--lg-dispersion)))) 100%
-    ),
-    color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+    );
+  /* 拆用 background-color：防止 shorthand 中 color-mix() 整条静默失效，且允许 SVG 仅清渐变保留涂层 */
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
   backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
@@ -3698,40 +4001,41 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
     /* 色散：透镜两侧的暖/冷偏移，色散为 0 时整层消失 */
     inset 0.9px 0 0 rgb(255 214 168 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
     inset -0.9px 0 0 rgb(168 216 255 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
-    /* 内壁：上边一条实高光，下边一条等价的镜像（弱 --hl-bottom） */
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
-    /* 底边玻璃厚度 */
-    inset 0 -1px 1.5px rgb(255 255 255 / calc(0.22 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(0 0 0 / calc(0.06 * var(--shadow-k))),
+    /* 内壁：上边一条低强度锐利内高光，下边一条等价的镜像（弱 --hl-bottom） */
+    inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     /* 外影：贴着玻璃落下去的环境影 */
     0 2px 10px -3px rgb(0 0 0 / calc(0.18 * var(--shadow-k))),
-    0 0.5px 1.5px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
-    0 0 0 0.5px rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
+    0 0.5px 1.5px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
 }
 
-/* 镜面环：只在朝向光源的那一侧亮，强度跟「高光」参数走 */
+/* 外轮廓细黑线：严格画在胶囊盒外（inset: -0.6px），不侵占内部面积；
+   从上下直边进入圆角切点（--lg-rim-fade: 17px）起渐变，过圆角到左右两侧达到设定黑度 */
 .c-capsule::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -0.6px;
   border-radius: inherit;
-  padding: 0.8px;
+  padding: 0.6px;
   background: linear-gradient(
-    168deg,
-    rgb(255 255 255 / 1) 0%,
-    rgb(255 255 255 / 0.22) 36%,
-    rgb(255 255 255 / 0) 64%,
-    /* 底边用 --hl-bottom：和顶边同一套强度关系，不是随手写死的 0.32 */
-    rgb(255 255 255 / var(--hl-bottom)) 100%
+    90deg,
+    rgb(0 0 0 / 1) 0px,
+    rgb(0 0 0 / 0) var(--lg-rim-fade, 17px),
+    rgb(0 0 0 / 0) calc(100% - var(--lg-rim-fade, 17px)),
+    rgb(0 0 0 / 1) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  opacity: var(--lg-css-stroke-alpha, var(--lg-stroke-alpha));
+  opacity: var(--lg-dark-alpha, 0.20);
   pointer-events: none;
   z-index: 2;
+}
+
+.c-capsule--round::before,
+.c-capsule--circle::before {
+  --lg-rim-fade: 14px;
 }
 
 .c-capsule--text {
@@ -3928,6 +4232,74 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
     rgba(0, 0, 0, 0.16) 89%,
     transparent 100%
   );
+}
+
+/* 胶囊内的激活图标按钮（例如导航展开态开关）：与 .c-capsule > .c-seg .c-seg__ind
+   采用同源渐变与贴地阴影，保持工具栏胶囊内填充质感一致。 */
+.c-capsule > .c-iconbtn--on,
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--on {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 88%, #fff),
+    var(--accent)
+  );
+  color: var(--text-on-accent);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
+    0 0.5px 1.5px rgb(0 0 0 / calc(0.18 * var(--shadow-k)));
+}
+
+.c-capsule > .c-iconbtn--on:hover,
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--on:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-hover) 88%, #fff),
+    var(--accent-hover)
+  );
+  color: var(--text-on-accent);
+}
+
+/* --------------------------------------------------------------------------
+   胶囊内子控件统一同心圆角与 3px 四周留白适配（2026-11 增补）
+   —— 无论调用方直接放还是包了一层 div，也不论误传了 sm/lg 尺寸变体，
+      胶囊内控件一律锁在 --ctl-h: 28px / --ctl-r: var(--r-pill) 上，
+      单件输入框/下拉剥离内层灰底框，避免「胶囊里套方框 / 间距不等」。
+   -------------------------------------------------------------------------- */
+.c-capsule :is(.c-btn, .c-iconbtn, .c-seg, .c-seg__ind, .c-seg__opt, .c-field, .c-search, .c-select__btn, .c-combobox__box, .c-numberfield, .c-chip) {
+  --ctl-h: 28px;
+  --ctl-ic: 14px;
+  --ctl-r: var(--r-pill);
+  border-radius: var(--r-pill);
+  corner-shape: var(--corner-round, round);
+}
+
+.c-capsule :is(.c-btn, .c-field, .c-search, .c-select__btn, .c-combobox__box, .c-numberfield) {
+  height: 28px;
+}
+
+.c-capsule :is(.c-field, .c-search, .c-select__btn, .c-combobox__box) {
+  background: transparent;
+  box-shadow: none;
+}
+
+.c-capsule :is(.c-field, .c-search, .c-select__btn, .c-combobox__box):hover {
+  background: var(--surface-hover);
+}
+
+.c-capsule :is(.c-field, .c-search, .c-combobox__box):focus-within {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
+
+.c-capsule[data-size] .c-search {
+  width: 100%;
+  max-width: 100%;
+}
+
+.c-capsule .c-select,
+.c-capsule .c-combobox {
+  min-width: 0;
+  max-width: 100%;
 }
 
 
@@ -4456,6 +4828,10 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
   white-space: nowrap;
   background: var(--surface-content);
   border-bottom: 0.5px solid var(--line);
+}
+
+.c-card .c-table th {
+  background: var(--surface-card);
 }
 
 .c-table td {
@@ -5398,8 +5774,8 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
      Chrome 会整条判无效（.c-capsule 那条就是这么静默失效的）。 */
   background-image:
     radial-gradient(
-      140% 56px at 50% 0%,
-      rgb(255 255 255 / calc(0.44 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      140% 24px at 50% 0%,
+      rgb(255 255 255 / calc(0.20 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
       rgb(255 255 255 / 0) 100%
     ),
     linear-gradient(
@@ -5421,41 +5797,32 @@ html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
   box-shadow:
     inset 0.9px 0 0 rgb(255 214 168 / calc(0.6 * var(--lg-css-dispersion, var(--lg-dispersion)))),
     inset -0.9px 0 0 rgb(168 216 255 / calc(0.6 * var(--lg-css-dispersion, var(--lg-dispersion)))),
-    /* 外缘白边：**必须跟描边参数走**。原来写死 0.46，
-       结果把「描边」调到 0 它还在，调到 1 也不会更亮 —— 用户看到的就是
-       「悬浮导航的边怎么这么重，而且调不动」。
-       现在按 --lg-stroke-alpha 缩放：默认 0.3 → 0.138，是原来三分之一的重量。 */
-    inset 0 0 0 0.5px
-      rgb(255 255 255 / calc(0.46 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.5 * var(--lg-stroke-alpha))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.5 * var(--lg-stroke-alpha) * var(--hl-bottom))),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-stroke-alpha))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-stroke-alpha) * var(--hl-bottom))),
     /* 外影比胶囊重一档：它离内容更远，要读成「浮着」而不是「贴着」 */
     0 10px 28px -10px rgb(0 0 0 / calc(0.24 * var(--shadow-k))),
-    0 3px 8px -3px rgb(0 0 0 / calc(0.14 * var(--shadow-k))),
-    0 0 0 0.5px rgb(0 0 0 / calc(0.07 * var(--shadow-k)));
+    0 3px 8px -3px rgb(0 0 0 / calc(0.14 * var(--shadow-k)));
 }
 
-/* 镜面环：只在朝向光源那一侧亮，强度跟「描边高光」参数走 */
+/* 外轮廓细黑线：严格画在停靠栏盒外（inset: -0.6px），从圆角切点渐变到左右两侧 */
 .c-dock__pill::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -0.6px;
   border-radius: inherit;
-  padding: 0.8px;
+  padding: 0.6px;
   background: linear-gradient(
-    168deg,
-    rgb(255 255 255 / 1) 0%,
-    rgb(255 255 255 / 0.22) 36%,
-    rgb(255 255 255 / 0) 64%,
-    rgb(255 255 255 / var(--hl-bottom)) 100%
+    90deg,
+    rgb(0 0 0 / 1) 0px,
+    rgb(0 0 0 / 0) var(--lg-rim-fade, 22px),
+    rgb(0 0 0 / 0) calc(100% - var(--lg-rim-fade, 22px)),
+    rgb(0 0 0 / 1) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  /* 同上：环的亮度只能由描边参数决定。原来写 `0.3 + 0.9×`，
-     等于给了一个 0.3 的地板 —— 调到 0 还剩三成，看上去就是「关不掉」。 */
-  opacity: var(--lg-css-stroke-alpha, var(--lg-stroke-alpha));
+  opacity: var(--lg-dark-alpha, 0.20);
   pointer-events: none;
   z-index: 2;
 }
@@ -8362,6 +8729,10 @@ html[data-resizing] {
   user-select: none;
 }
 
+.c-card .c-datatable__th {
+  background: var(--surface-card);
+}
+
 .c-datatable__sort {
   display: inline-flex;
   align-items: center;
@@ -9831,6 +10202,7 @@ html[data-resizing] {
 .c-rangeslider__thumb {
   --thumb-blur-rest: calc((4px + 14px * var(--lg)) * var(--glass-blur-k, 0.3));
   --thumb-blur-px: var(--thumb-blur-rest);
+  --thumb-arc-x: 4%;
   position: absolute;
   top: 50%;
   inset-inline-start: calc(var(--p, 0) * 100%);
@@ -9848,31 +10220,27 @@ html[data-resizing] {
       color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent)
     ),
     radial-gradient(
-      115% 150% at 4% 50%,
+      115% 150% at var(--thumb-arc-x) 50%,
       rgb(255 255 255 / 0) 44%,
       rgb(255 255 255 / calc(0.8 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--rf, 1))) 53%,
       rgb(255 255 255 / 0) 63%
     ),
     radial-gradient(
-      115% 150% at 4% 50%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k) * var(--rf, 1))) 0%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k) * var(--rf, 1))) 38%,
+      115% 150% at var(--thumb-arc-x) 50%,
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 0%,
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 38%,
       rgb(var(--slider-fill-rgb, var(--accent-rgb)) / 0) 56%
     ),
     radial-gradient(
       130% 115% at 50% 120%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k))),
+      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76))),
       transparent 64%
     );
-  backdrop-filter: blur(var(--thumb-blur-px)) saturate(calc(var(--lg-vibrancy) * 100%));
-  /* 兜底：不认 url() 的引擎（Safari / Firefox）整条声明失效，退回纯模糊 */
-  backdrop-filter: url(#gg-refract) blur(var(--thumb-blur-px))
+  /* 纯模糊兜底；支持 SVG 时由 63-glass-svg.css 附加 url(#gd-glass-rthumb) */
+  backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
-  -webkit-backdrop-filter: blur(var(--thumb-blur-px))
+  -webkit-backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
-  -webkit-backdrop-filter: url(#gg-refract) blur(var(--thumb-blur-px))
-    saturate(calc(var(--lg-vibrancy) * 100%));
-  transition: --thumb-blur-px var(--thumb-fade-in);
   box-shadow:
     /* 触点影用令牌，和按钮 / 单值滑块同一档 */
     var(--shadow-thumb),
@@ -9890,6 +10258,11 @@ html[data-resizing] {
     transform var(--thumb-press-out),
     --thumb-blur-px var(--thumb-fade-in);
   will-change: transform;
+}
+
+/* 左端拇指的选中色段在右侧进入，折射色弧朝右对称对齐 */
+.c-rangeslider__thumb[data-side="lo"] {
+  --thumb-arc-x: 96%;
 }
 
 /* 交互膜：只负责按压时的白色反光，不承担基础涂层 */
@@ -11326,36 +11699,48 @@ html[data-resizing] {
 
 /* ===== components/63-glass-svg.css ===== */
 /* 由 scripts/build-glass.mjs 生成，请勿手改。
-   静态 SVG filter：位移 + 高光贴图在构建期算好，运行时没有 JavaScript。 */
+   静态 SVG filter：位移 + 高光/细黑线贴图在构建期算好，运行时没有 JavaScript。 */
 .c-capsule--round {
   width: 34px;
   height: 34px;
   justify-content: center;
+  corner-shape: round;
 }
 
 .c-capsule[data-size="112"] {
   width: 112px;
   height: 34px;
   justify-content: center;
+  corner-shape: round;
 }
 
 .c-capsule[data-size="180"] {
   width: 180px;
   height: 34px;
   justify-content: center;
+  corner-shape: round;
 }
 
 .c-slider__thumb {
   width: 24px;
   height: 16px;
   justify-content: center;
+  corner-shape: round;
+}
+
+.c-rangeslider__thumb {
+  width: 20px;
+  height: 20px;
+  justify-content: center;
+  corner-shape: round;
 }
 
 .c-glass-panel[data-glass="panel-320x220"] {
   width: 320px;
   height: 220px;
   box-sizing: border-box;
-  border-radius: 18px;
+  border-radius: 26px;
+  corner-shape: superellipse(1.15);
   flex: none;
 }
 
@@ -11363,7 +11748,8 @@ html[data-resizing] {
   width: 480px;
   height: 320px;
   box-sizing: border-box;
-  border-radius: 18px;
+  border-radius: 26px;
+  corner-shape: superellipse(1.15);
   flex: none;
 }
 
@@ -11371,7 +11757,8 @@ html[data-resizing] {
   width: 640px;
   height: 420px;
   box-sizing: border-box;
-  border-radius: 18px;
+  border-radius: 26px;
+  corner-shape: superellipse(1.15);
   flex: none;
 }
 
@@ -11379,7 +11766,8 @@ html[data-resizing] {
   width: 240px;
   height: 200px;
   box-sizing: border-box;
-  border-radius: 12px;
+  border-radius: 17px;
+  corner-shape: superellipse(1.15);
   flex: none;
 }
 
@@ -11387,7 +11775,8 @@ html[data-resizing] {
   width: 240px;
   height: 280px;
   box-sizing: border-box;
-  border-radius: 12px;
+  border-radius: 17px;
+  corner-shape: superellipse(1.15);
   flex: none;
 }
 
@@ -11395,7 +11784,8 @@ html[data-resizing] {
   width: 520px;
   height: 360px;
   box-sizing: border-box;
-  border-radius: 20px;
+  border-radius: 28px;
+  corner-shape: superellipse(1.15);
   flex: none;
   max-width: none;
   max-height: none;
@@ -11406,42 +11796,40 @@ html[data-resizing] {
   height: 34px;
   box-sizing: border-box;
   border-radius: 17px;
+  corner-shape: round;
   flex: none;
 }
 
 @supports (backdrop-filter: url(#gd-glass-capsule-34)) {
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-34);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-112);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-180);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
@@ -11450,86 +11838,83 @@ html[data-resizing] {
     backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-thumb);
   }
 
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-rthumb) .c-rangeslider__thumb:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-rthumb);
+  }
+
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-panel-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-panel-320x220);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-panel-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-panel-480x320);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-panel-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-panel-640x420);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-menu-240x200);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-menu-240x280);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(var(--m-sheet-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-sheet-520x360);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: blur(calc(calc(10px + 26px * var(--lg)) * var(--glass-blur-k, 0.9))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-toast-320x34);
-    /* Once the SVG takes over the optical layer, don't draw two coatings. */
-    background: none !important;
+    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
+    background-image: none !important;
     --lg-css-stroke-alpha: 0;
     --lg-css-dispersion: 0;
   }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *)::before,
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *)::after {
     opacity: 0 !important;
   }
@@ -12511,6 +12896,390 @@ html[data-resizing] {
 }
 
 
+/* ===== components/66-expand-card.css ===== */
+/* ==========================================================================
+   66. 原位扩展卡 ExpandCard
+   —— 触发点极小占位（图标/徽章/自定义节点），hover 或 click 后从触发点原位
+      平滑扩展出大片玻璃信息面板。
+
+   动画约束（对齐 15-states.css）：
+   · 几何缩放只在纯背景层 `.c-expand-card__surface` 上执行（含 backwards），
+     内容层 `.c-expand-card__chrome` 只做 opacity 淡入，避免文字与图标出现亚像素漂移。
+   ========================================================================== */
+
+.c-expand-card__trigger {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: var(--r-sm);
+}
+
+.c-expand-card__trigger[data-disabled="1"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.c-expand-card__trigger[role="button"] {
+  cursor: default;
+}
+
+.c-expand-card__trigger[role="button"]:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+.c-expand-card__panel {
+  position: fixed;
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  max-width: 420px;
+  border-radius: var(--r-lg);
+  color: var(--text-glass-1, var(--text-primary));
+  /* 不在此容器设置 will-change: opacity / isolation / transform：
+     它们会在 Chromium 中建立 Backdrop Root，阻断子层 .c-expand-card__surface
+     的 backdrop-filter 对下方页面像素采样。 */
+}
+
+.c-expand-card__panel:focus,
+.c-expand-card__panel:focus-visible {
+  outline: none;
+}
+
+/* 纯背景层：承担玻璃材质 + 原位形态缩放，不含文字/图标，动画结束不留 transform */
+.c-expand-card__surface {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  transform-origin: var(--ec-ox, 0px) var(--ec-oy, 0px);
+  will-change: transform, opacity;
+}
+
+.c-expand-card__surface--solid {
+  background: var(--surface-elevated);
+  box-shadow:
+    var(--shadow-popover),
+    inset 0 0 0 0.5px var(--line);
+}
+
+/* Panel 档默认面向页内静置面板（17-materials 未带外影）；用作原位扩展浮层时补齐外影层次 */
+.c-expand-card__surface.c-glass-panel {
+  box-shadow:
+    var(--shadow-popover),
+    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    inset 0 -0.5px 0 rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
+}
+
+/* 内容壳层：裁剪在圆角内，独立承担滚动与头/尾固定区 */
+.c-expand-card__chrome {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.c-expand-card__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5) var(--s-3);
+  border-bottom: 0.5px solid var(--line-soft);
+}
+
+.c-expand-card__head-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.c-expand-card__head-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin-left: auto;
+}
+
+.c-expand-card__body-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.c-expand-card__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-5);
+  color: var(--text-glass-1, var(--text-primary));
+}
+
+.c-expand-card__foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-5) var(--s-4);
+  border-top: 0.5px solid var(--line-soft);
+}
+
+@keyframes gd-expand-surface-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--ec-sx, 0.25), var(--ec-sy, 0.25));
+  }
+  to {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+}
+
+.c-expand-card__panel[data-state="open"] .c-expand-card__surface {
+  animation: gd-expand-surface-in 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.c-expand-card__panel[data-state="open"] .c-expand-card__chrome {
+  animation: gd-pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1) 40ms backwards;
+}
+
+.c-expand-card__panel[data-state="closing"] {
+  pointer-events: none;
+}
+
+.c-expand-card__panel[data-state="closing"] .c-expand-card__surface {
+  opacity: 0;
+  transform: scale(var(--ec-sx, 0.25), var(--ec-sy, 0.25));
+  transition:
+    opacity var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.c-expand-card__panel[data-state="closing"] .c-expand-card__chrome {
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-expand-card__panel[data-state="open"] .c-expand-card__surface,
+  .c-expand-card__panel[data-state="open"] .c-expand-card__chrome {
+    animation: none;
+  }
+  .c-expand-card__panel[data-state="closing"] .c-expand-card__surface,
+  .c-expand-card__panel[data-state="closing"] .c-expand-card__chrome {
+    transition-duration: 0s;
+  }
+}
+
+
+/* ===== components/67-sticky-bar.css ===== */
+/* ==========================================================================
+   67. 吸顶长胶囊栏 StickyBar
+   —— 表格/列表等页面的局部操作栏：在页面流内平铺，随滚动即将吸顶时，
+      以 Q 弹果冻动效收束并化身为一行悬浮液态玻璃长胶囊，落位在顶部原胶囊行
+      的下一行（top = --toolbar-h + 6px），内容继续从其下方贯穿滚过。
+   ========================================================================== */
+
+.c-sticky-bar__sentinel {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.c-sticky-bar {
+  position: sticky;
+  top: var(--sticky-top, calc(var(--toolbar-h, 52px) + var(--s-2)));
+  z-index: 3;
+  min-height: 44px;
+  pointer-events: none;
+}
+
+/* .l-stage 已带 padding-top: var(--toolbar-h)，CSS sticky 从滚动容器 padding 内缘起算，
+   只补 --s-2(4px) 即可精确贴在顶部原胶囊行正下方（视口相对顶栏 +56px），不会多留一条空隙 */
+.l-stage {
+  --sticky-top: var(--s-2);
+}
+
+.l-stage--flush {
+  --sticky-top: calc(var(--toolbar-h, 52px) + var(--s-2));
+}
+
+.l-column__scroll {
+  --sticky-top: 0px;
+}
+
+.l-columns[data-flush="1"] .l-column__scroll {
+  --sticky-top: var(--s-2);
+}
+
+.c-sticky-bar__pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: 44px;
+  margin: 0;
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--surface-card) 78%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--line-soft);
+  pointer-events: auto;
+  transform-origin: 50% 0%;
+  transition:
+    margin 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    padding 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    min-height 380ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-radius 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 220ms var(--ease-out),
+    box-shadow 260ms var(--ease-out);
+}
+
+.c-sticky-bar__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.c-sticky-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: none;
+  margin-left: auto;
+}
+
+/* 准备吸顶 → 化身为一行悬浮液态玻璃长胶囊，内部控件同心胶囊化 */
+.c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill {
+  --ctl-h: 28px;
+  --ctl-ic: 14px;
+  --ctl-r: var(--r-pill);
+  --seg-pad: 0;
+  min-height: 38px;
+  margin: 0 var(--s-3);
+  padding: 4px var(--s-4);
+  border-radius: var(--r-pill);
+  background:
+    radial-gradient(
+      150% 130% at 50% -34%,
+      rgb(255 255 255 / calc(0.55 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      rgb(255 255 255 / 0) 62%
+    ),
+    radial-gradient(
+      150% 130% at 50% 134%,
+      rgb(255 255 255 / calc(0.55 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / 0) 62%
+    ),
+    linear-gradient(
+      90deg,
+      rgb(255 226 190 / calc(0.5 * var(--lg-css-dispersion, var(--lg-dispersion)))) 0%,
+      rgb(255 255 255 / 0) 18%,
+      rgb(255 255 255 / 0) 82%,
+      rgb(186 220 255 / calc(0.5 * var(--lg-css-dispersion, var(--lg-dispersion)))) 100%
+    ),
+    color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+  backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
+    saturate(calc(var(--lg-vibrancy) * 100%));
+  -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
+    saturate(calc(var(--lg-vibrancy) * 100%));
+  box-shadow:
+    inset 0.9px 0 0 rgb(255 214 168 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
+    inset -0.9px 0 0 rgb(168 216 255 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
+    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    0 8px 24px -8px rgb(0 0 0 / calc(0.22 * var(--shadow-k))),
+    0 2px 6px -1px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
+    0 0 0 0.5px rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
+  animation: gd-sticky-q-in 480ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 0.8px;
+  background: linear-gradient(
+    168deg,
+    rgb(255 255 255 / 1) 0%,
+    rgb(255 255 255 / 0.22) 36%,
+    rgb(255 255 255 / 0) 64%,
+    rgb(255 255 255 / var(--hl-bottom)) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--lg-css-stroke-alpha, var(--lg-stroke-alpha));
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 吸顶长胶囊内子控件同步同心圆角 */
+.c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill :is(.c-btn, .c-iconbtn, .c-seg, .c-seg__ind, .c-seg__opt, .c-field, .c-search, .c-select__btn, .c-chip) {
+  border-radius: var(--r-pill);
+}
+
+.c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill .c-seg {
+  background: transparent;
+}
+
+.c-sticky-bar[data-was-stuck="1"][data-stuck="0"] .c-sticky-bar__pill {
+  animation: gd-sticky-q-out 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes gd-sticky-q-in {
+  0% {
+    transform: translateY(-4px) scaleX(1.025) scaleY(0.86);
+  }
+  42% {
+    transform: translateY(3px) scaleX(0.985) scaleY(1.06);
+  }
+  72% {
+    transform: translateY(-1px) scaleX(1.005) scaleY(0.985);
+  }
+  100% {
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes gd-sticky-q-out {
+  0% {
+    transform: translateY(2px) scaleX(0.985) scaleY(1.04);
+  }
+  55% {
+    transform: translateY(-1px) scaleX(1.01) scaleY(0.98);
+  }
+  100% {
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-sticky-bar__pill,
+  .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill,
+  .c-sticky-bar[data-was-stuck="1"][data-stuck="0"] .c-sticky-bar__pill {
+    transition: none;
+    animation: none;
+  }
+}
+
+
 
 /* ===== optics.css ===== */
 /* 由 scripts/build-optics.mjs 生成，请勿手改。
@@ -12524,16 +13293,20 @@ html[data-resizing] {
   --lg-vibrancy: 1.8;
   --lg-coating: 0.46;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.5;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.22;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
-  --lg-bloom: 0.22;
+  --lg-stroke-half: 0.7;
+  --lg-stroke-feather: 0.42;
+  --lg-stroke-alpha: 0.26;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0.26;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.18;
+  --lg-corner-k: 1.15;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.7;
 }
 
@@ -12546,16 +13319,20 @@ html[data-resizing] {
   --lg-vibrancy: 1.8;
   --lg-coating: 0.7;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.5;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.2;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
-  --lg-bloom: 0.2;
+  --lg-stroke-half: 0.6;
+  --lg-stroke-feather: 0.24;
+  --lg-stroke-alpha: 0.72;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0.72;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.12;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.24;
+  --lg-corner-k: 1.15;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.85;
 }
 
@@ -12566,18 +13343,22 @@ html[data-resizing] {
   --lg-depth: 0.6;
   --lg-dispersion: 0;
   --lg-vibrancy: 1.8;
-  --lg-coating: 0.3;
+  --lg-coating: 0.64;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.8;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.22;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
+  --lg-stroke-half: 0.75;
+  --lg-stroke-feather: 0.45;
+  --lg-stroke-alpha: 0.28;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: 0;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.2;
+  --lg-corner-k: 1;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.5;
 }
 
@@ -12590,16 +13371,20 @@ html[data-resizing] {
   --lg-vibrancy: 1.8;
   --lg-coating: 0.52;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.7;
-  --lg-stroke-feather: 0.25;
+  --lg-stroke-half: 0.75;
+  --lg-stroke-feather: 0.45;
   --lg-stroke-alpha: 0.3;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: 0;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.2;
+  --lg-corner-k: 1;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.6;
 }
 
@@ -12612,16 +13397,20 @@ html[data-resizing] {
   --lg-vibrancy: 1.8;
   --lg-coating: 0.62;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.5;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.2;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
-  --lg-bloom: 0.2;
+  --lg-stroke-half: 0.65;
+  --lg-stroke-feather: 0.34;
+  --lg-stroke-alpha: 0.46;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0.46;
   --lg-falloff: 1;
   --lg-light: 0;
   --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.22;
+  --lg-corner-k: 1.15;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.7;
 }
 
@@ -12634,16 +13423,20 @@ html[data-resizing] {
   --lg-vibrancy: 1.8;
   --lg-coating: 0.36;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.6;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.24;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
+  --lg-stroke-half: 0.75;
+  --lg-stroke-feather: 0.45;
+  --lg-stroke-alpha: 0.28;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: 0;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.2;
+  --lg-corner-k: 1;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.55;
 }
 
@@ -12657,19 +13450,23 @@ html[data-resizing] {
   --lg-coating: 0.8;
   --lg-coating-color: rgb(var(--glass-rgb));
   --lg-stroke-half: 0.6;
-  --lg-stroke-feather: 0.25;
-  --lg-stroke-alpha: 0.24;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
-  --lg-bloom: 0.24;
+  --lg-stroke-feather: 0.24;
+  --lg-stroke-alpha: 0.72;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0.72;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.12;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.24;
+  --lg-corner-k: 1.15;
+  --hl-bottom: 0.88;
   --glass-blur-k: 0.9;
 }
 
-.c-slider__thumb {
+.c-slider__thumb, .c-rangeslider__thumb {
   --lg-band: 4;
   --lg-amount: 7.6;
   --lg-amount-k: 0.760;
@@ -12678,16 +13475,20 @@ html[data-resizing] {
   --lg-vibrancy: 1;
   --lg-coating: 0.34;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.8;
-  --lg-stroke-feather: 0.35;
+  --lg-stroke-half: 0.7;
+  --lg-stroke-feather: 0.4;
   --lg-stroke-alpha: 0;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 描边管的是 0.8px 的环，
-     这道是几十像素的柔和渐变，两者混在一个参数里就只能一起浓淡。 */
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: 0;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 7;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.55;
+  --lg-dark-alpha: 0.16;
+  --lg-corner-k: 1;
+  --hl-bottom: 0.88;
   --glass-blur-k: 1;
 }
 
@@ -12704,8 +13505,14 @@ html[data-resizing] {
    前三条共用同一份不透明表面；第 4 条不写 !important，允许后续覆写。
    ========================================================================== */
 
-:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq) {
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill) {
   background: var(--surface-elevated) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.l-nav) {
+  background: var(--surface-sunken) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -12723,8 +13530,13 @@ html[data-resizing] {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill) {
     background: var(--surface-elevated) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .l-app > .l-nav {
+    background: var(--surface-sunken) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -12738,8 +13550,11 @@ html[data-resizing] {
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill) {
     background: var(--surface-elevated);
+  }
+  .l-app > .l-nav {
+    background: var(--surface-sunken);
   }
   .c-topveil::before,
   .c-topveil::after {
