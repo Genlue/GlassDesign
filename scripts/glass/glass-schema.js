@@ -4,6 +4,13 @@
 // band / amount / strokeHalf / strokeFeather / cornerGap / darkWidth 使用形状本地 px；
 // light 使用角度；cornerK 为超椭圆连续圆角指数（1.0 = 普通圆角，1.3 = 连续平滑圆角）。
 // effective coating 由 theme 另乘全局通透度，不写回这里的 raw 参数。
+//
+// —— 关于高光的量级（Golden Gate / macOS 27 · iOS 27）：
+//    strokeAlpha 一律保持克制。玻璃的形状由**偏灰的基底**（tokens.css 的 --glass-rgb）
+//    与背景之间的明度差读出来，不是靠高光描边。高光一旦加重，在低像素密度
+//    屏幕上就是一圈可见的颗粒 —— 1px 宽的亮带落在非整数物理像素上，
+//    每台设备栅格化出来的结果都不一样，看起来像噪点而不是玻璃。
+//    要更「通透」就调 coating / vibrancy，不要抬 strokeAlpha。
 // ============================================================
 
 export const GLASS_OPTICS_DEFAULTS = Object.freeze({
@@ -16,7 +23,7 @@ export const GLASS_OPTICS_DEFAULTS = Object.freeze({
   coatingColor: 'glass',
   strokeHalf: 0.6,
   strokeFeather: 0.22,
-  strokeAlpha: 0.72,
+  strokeAlpha: 0.46,
   falloff: 1,
   light: 0,
   blurK: 1,
@@ -26,7 +33,7 @@ export const GLASS_OPTICS_DEFAULTS = Object.freeze({
   // macOS 风格高光内敛与外轮廓细黑线（外黑线由 CSS ::before 在盒外绘制，不挤压内部）
   cornerGap: 0.5,
   darkWidth: 0.60,
-  darkAlpha: 0.22,
+  darkAlpha: 0.32,
   hlBottom: 0.88,
   cornerK: 1.15,
 });
@@ -34,52 +41,54 @@ export const GLASS_OPTICS_DEFAULTS = Object.freeze({
 /** 各面只列覆盖项；glassSurfaceDefaults(id) 返回一套完整 raw 参数。 */
 export const GLASS_SURFACE_DEFAULTS = Object.freeze({
   chrome: Object.freeze({
-    band: 26, amount: 15, coating: 0.46, vibrancy: 1.8,
-    strokeAlpha: 0.26, strokeHalf: 0.70, strokeFeather: 0.42,
-    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.18,
+    band: 26, amount: 15, coating: 0.46, vibrancy: 2,
+    strokeAlpha: 0.24, strokeHalf: 0.70, strokeFeather: 0.42,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.28,
     blurK: 0.7,
   }),
   panel: Object.freeze({
-    band: 30, amount: 18, coating: 0.7, vibrancy: 1.8,
-    strokeAlpha: 0.72, strokeHalf: 0.6, strokeFeather: 0.24,
-    sheen: 0.12, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.24,
+    band: 30, amount: 18, coating: 0.7, vibrancy: 2,
+    strokeAlpha: 0.44, strokeHalf: 0.6, strokeFeather: 0.24,
+    sheen: 0.12, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.34,
     blurK: 0.85,
   }),
   capsule: Object.freeze({
-    band: 20, amount: 12, coating: 0.64, vibrancy: 1.8,
-    strokeAlpha: 0.28, strokeHalf: 0.75, strokeFeather: 0.45,
-    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.20,
+    band: 20, amount: 12, coating: 0.64, vibrancy: 2,
+    strokeAlpha: 0.26, strokeHalf: 0.75, strokeFeather: 0.45,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.30,
+    // bloom 保持 0：胶囊只有 34 高，顶部聚光落下来会糊在内部控件上，
+    // 而且高光越重，低像素密度屏幕上越是一圈颗粒。形状改由偏灰的基底负责。
     cornerK: 1.0, blurK: 0.5, bloom: 0,
   }),
   menu: Object.freeze({
-    band: 24, amount: 14, coating: 0.62, vibrancy: 1.8,
-    strokeAlpha: 0.46, strokeHalf: 0.65, strokeFeather: 0.34,
-    sheen: 0.10, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.22,
+    band: 24, amount: 14, coating: 0.62, vibrancy: 2,
+    strokeAlpha: 0.34, strokeHalf: 0.65, strokeFeather: 0.34,
+    sheen: 0.10, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.32,
     blurK: 0.7,
   }),
   toast: Object.freeze({
-    band: 18, amount: 11, coating: 0.36, vibrancy: 1.8,
-    strokeAlpha: 0.28, strokeHalf: 0.75, strokeFeather: 0.45,
-    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.20,
+    band: 18, amount: 11, coating: 0.36, vibrancy: 2,
+    strokeAlpha: 0.26, strokeHalf: 0.75, strokeFeather: 0.45,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.30,
     cornerK: 1.0, blurK: 0.55, bloom: 0,
   }),
   sheet: Object.freeze({
-    band: 32, amount: 19, coating: 0.8, vibrancy: 1.8,
-    strokeAlpha: 0.72, strokeHalf: 0.6, strokeFeather: 0.24,
-    sheen: 0.12, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.24,
+    band: 32, amount: 19, coating: 0.8, vibrancy: 2,
+    strokeAlpha: 0.46, strokeHalf: 0.6, strokeFeather: 0.24,
+    sheen: 0.12, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.34,
     blurK: 0.9,
   }),
   dock: Object.freeze({
-    band: 22, amount: 13, coating: 0.52, vibrancy: 1.8,
-    strokeAlpha: 0.30, strokeHalf: 0.75, strokeFeather: 0.45,
-    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.20,
+    band: 22, amount: 13, coating: 0.52, vibrancy: 2,
+    strokeAlpha: 0.28, strokeHalf: 0.75, strokeFeather: 0.45,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.60, darkAlpha: 0.30,
     cornerK: 1.0, blurK: 0.6, bloom: 0,
   }),
   // 拇指只有 24×16：保留自身 CSS 交互镜面环，贴图仅补微弱内衬
   thumb: Object.freeze({
     band: 4, amount: 7.6, coating: 0.34, vibrancy: 1,
     strokeAlpha: 0, strokeHalf: 0.70, strokeFeather: 0.40,
-    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.55, darkAlpha: 0.16,
+    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.55, darkAlpha: 0.22,
     cornerK: 1.0, blurK: 1,
   }),
 });

@@ -1,5 +1,11 @@
 /* ==========================================================================
    16. 滚动边缘柔化
+   —— iOS 27 / macOS 27 把滚动边缘从「渐变淡出」改成了「更不透明的视觉分隔」：
+      Apple 在 2026-06-08 更新的 HIG 滚动视图指南里说，自动滚动边缘样式会
+      「为包含大量控件的顶部工具栏提供更不透明的视觉分隔」。
+      做法是让边缘先有一小段**实底**（内容滚到这里的部分被真正遮住），
+      再往里淡出 —— 纯渐变的旧做法会让滚上来的文字在工具栏底下透出一半，
+      标题和控件就都读不清了。
    ========================================================================== */
 
 .c-edgefade {
@@ -15,12 +21,24 @@
 
 .c-edgefade--top {
   top: 0;
-  background: linear-gradient(to bottom, var(--surface-content), transparent);
+  /* 前 6px 实底（分隔），之后 16px 淡出（柔化）。
+     26px / 28px 都是整数 px，避免发丝线被栅格化成半透明的两条。 */
+  background: linear-gradient(
+    to bottom,
+    var(--surface-content) 0,
+    var(--surface-content) 6px,
+    transparent 22px
+  );
 }
 
 .c-edgefade--bottom {
   bottom: 0;
-  background: linear-gradient(to top, var(--surface-content), transparent);
+  background: linear-gradient(
+    to top,
+    var(--surface-content) 0,
+    var(--surface-content) 6px,
+    transparent 22px
+  );
 }
 
 .c-edgefade[data-on="1"] {

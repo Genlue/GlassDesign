@@ -146,7 +146,7 @@ pub fn start() { bootstrap(App); }
 
 | 项 | 值 |
 |---|---|
-| 版本 | `glass-design` 0.8.0 / `glass-design-host` 0.8.0 |
+| 版本 | `glass-design` 0.13.0 / `glass-design-host` 0.9.0 |
 | 公开组件 | 104 个（`#[component]` 共 106 处，2 个为 `pub(crate)` / 私有，全部从 `prelude` 导出） |
 | CSS | `tokens / optics / base / layout` + 64 个分区（63 个参与合并，`glass.css` 313 KB） |
 | 材质档位 | 11 档 + `Auto` 兜底 |

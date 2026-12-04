@@ -330,22 +330,39 @@
   background: var(--surface-nav-selected);
 }
 
-/* 未选中时图标就比文字浅一档：文字 --text-primary，图标 --text-secondary */
+/* —— Golden Gate（macOS 27）：侧栏图标重新有了颜色 ——
+
+   HIG 的侧边栏页（2026-06-08 更新）说：侧栏图标**默认使用 App 的强调色**，
+   固定颜色要少用。Tahoe 那代把图标一律压成中性灰，27 又把颜色还了回来。
+
+   分三档着色，而不是「选中才上色」：
+     · 选中   —— 满强调色，且不透明（这一项是当前所在，层级最高）
+     · 未选中 —— 同一色相但压到 62% 透明度，读成「有色但退后一档」
+     · 失焦   —— 整窗退回中性灰（颜色只在当前活跃的 App 上显示）
+   这样整列图标读起来是同一族颜色，而不是「一列灰里嵌了一颗蓝」。 */
 .c-nav__icon {
   flex: none;
   width: 16px;
   height: 16px;
   display: grid;
   place-items: center;
-  color: var(--text-secondary);
+  color: color-mix(in srgb, var(--accent) 62%, var(--text-secondary));
+  transition: color var(--dur-2) var(--ease-out);
 }
 
 .c-nav__item[aria-selected="true"] .c-nav__icon {
   color: var(--accent);
 }
 
+/* 悬停把图标推到满色：指针所在的那一行本来就更该被看见 */
+.c-nav__item:hover .c-nav__icon {
+  color: var(--accent);
+}
+
 /* 窗口失焦：和红绿灯一样把颜色收回去。底色不变，只把图标退回中性灰 */
-html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon {
+html[data-focused="0"] .c-nav__item .c-nav__icon,
+html[data-focused="0"] .c-nav__item[aria-selected="true"] .c-nav__icon,
+html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   color: var(--text-secondary);
 }
 

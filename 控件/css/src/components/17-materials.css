@@ -162,7 +162,10 @@
    -------------------------------------------------------------------------- */
 
 .l-app > .l-nav {
-  border-right: 1px solid var(--line-soft);
+  /* Golden Gate（macOS 27）：侧边栏一直延伸到窗口边缘、不再悬浮 ——
+     原来把它和内容区切开的那条 border-right 去掉了，层级改由底色明度差
+     与内容区自己的留白来读；悬浮形态多出来的阴影也已经不在。 */
+  border-right: none;
   box-shadow: none;
   -webkit-backdrop-filter: blur(34px) saturate(1.5);
   backdrop-filter: blur(34px) saturate(1.5);

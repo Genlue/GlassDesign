@@ -123,7 +123,7 @@
      ① 顶部聚光（光从上方打进玻璃，中上部最亮）
      ② 涂层（上亮下暗）
      ③ 左右边缘的折射色散（暖进冷出）
-     ④ 玻璃本体 */
+     ④ 玻璃本体 —— 偏灰的基底，形状由它和背景的明度差读出来 */
   background-image:
     radial-gradient(
       140% 54% at 50% -18%,
@@ -153,7 +153,9 @@
     /* 色散：透镜两侧的暖/冷偏移，色散为 0 时整层消失 */
     inset 0.9px 0 0 rgb(255 214 168 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
     inset -0.9px 0 0 rgb(168 216 255 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
-    /* 内壁：上边一条低强度锐利内高光，下边一条等价的镜像（弱 --hl-bottom） */
+    /* 内壁：上边一条低强度锐利内高光，下边一条等价的镜像（弱 --hl-bottom）。
+       强度只由 --lg-stroke-alpha 给（胶囊档 0.26），刻意压低：
+       高光越重，低像素密度屏幕上越是一圈颗粒。形状交给偏灰的基底。 */
     inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
     inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     /* 外影：贴着玻璃落下去的环境影 */

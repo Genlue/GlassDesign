@@ -6,21 +6,21 @@
   --lg-amount-k: 1.000;
   --lg-depth: 0.6;
   --lg-dispersion: 0;
-  --lg-vibrancy: 1.8;
+  --lg-vibrancy: 2;
   --lg-coating: 0.46;
   --lg-coating-color: rgb(var(--glass-rgb));
   --lg-stroke-half: 0.7;
   --lg-stroke-feather: 0.42;
-  --lg-stroke-alpha: 0.26;
+  --lg-stroke-alpha: 0.24;
   /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0.26;
+  --lg-bloom: 0.24;
   --lg-falloff: 1;
   --lg-light: 0;
   --lg-sheen: 0.08;
   --lg-sheen-depth: 4.5;
   --lg-corner-gap: 0.5;
   --lg-dark-width: 0.6;
-  --lg-dark-alpha: 0.18;
+  --lg-dark-alpha: 0.28;
   --lg-corner-k: 1.15;
   --hl-bottom: 0.88;
   --glass-blur-k: 0.7;
@@ -32,21 +32,21 @@
   --lg-amount-k: 1.000;
   --lg-depth: 0.6;
   --lg-dispersion: 0;
-  --lg-vibrancy: 1.8;
+  --lg-vibrancy: 2;
   --lg-coating: 0.7;
   --lg-coating-color: rgb(var(--glass-rgb));
   --lg-stroke-half: 0.6;
   --lg-stroke-feather: 0.24;
-  --lg-stroke-alpha: 0.72;
+  --lg-stroke-alpha: 0.44;
   /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0.72;
+  --lg-bloom: 0.44;
   --lg-falloff: 1;
   --lg-light: 0;
   --lg-sheen: 0.12;
   --lg-sheen-depth: 4.5;
   --lg-corner-gap: 0.5;
   --lg-dark-width: 0.6;
-  --lg-dark-alpha: 0.24;
+  --lg-dark-alpha: 0.34;
   --lg-corner-k: 1.15;
   --hl-bottom: 0.88;
   --glass-blur-k: 0.85;
@@ -58,12 +58,12 @@
   --lg-amount-k: 1.000;
   --lg-depth: 0.6;
   --lg-dispersion: 0;
-  --lg-vibrancy: 1.8;
+  --lg-vibrancy: 2;
   --lg-coating: 0.64;
   --lg-coating-color: rgb(var(--glass-rgb));
   --lg-stroke-half: 0.75;
   --lg-stroke-feather: 0.45;
-  --lg-stroke-alpha: 0.28;
+  --lg-stroke-alpha: 0.26;
   /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
   --lg-bloom: 0;
   --lg-falloff: 1;
@@ -72,7 +72,7 @@
   --lg-sheen-depth: 4.5;
   --lg-corner-gap: 0.5;
   --lg-dark-width: 0.6;
-  --lg-dark-alpha: 0.2;
+  --lg-dark-alpha: 0.3;
   --lg-corner-k: 1;
   --hl-bottom: 0.88;
   --glass-blur-k: 0.5;
@@ -84,60 +84,8 @@
   --lg-amount-k: 1.000;
   --lg-depth: 0.6;
   --lg-dispersion: 0;
-  --lg-vibrancy: 1.8;
+  --lg-vibrancy: 2;
   --lg-coating: 0.52;
-  --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.75;
-  --lg-stroke-feather: 0.45;
-  --lg-stroke-alpha: 0.3;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0;
-  --lg-falloff: 1;
-  --lg-light: 0;
-  --lg-sheen: 0.08;
-  --lg-sheen-depth: 4.5;
-  --lg-corner-gap: 0.5;
-  --lg-dark-width: 0.6;
-  --lg-dark-alpha: 0.2;
-  --lg-corner-k: 1;
-  --hl-bottom: 0.88;
-  --glass-blur-k: 0.6;
-}
-
-.c-menu {
-  --lg-band: 24;
-  --lg-amount: 14;
-  --lg-amount-k: 1.000;
-  --lg-depth: 0.6;
-  --lg-dispersion: 0;
-  --lg-vibrancy: 1.8;
-  --lg-coating: 0.62;
-  --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.65;
-  --lg-stroke-feather: 0.34;
-  --lg-stroke-alpha: 0.46;
-  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0.46;
-  --lg-falloff: 1;
-  --lg-light: 0;
-  --lg-sheen: 0.1;
-  --lg-sheen-depth: 4.5;
-  --lg-corner-gap: 0.5;
-  --lg-dark-width: 0.6;
-  --lg-dark-alpha: 0.22;
-  --lg-corner-k: 1.15;
-  --hl-bottom: 0.88;
-  --glass-blur-k: 0.7;
-}
-
-.c-toast {
-  --lg-band: 18;
-  --lg-amount: 11;
-  --lg-amount-k: 1.000;
-  --lg-depth: 0.6;
-  --lg-dispersion: 0;
-  --lg-vibrancy: 1.8;
-  --lg-coating: 0.36;
   --lg-coating-color: rgb(var(--glass-rgb));
   --lg-stroke-half: 0.75;
   --lg-stroke-feather: 0.45;
@@ -150,7 +98,59 @@
   --lg-sheen-depth: 4.5;
   --lg-corner-gap: 0.5;
   --lg-dark-width: 0.6;
-  --lg-dark-alpha: 0.2;
+  --lg-dark-alpha: 0.3;
+  --lg-corner-k: 1;
+  --hl-bottom: 0.88;
+  --glass-blur-k: 0.6;
+}
+
+.c-menu {
+  --lg-band: 24;
+  --lg-amount: 14;
+  --lg-amount-k: 1.000;
+  --lg-depth: 0.6;
+  --lg-dispersion: 0;
+  --lg-vibrancy: 2;
+  --lg-coating: 0.62;
+  --lg-coating-color: rgb(var(--glass-rgb));
+  --lg-stroke-half: 0.65;
+  --lg-stroke-feather: 0.34;
+  --lg-stroke-alpha: 0.34;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0.34;
+  --lg-falloff: 1;
+  --lg-light: 0;
+  --lg-sheen: 0.1;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.32;
+  --lg-corner-k: 1.15;
+  --hl-bottom: 0.88;
+  --glass-blur-k: 0.7;
+}
+
+.c-toast {
+  --lg-band: 18;
+  --lg-amount: 11;
+  --lg-amount-k: 1.000;
+  --lg-depth: 0.6;
+  --lg-dispersion: 0;
+  --lg-vibrancy: 2;
+  --lg-coating: 0.36;
+  --lg-coating-color: rgb(var(--glass-rgb));
+  --lg-stroke-half: 0.75;
+  --lg-stroke-feather: 0.45;
+  --lg-stroke-alpha: 0.26;
+  /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
+  --lg-bloom: 0;
+  --lg-falloff: 1;
+  --lg-light: 0;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
+  --lg-corner-gap: 0.5;
+  --lg-dark-width: 0.6;
+  --lg-dark-alpha: 0.3;
   --lg-corner-k: 1;
   --hl-bottom: 0.88;
   --glass-blur-k: 0.55;
@@ -162,21 +162,21 @@
   --lg-amount-k: 1.000;
   --lg-depth: 0.6;
   --lg-dispersion: 0;
-  --lg-vibrancy: 1.8;
+  --lg-vibrancy: 2;
   --lg-coating: 0.8;
   --lg-coating-color: rgb(var(--glass-rgb));
   --lg-stroke-half: 0.6;
   --lg-stroke-feather: 0.24;
-  --lg-stroke-alpha: 0.72;
+  --lg-stroke-alpha: 0.46;
   /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0.72;
+  --lg-bloom: 0.46;
   --lg-falloff: 1;
   --lg-light: 0;
   --lg-sheen: 0.12;
   --lg-sheen-depth: 4.5;
   --lg-corner-gap: 0.5;
   --lg-dark-width: 0.6;
-  --lg-dark-alpha: 0.24;
+  --lg-dark-alpha: 0.34;
   --lg-corner-k: 1.15;
   --hl-bottom: 0.88;
   --glass-blur-k: 0.9;
@@ -202,7 +202,7 @@
   --lg-sheen-depth: 4.5;
   --lg-corner-gap: 0.5;
   --lg-dark-width: 0.55;
-  --lg-dark-alpha: 0.16;
+  --lg-dark-alpha: 0.22;
   --lg-corner-k: 1;
   --hl-bottom: 0.88;
   --glass-blur-k: 1;
