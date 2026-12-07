@@ -143,13 +143,9 @@ fun GlassButton(
         modifier = modifier
             .defaultMinSize(minHeight = GlassGeneratedTokens.Metrics.minTouchTarget)
             .alpha(if (disabled) 0.45f else 1f)
-            .interactiveHighlight(
-                state = pressState,
-                shape = shape,
-                highlightColor = if (variant == ButtonVariant.Primary || variant == ButtonVariant.Danger) Color.White else Color.Unspecified,
-                enabled = !disabled,
-            )
             .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 enabled = !disabled,
                 role = Role.Button,
                 onClick = onClick,
@@ -159,6 +155,12 @@ fun GlassButton(
         Row(
             modifier = Modifier
                 .defaultMinSize(minHeight = 38.dp)
+                .interactiveHighlight(
+                    state = pressState,
+                    shape = shape,
+                    highlightColor = if (variant == ButtonVariant.Primary || variant == ButtonVariant.Danger) Color.White else Color.Unspecified,
+                    enabled = !disabled,
+                )
                 .clip(shape)
                 .then(
                     if (variant == ButtonVariant.Plain) {
@@ -235,14 +237,10 @@ fun GlassIconButton(
                 minHeight = touchTarget,
             )
             .alpha(if (disabled) 0.45f else 1f)
-            .interactiveHighlight(
-                state = pressState,
-                shape = shape,
-                highlightColor = if (variant == IconButtonVariant.On || variant == IconButtonVariant.Tonal) colors.accent else Color.Unspecified,
-                enabled = !disabled,
-            )
             .semantics { contentDescription = label }
             .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 enabled = !disabled,
                 role = Role.Button,
                 onClick = onClick,
@@ -252,6 +250,12 @@ fun GlassIconButton(
         Box(
             modifier = Modifier
                 .size(effectiveVisualSize)
+                .interactiveHighlight(
+                    state = pressState,
+                    shape = shape,
+                    highlightColor = if (variant == IconButtonVariant.On || variant == IconButtonVariant.Tonal) colors.accent else Color.Unspecified,
+                    enabled = !disabled,
+                )
                 .clip(shape)
                 .then(
                     if (variant == IconButtonVariant.Plain) {
@@ -589,11 +593,7 @@ fun GlassSegmented(
 
     val heightDp = if (compact) 34.dp else 40.dp
     val outerShape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
-    val outerFill = if (isDark) {
-        Color(0xFF1A1E2B).copy(alpha = 0.56f)
-    } else {
-        Color(0xFFE6ECF7).copy(alpha = 0.72f)
-    }
+    val outerFill = colors.glassRgb.copy(alpha = if (isDark) 0.18f else 0.22f)
     val selectedTextColor = colors.textPrimary
     val unselectedTextColor = colors.textSecondary.copy(alpha = 0.84f)
 
@@ -652,13 +652,15 @@ fun GlassSegmented(
         Modifier.liquidGlass(
             backdrop = backdrop,
             shape = outerShape,
-            blurRadius = 4.dp,
-            refractionHeight = 12.dp,
-            refractionAmount = 14.dp,
+            blurRadius = 2.dp,
+            refractionHeight = 16.dp,
+            refractionAmount = 16.dp,
             tint = outerFill,
-            highlightAlpha = if (isDark) 0.85f else 1f,
+            vibrancySaturation = 1.70f,
+            highlightAlpha = if (isDark) 0.96f else 1.02f,
             drawShadow = false,
-            depthEffect = 0.12f,
+            depthEffect = 0.28f,
+            chromaticAberration = 0.28f,
         )
     } else {
         Modifier.liquidGlassSurface(

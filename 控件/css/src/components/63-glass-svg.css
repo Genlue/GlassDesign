@@ -209,7 +209,7 @@
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(calc(10px + 26px * var(--lg)) * var(--glass-blur-k, 0.9))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-toast-320x34);
+    backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 0.35))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-toast-320x34);
     /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
     background-image: none !important;
     --lg-css-stroke-alpha: 0;

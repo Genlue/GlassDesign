@@ -37,8 +37,10 @@ import com.glassdesign.components.LocalGlassToast
 import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.gallery.tr
 import com.glassdesign.glass.SurfaceKind
+import com.glassdesign.glass.crystalBackdropSource
 import com.glassdesign.glass.glassShape
 import com.glassdesign.glass.glassSurface
+import com.glassdesign.glass.rememberCrystalLayerBackdrop
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassLocale
 import com.glassdesign.theme.GlassOpticsRegistry
@@ -68,6 +70,7 @@ fun TunerScreen(
         GlassSectionTitle(tr("AndroidLiquidGlass 光学测试舞台", "AndroidLiquidGlass Stage", locale))
 
         val stageBackdrop = rememberLayerBackdrop()
+        val stageCrystalBackdrop = rememberCrystalLayerBackdrop()
         val stageContainerShape = glassShape(GlassGeneratedTokens.Radii.lg)
         Box(
             modifier = Modifier
@@ -76,10 +79,11 @@ fun TunerScreen(
                 .clip(stageContainerShape)
                 .border(0.5.dp, colors.lineSoft, stageContainerShape),
         ) {
-            // Vivid striped/orb layer recorded by Kyant0 Backdrop for immediate refraction feedback
+            // Vivid backdrop layer recorded by CrystalLayerBackdrop for Aria-parity AGSL refraction preview
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .crystalBackdropSource(stageCrystalBackdrop)
                     .layerBackdrop(stageBackdrop),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -113,6 +117,7 @@ fun TunerScreen(
                         surface = selectedSurface,
                         opticsOverride = optics,
                         backdrop = stageBackdrop,
+                        crystalBackdrop = stageCrystalBackdrop,
                         cornerRadius = GlassGeneratedTokens.Radii.lg,
                     )
                     .padding(GlassGeneratedTokens.Spacing.s7),

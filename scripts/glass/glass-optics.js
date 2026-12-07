@@ -209,9 +209,26 @@ export function glassHighlightField(shape, params, mw, mh) {
       if (wVal <= 0) continue;
 
       const i = (y * mw + x) * 4;
-      data[i] = 255;
-      data[i + 1] = 255;
-      data[i + 2] = 255;
+      // 棱镜色散：当 dispersion > 0 时，沿对角象限给高光棱边叠加克制的暖/冷光谱微偏色，
+      // 零额外滤镜开销即可呈现出玻璃折射色散感。
+      let r = 255;
+      let g = 255;
+      let b = 255;
+      if (p.dispersion > 0.01) {
+        const quad = (px * py) / Math.max(1, s.hw * s.hh);
+        const shift = p.dispersion * quad * 0.55;
+        if (shift > 0) {
+          g = Math.round(255 * (1 - shift * 0.14));
+          b = Math.round(255 * (1 - shift * 0.34));
+        } else {
+          const cool = -shift;
+          r = Math.round(255 * (1 - cool * 0.32));
+          g = Math.round(255 * (1 - cool * 0.10));
+        }
+      }
+      data[i] = r;
+      data[i + 1] = g;
+      data[i + 2] = b;
       data[i + 3] = Math.round(wVal * 255);
     }
   }

@@ -229,10 +229,10 @@ impl GlassTierSpec {
     pub fn blur_for_intensity(self, lg: f64, blur_k: f64) -> f64 {
         let lg = lg.clamp(0.0, 1.0);
         let base = match self.level {
-            1 => 26.0 - 12.0 * lg,
-            2 => 36.0 - 12.0 * lg,
-            4 => 50.0 - 24.0 * lg,
-            _ => 46.0 - 22.0 * lg,
+            1 => 12.0 - 4.0 * lg,
+            2 => 16.0 - 6.0 * lg,
+            4 => 20.0 - 6.0 * lg,
+            _ => 16.0 - 6.0 * lg,
         };
         (base * blur_k.clamp(0.0, 3.0)).max(0.0)
     }
@@ -240,12 +240,12 @@ impl GlassTierSpec {
     pub fn alpha_for_intensity(self, is_dark: bool, lg: f64) -> f64 {
         let lg = lg.clamp(0.0, 1.0);
         match (self.level, is_dark) {
-            (1, false) => 0.40 + 0.40 * lg,
-            (1, true) => 0.34 + 0.38 * lg,
-            (3, false) => 0.66 + 0.28 * lg,
-            (3, true) => 0.70 + 0.24 * lg,
-            (4, false) => 0.74 + 0.22 * lg,
-            (4, true) => 0.78 + 0.18 * lg,
+            (1, false) => 0.16 + 0.16 * lg,
+            (1, true) => 0.16 + 0.16 * lg,
+            (3, false) => 0.24 + 0.18 * lg,
+            (3, true) => 0.26 + 0.18 * lg,
+            (4, false) => 0.30 + 0.20 * lg,
+            (4, true) => 0.32 + 0.20 * lg,
             (_, false) => self.light_alpha,
             (_, true) => self.dark_alpha,
         }
@@ -594,11 +594,11 @@ mod tests {
 
     #[test]
     fn surface_optics_defaults_match_schema() {
-        assert_eq!(SurfaceKind::Chrome.optics().coating, 0.46);
-        assert_eq!(SurfaceKind::Panel.optics().amount, 18.0);
-        assert_eq!(SurfaceKind::Capsule.optics().bloom, 0.0);
+        assert_eq!(SurfaceKind::Chrome.optics().coating, 0.22);
+        assert_eq!(SurfaceKind::Panel.optics().amount, 24.0);
+        assert_eq!(SurfaceKind::Capsule.optics().bloom, 0.12);
         assert_eq!(SurfaceKind::Thumb.optics().stroke_alpha, 0.0);
-        assert_eq!(SurfaceKind::Sheet.optics().displacement_scale(), 38.0);
+        assert_eq!(SurfaceKind::Sheet.optics().displacement_scale(), 48.0);
     }
 
     #[test]

@@ -154,6 +154,7 @@ pub fn start() { bootstrap(App); }
 | [`docs/06-跨平台设计规范.md`](docs/06-跨平台设计规范.md) | 统一设计令牌、20 项玻璃光学模型、无障碍对比度与跨端交互原则 |
 | [`docs/07-平台适配矩阵.md`](docs/07-平台适配矩阵.md) | Windows / macOS 27 Golden Gate / Android Jetpack Compose 组件与交互对照表 |
 | [`docs/08-FFI与构建指南.md`](docs/08-FFI与构建指南.md) | `glass-core`、`glass-ffi` (UniFFI)、`build-tokens.mjs` 与三端构建验收流程 |
+| [`docs/09-AI审美与布局规范.md`](docs/09-AI审美与布局规范.md) | **AI 强制约束**：上下无界、胶囊化悬浮化、统一同心圆角、克制基底与纯净触控规范 |
 | [`控件/README.md`](控件/README.md) | Windows 控件库的四种引用方式与 API 概览 |
 
 ---

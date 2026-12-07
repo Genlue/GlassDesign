@@ -16,7 +16,7 @@
       { "id": "graphite", "name": "Graphite", "nameZh": "石墨", "hex": "#8e8e93" }
     ],
     "light": {
-      "glassRgb": [226, 228, 234],
+      "glassRgb": [242, 245, 252],
       "scrim": "rgba(0, 0, 0, 0.34)",
       "surfaceWindow": "#ffffff",
       "surfaceContent": "#ffffff",
@@ -57,10 +57,10 @@
       "dangerSoft": "rgba(255, 59, 48, 0.12)",
       "warning": "#ff9f0a",
       "success": "#30d158",
-      "wallpaperBaseStops": ["#e7edf6", "#eff2f7", "#eaeef5"]
+      "wallpaperBaseStops": ["#f6f7f9", "#f9fafc", "#f4f5f8"]
     },
     "dark": {
-      "glassRgb": [58, 58, 63],
+      "glassRgb": [34, 38, 48],
       "scrim": "rgba(0, 0, 0, 0.52)",
       "surfaceWindow": "#1c1c1e",
       "surfaceContent": "#1e1e20",
@@ -101,7 +101,7 @@
       "dangerSoft": "rgba(255, 69, 58, 0.18)",
       "warning": "#ffb340",
       "success": "#32d74b",
-      "wallpaperBaseStops": ["#12141e", "#171926", "#14151e"]
+      "wallpaperBaseStops": ["#141518", "#17181c", "#131417"]
     }
   },
   "typography": {
@@ -200,14 +200,14 @@
     "defaultIntensity": 1.0,
     "defaultShadowMultiplier": 1.0,
     "tiers": {
-      "chrome": { "level": 1, "lightAlpha": 0.80, "darkAlpha": 0.72, "blur": 14.0, "saturate": 1.65 },
-      "panel": { "level": 2, "lightAlpha": 0.70, "darkAlpha": 0.70, "blur": 24.0, "saturate": 2.0 },
-      "capsule": { "level": 3, "lightAlpha": 0.94, "darkAlpha": 0.94, "blur": 24.0, "saturate": 1.80 },
-      "dock": { "level": 3, "lightAlpha": 0.52, "darkAlpha": 0.52, "blur": 20.0, "saturate": 2.0 },
-      "menu": { "level": 3, "lightAlpha": 0.94, "darkAlpha": 0.94, "blur": 24.0, "saturate": 1.80 },
-      "toast": { "level": 3, "lightAlpha": 0.36, "darkAlpha": 0.36, "blur": 36.0, "saturate": 2.0 },
-      "sheet": { "level": 4, "lightAlpha": 0.96, "darkAlpha": 0.96, "blur": 26.0, "saturate": 2.0 },
-      "thumb": { "level": 3, "lightAlpha": 0.34, "darkAlpha": 0.34, "blur": 12.0, "saturate": 1.0 }
+      "chrome": { "level": 1, "lightAlpha": 0.32, "darkAlpha": 0.32, "blur": 8.0, "saturate": 1.80 },
+      "panel": { "level": 2, "lightAlpha": 0.28, "darkAlpha": 0.30, "blur": 10.0, "saturate": 1.85 },
+      "capsule": { "level": 3, "lightAlpha": 0.42, "darkAlpha": 0.44, "blur": 10.0, "saturate": 1.85 },
+      "dock": { "level": 3, "lightAlpha": 0.24, "darkAlpha": 0.26, "blur": 10.0, "saturate": 1.85 },
+      "menu": { "level": 3, "lightAlpha": 0.42, "darkAlpha": 0.44, "blur": 10.0, "saturate": 1.80 },
+      "toast": { "level": 3, "lightAlpha": 0.22, "darkAlpha": 0.24, "blur": 10.0, "saturate": 1.85 },
+      "sheet": { "level": 4, "lightAlpha": 0.50, "darkAlpha": 0.52, "blur": 14.0, "saturate": 1.80 },
+      "thumb": { "level": 3, "lightAlpha": 0.18, "darkAlpha": 0.20, "blur": 4.0, "saturate": 1.35 }
     }
   }
 }

@@ -29,61 +29,53 @@
        浅色  255 255 255 的内容上 → 玻璃读成一块略深的灰，形状自己就在
        深色  0 0 0 的内容上       → 玻璃读成一块略浅的灰，同理
      高光因此可以收得很轻，只留「光从上方来」的一点点提示。 */
-  --glass-rgb: 226 228 234;
+  --glass-rgb: 242 245 252;
+  /* 顶部模糊条栏（.c-topveil / .c-toolbar）专用基色，独立于胶囊 --glass-rgb：
+     浅色模式下只比纯白背景微微偏灰一点，深色模式下只比深黑背景微微偏浅一点。 */
+  --topveil-rgb: 248 249 251;
+  --topveil-a: 0.72;
 
-  /* 下面这组 calc 在 --lg: 1 时展开成定稿值（由玻璃参数页导出）：
-       chrome 0.80 / 14px    panel 24px       popover 0.94 / 24px    sheet 0.96 / 26px
-     改 --lg 会整体联动；要单独钉死某一面，就在那个类上写 --glass-blur-base / --glass-blur-k / --glass-w。 */
+  /* 下面这组 calc 在 --lg: 1 时展开成晶莹液态玻璃基准值：
+       chrome 0.32 / 8px    panel 10px       popover 0.42 / 10px    sheet 0.50 / 14px
+     低模糊 + 低涂层让位移折射与边缘棱镜高光真正透出，避免糊成一团晕染。 */
 
   /* L1 chrome —— 工具栏、标题栏 */
-  --m-chrome-a: calc(0.40 + 0.40 * var(--lg));
-  --m-chrome-blur: calc(26px - 12px * var(--lg));
-  --m-chrome-sat: 165%;
+  --m-chrome-a: calc(0.16 + 0.16 * var(--lg));
+  --m-chrome-blur: calc(12px - 4px * var(--lg));
+  --m-chrome-sat: 180%;
 
-  /* L2 panel —— 压在内容上的面板玻璃（.c-glass-panel）的基准模糊。
-     **侧边导航栏不在这张表里**：它是 .c-pane，不透明窗格，没有可调材质。 */
-  --m-panel-blur: calc(36px - 12px * var(--lg));
+  /* L2 panel —— 压在内容上的面板玻璃（.c-glass-panel）的基准模糊。 */
+  --m-panel-blur: calc(16px - 6px * var(--lg));
 
-  /* 悬浮导航栏 —— 浮在内容上的长条玻璃。面积比胶囊大，所以比胶囊糊得多一点，
-     但比菜单薄：它后面是内容，不是另一层玻璃。 */
-  --m-dock-blur: calc(34px - 14px * var(--lg));
+  /* 悬浮导航栏 —— 浮在内容上的长条玻璃，低模糊高透光凸显折射 */
+  --m-dock-blur: calc(16px - 6px * var(--lg));
 
-  /* L3 popover —— 菜单、弹出层。必须比它覆盖的表面更重 */
-  --m-popover-a: calc(0.66 + 0.28 * var(--lg));
-  --m-popover-blur: calc(46px - 22px * var(--lg));
-  --m-popover-sat: 180%;
+  /* L3 popover —— 菜单、胶囊、弹出层 */
+  --m-popover-a: calc(0.24 + 0.18 * var(--lg));
+  --m-popover-blur: calc(16px - 6px * var(--lg));
+  --m-popover-sat: 185%;
 
   /* L4 sheet —— 模态面板、灯箱工具条 */
-  --m-sheet-a: calc(0.74 + 0.22 * var(--lg));
-  --m-sheet-blur: calc(50px - 24px * var(--lg));
+  --m-sheet-a: calc(0.30 + 0.20 * var(--lg));
+  --m-sheet-blur: calc(20px - 6px * var(--lg));
 
   /* ---- Liquid Glass 光学参数（设置页可调）----
-     字段语义见 docs/02-liquid-glass.md §2：band / amount / depth / dispersion /
-     vibrancy / coating / strokeHalf / strokeFeather / strokeAlpha / falloff / light /
-     blurK / sheen / sheenDepth。
-
-     这里只是「还没有主题时」的兜底 —— theme.init() 会按玻璃面逐面覆写。
-     八块玻璃（顶栏 / 面板 / 胶囊 / 悬浮导航 / 菜单 / 提示条 / 模态 / 拇指）走同一套
-     管线，只是各有一套参数；位移强度由 glass-optics.js 的
-     glassDisplacementScale(amount, band) 算成滤镜 scale，不在 CSS 里。 */
-  /* 兜底值与胶囊那一档一致（改胶囊默认值时记得同步这几行）。
-     strokeAlpha 刻意压低：形状由偏灰的基底（--glass-rgb）与背景的明度差读出来，
-     不是靠高光描边。高光一重，低像素密度屏幕上就是一圈颗粒。 */
+     兜底值与胶囊那一档一致（低涂层、强折射、带微色散与晶莹内高光）。 */
   --lg-band: 20;
-  --lg-amount: 12;
+  --lg-amount: 18;
   --lg-amount-k: 1;
-  --lg-depth: 0.6;
-  --lg-dispersion: 0;
-  --lg-vibrancy: 2;
-  --lg-coating: 0.64;
-  --lg-stroke-half: 0.75;
-  --lg-stroke-feather: 0.45;
-  --lg-stroke-alpha: 0.26;
+  --lg-depth: 0.72;
+  --lg-dispersion: 0.30;
+  --lg-vibrancy: 1.85;
+  --lg-coating: 0.18;
+  --lg-stroke-half: 0.85;
+  --lg-stroke-feather: 0.30;
+  --lg-stroke-alpha: 0.58;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-corner-gap: 0.5;
-  --lg-dark-width: 0.60;
-  --lg-dark-alpha: 0.30;
+  --lg-corner-gap: 0.45;
+  --lg-dark-width: 0.55;
+  --lg-dark-alpha: 0.22;
   --lg-corner-k: 1.15;
   --glass-blur-k: 1;
   /* 对称高光：底部聚光 / 底边高光相对顶部的比例。0 = 只有上方有光 */
@@ -336,10 +328,9 @@
      12. 壁纸（默认采用 Aria 主题色联动合成渐变）
      --------------------------------------------------------------------- */
   --wallpaper:
-    radial-gradient(1000px 720px at 16% 8%, rgb(var(--accent-rgb, 10 132 255) / 0.28), transparent 62%),
-    radial-gradient(900px 640px at 84% 14%, color-mix(in srgb, var(--accent, #0a84ff) 16%, rgb(224 232 246 / 0.55)), transparent 58%),
-    radial-gradient(1000px 840px at 72% 92%, rgb(var(--accent-rgb, 10 132 255) / 0.14), transparent 62%),
-    linear-gradient(158deg, #e7edf6 0%, #eff2f7 48%, #eaeef5 100%);
+    radial-gradient(900px 620px at 18% 8%, rgb(var(--accent-rgb, 10 132 255) / 0.045), transparent 64%),
+    radial-gradient(840px 580px at 82% 16%, rgb(255 255 255 / 0.45), transparent 60%),
+    linear-gradient(158deg, #f6f7f9 0%, #f9fafc 48%, #f4f5f8 100%);
 }
 
 /* ==========================================================================
@@ -349,13 +340,15 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* 深色玻璃基色 —— 同样偏灰，不贴纯黑。
-     压在 #1c1c1e 的内容上要读成「一块略浅的灰」，而不是沉进去。 */
-  --glass-rgb: 58 58 63;
+  /* 深色玻璃基色 */
+  --glass-rgb: 34 38 48;
+  /* 深色顶部模糊条栏基色：仅比 #1c1c1e 窗口背景微微偏浅一点 */
+  --topveil-rgb: 34 34 38;
+  --topveil-a: 0.72;
 
-  --m-chrome-a: calc(0.34 + 0.38 * var(--lg));
-  --m-popover-a: calc(0.70 + 0.24 * var(--lg));
-  --m-sheet-a: calc(0.78 + 0.18 * var(--lg));
+  --m-chrome-a: calc(0.16 + 0.16 * var(--lg));
+  --m-popover-a: calc(0.26 + 0.18 * var(--lg));
+  --m-sheet-a: calc(0.32 + 0.20 * var(--lg));
 
   --scrim: rgb(0 0 0 / 0.52);
 
@@ -423,10 +416,9 @@
   --shadow-thumb: 0 1px 2px rgb(0 0 0 / calc(0.4 * var(--shadow-k)));
 
   --wallpaper:
-    radial-gradient(1080px 760px at 14% 10%, rgb(var(--accent-rgb, 10 132 255) / 0.44), transparent 64%),
-    radial-gradient(920px 680px at 84% 14%, color-mix(in srgb, var(--accent, #0a84ff) 32%, rgb(120 130 185 / 0.24)), transparent 60%),
-    radial-gradient(980px 880px at 72% 92%, color-mix(in srgb, var(--accent, #0a84ff) 22%, rgb(46 92 128 / 0.30)), transparent 62%),
-    linear-gradient(158deg, #12141e 0%, #171926 48%, #14151e 100%);
+    radial-gradient(960px 660px at 16% 10%, rgb(var(--accent-rgb, 10 132 255) / 0.065), transparent 64%),
+    radial-gradient(840px 600px at 84% 18%, rgb(255 255 255 / 0.025), transparent 60%),
+    linear-gradient(158deg, #141518 0%, #17181c 48%, #131417 100%);
 }
 
 /* ==========================================================================

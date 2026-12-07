@@ -295,9 +295,9 @@
   height: var(--veil-h, var(--toolbar-h, 52px));
   z-index: 2;
   pointer-events: none;
-  background: rgb(var(--glass-rgb) / var(--veil-tint, calc(0.24 * var(--lg) + 0.48)));
-  backdrop-filter: blur(var(--veil-blur, 18px)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--veil-blur, 18px)) saturate(160%);
+  background: rgb(var(--topveil-rgb) / var(--veil-tint, var(--topveil-a, 0.72)));
+  backdrop-filter: blur(var(--veil-blur, 10px)) saturate(175%);
+  -webkit-backdrop-filter: blur(var(--veil-blur, 10px)) saturate(175%);
   box-shadow: inset 0 -0.5px 0 var(--line);
   transition: opacity var(--dur-2) var(--ease-out);
 }

@@ -4,8 +4,13 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -139,15 +144,15 @@ fun buildGlassColors(isDark: Boolean, accentHex: String): GlassColors {
     val palette = GlassCoreBridge.deriveAccentPalette(accentHex, isDark)
     val accentColor = palette.accent.toComposeColor()
     val baseStops = if (isDark) {
-        listOf(Color(0xFF12141E), Color(0xFF171926), Color(0xFF14151E))
+        listOf(Color(0xFF141518), Color(0xFF17181C), Color(0xFF131417))
     } else {
-        listOf(Color(0xFFE7EDF6), Color(0xFFEFF2F7), Color(0xFFEAEEF5))
+        listOf(Color(0xFFF6F7F9), Color(0xFFF9FAFC), Color(0xFFF4F5F8))
     }
-    val tintStrength = if (isDark) 0.14f else 0.09f
+    val tintStrength = if (isDark) 0.028f else 0.018f
     val wallpaperStops = listOf(
         lerp(baseStops[0], accentColor, tintStrength),
-        lerp(baseStops[1], accentColor, tintStrength * 0.45f),
-        lerp(baseStops[2], accentColor, tintStrength * 0.85f),
+        lerp(baseStops[1], accentColor, tintStrength * 0.35f),
+        lerp(baseStops[2], accentColor, tintStrength * 0.55f),
     )
     return GlassColors(
         isDark = isDark,
@@ -422,7 +427,19 @@ fun GlassTheme(
         MaterialTheme(
             colorScheme = materialScheme,
             typography = glassTypography(colors),
-            content = content,
-        )
+        ) {
+            // Disable Material's default rectangular press ripple globally so circular/capsule
+            // glass controls never show square or rectangular press imprints.
+            CompositionLocalProvider(LocalIndication provides NoOpIndication) {
+                content()
+            }
+        }
     }
+}
+
+private object NoOpIndication : IndicationNodeFactory {
+    private class EmptyNode : Modifier.Node()
+    override fun create(interactionSource: InteractionSource): DelegatableNode = EmptyNode()
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = 0
 }

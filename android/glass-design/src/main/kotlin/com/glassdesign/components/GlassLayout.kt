@@ -312,10 +312,10 @@ fun GlassTopVeil(
     val colors = GlassTheme.colors
     val tier = GlassTheme.resolvedTier
     val crystalBackdrop = LocalCrystalBackdrop.current
-    val base = colors.surfaceWindow
-    val topAlpha = if (colors.isDark) 0.88f else 0.92f
-    val midAlpha = if (colors.isDark) 0.70f else 0.74f
-    val lowAlpha = if (colors.isDark) 0.28f else 0.30f
+    val base = if (colors.isDark) Color(0xFF222226) else Color(0xFFF8F9FB)
+    val topAlpha = if (colors.isDark) 0.62f else 0.66f
+    val midAlpha = if (colors.isDark) 0.30f else 0.34f
+    val lowAlpha = if (colors.isDark) 0.08f else 0.08f
 
     val canBlur = crystalBackdrop != null &&
         tier != ResolvedGlassTier.SolidFallback &&
@@ -325,7 +325,7 @@ fun GlassTopVeil(
         androidx.compose.runtime.mutableStateOf<LayoutCoordinates?>(null)
     }
     val density = LocalDensity.current
-    val blurPx = with(density) { 16.dp.toPx() }
+    val blurPx = with(density) { 10.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -413,7 +413,7 @@ fun GlassFloatingCapsule(
         remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
     }
     val tint = if (crystalBackdrop != null) {
-        colors.glassRgb.copy(alpha = if (isDark) 0.42f else 0.46f)
+        colors.glassRgb.copy(alpha = if (isDark) 0.16f else 0.20f)
     } else {
         colors.surfaceControlSolid.copy(alpha = 0.90f)
     }
@@ -421,15 +421,15 @@ fun GlassFloatingCapsule(
         Modifier.liquidGlass(
             backdrop = crystalBackdrop,
             shape = shape,
-            blurRadius = 8.dp,
-            refractionHeight = maxOf(8f, optics.band.toFloat() * 0.72f).dp,
-            refractionAmount = maxOf(10f, optics.amount.toFloat() * 0.85f).dp,
+            blurRadius = 2.dp,
+            refractionHeight = maxOf(14f, optics.band.toFloat()).dp,
+            refractionAmount = maxOf(16f, optics.amount.toFloat()).dp,
             tint = tint,
-            vibrancySaturation = 1.50f,
-            highlightAlpha = if (isDark) 0.90f else 1f,
+            vibrancySaturation = 1.75f,
+            highlightAlpha = if (isDark) 1.0f else 1.05f,
             drawShadow = false,
-            depthEffect = 0.16f,
-            chromaticAberration = optics.dispersion.toFloat().coerceIn(0f, 0.45f),
+            depthEffect = 0.32f,
+            chromaticAberration = optics.dispersion.toFloat().coerceIn(0.28f, 0.50f),
             innerGlowAlpha = 1f,
         )
     } else {

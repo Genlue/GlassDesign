@@ -787,15 +787,15 @@ internal fun buildCrystalOutlinePath(outline: Outline): Path = Path().apply {
 fun Modifier.liquidGlass(
     backdrop: CrystalBackdrop? = null,
     shape: Shape = RoundedCornerShape(22.dp),
-    blurRadius: Dp = 6.dp,
-    refractionHeight: Dp = 18.dp,
+    blurRadius: Dp = 2.dp,
+    refractionHeight: Dp = 22.dp,
     refractionAmount: Dp = 20.dp,
     tint: Color = Color.Unspecified,
-    vibrancySaturation: Float = 1.5f,
+    vibrancySaturation: Float = 1.75f,
     highlightAlpha: Float = 1f,
     drawShadow: Boolean = true,
-    depthEffect: Float = 0f,
-    chromaticAberration: Float = 0f,
+    depthEffect: Float = 0.32f,
+    chromaticAberration: Float = 0.32f,
     innerGlowAlpha: Float = 1f,
 ): Modifier = composed {
     val activeBackdrop = backdrop ?: LocalCrystalBackdrop.current
@@ -831,11 +831,23 @@ fun Modifier.liquidGlass(
             null
         }
     }
+    val rimBloomShader = remember(resolvedTier) {
+        if (resolvedTier == ResolvedGlassTier.FullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(BLOOM_STROKE_DUAL_AGSL) }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val rimBloomPaint = remember {
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.STROKE
+        }
+    }
 
     val surfaceTint = when {
         tint != Color.Unspecified -> tint
         resolvedTier != ResolvedGlassTier.SolidFallback && activeBackdrop != null ->
-            colors.glassRgb.copy(alpha = if (isDark) 0.44f else 0.46f)
+            colors.glassRgb.copy(alpha = if (isDark) 0.18f else 0.20f)
         else -> colors.surfaceControlSolid.copy(alpha = 0.94f)
     }
 
@@ -968,23 +980,52 @@ fun Modifier.liquidGlass(
                 }
             }
 
-            val reach = size.maxDimension * 0.58f
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
-            val rimBrush = Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.White.copy(alpha = (if (isDark) 0.04f else 0.10f) * highlightAlpha),
-                    Color.White.copy(alpha = (if (isDark) 0.36f else 0.72f) * highlightAlpha),
-                    Color.White.copy(alpha = (if (isDark) 0.08f else 0.18f) * highlightAlpha),
-                    Color.Transparent,
-                ),
-                start = center - Offset(lightDir.x * reach, lightDir.y * reach),
-                end = center + Offset(lightDir.x * reach, lightDir.y * reach),
-            )
+            val strokePx = 1.1.dp.toPx()
+            if (resolvedTier == ResolvedGlassTier.FullRefraction &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                rimBloomShader != null &&
+                highlightAlpha > 0.01f
+            ) {
+                val rimAlpha = ((if (isDark) 0.58f else 0.92f) * highlightAlpha).coerceIn(0f, 1f)
+                rimBloomShader.setFloatUniform("halfView", center.x, center.y)
+                rimBloomShader.setFloatUniform("highlightAlpha", rimAlpha)
+                rimBloomShader.setColorUniform("strokeColor", android.graphics.Color.WHITE)
+                rimBloomShader.setFloatUniform("strokeAlphaMul", if (isDark) 0.14f else 0.22f)
+                rimBloomShader.setFloatUniform("lightDir1", lightDir.x, lightDir.y, -0.05f)
+                rimBloomShader.setColorUniform("lightColor1", android.graphics.Color.WHITE)
+                rimBloomShader.setFloatUniform("lightIntensity1", if (isDark) 0.85f else 1.0f)
+                rimBloomShader.setFloatUniform("lightDir2", 0f, 1f, -0.5f)
+                rimBloomShader.setColorUniform("lightColor2", android.graphics.Color.WHITE)
+                rimBloomShader.setFloatUniform("lightIntensity2", 0.45f)
+                rimBloomPaint.strokeWidth = strokePx
+                rimBloomPaint.shader = rimBloomShader
+                drawIntoCanvas { canvas ->
+                    canvas.nativeCanvas.drawPath(outlinePath.asAndroidPath(), rimBloomPaint)
+                }
+            } else if (highlightAlpha > 0.01f) {
+                val reach = size.maxDimension * 0.58f
+                val rimBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = (if (isDark) 0.10f else 0.22f) * highlightAlpha),
+                        Color.White.copy(alpha = (if (isDark) 0.56f else 0.88f) * highlightAlpha),
+                        Color.White.copy(alpha = (if (isDark) 0.14f else 0.28f) * highlightAlpha),
+                        Color.Transparent,
+                    ),
+                    start = center - Offset(lightDir.x * reach, lightDir.y * reach),
+                    end = center + Offset(lightDir.x * reach, lightDir.y * reach),
+                )
+                drawOutline(
+                    outline = outline,
+                    brush = rimBrush,
+                    style = Stroke(width = strokePx),
+                )
+            }
             drawOutline(
                 outline = outline,
-                brush = rimBrush,
-                style = Stroke(width = 1.dp.toPx()),
+                color = Color.Black.copy(alpha = if (isDark) 0.20f else 0.08f),
+                style = Stroke(width = 0.5.dp.toPx()),
             )
 
             drawContent()
@@ -1175,14 +1216,13 @@ fun Modifier.interactiveHighlight(
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                resolvedGlow.copy(alpha = (if (isDark) 0.30f else 0.40f) * p),
-                                resolvedGlow.copy(alpha = (if (isDark) 0.11f else 0.16f) * p),
+                                resolvedGlow.copy(alpha = (if (isDark) 0.08f else 0.11f) * p),
+                                resolvedGlow.copy(alpha = (if (isDark) 0.03f else 0.04f) * p),
                                 Color.Transparent,
                             ),
                             center = center,
                             radius = radius.coerceAtLeast(1f),
                         ),
-                        blendMode = BlendMode.Plus,
                     )
                 }
             }
@@ -1430,8 +1470,8 @@ fun GlassLiquidBottomTabs(
             tier = dockTier,
             isDark = isDark,
             intensity = GlassTheme.optics.glassIntensity.toDouble(),
-        ).toFloat().coerceIn(0.32f, 0.72f)
-        colors.glassRgb.copy(alpha = if (isDark) 0.42f.coerceAtLeast(alpha * 0.75f) else 0.44f.coerceAtLeast(alpha * 0.75f))
+        ).toFloat().coerceIn(0.14f, 0.34f)
+        colors.glassRgb.copy(alpha = (alpha * 0.78f).coerceIn(0.14f, 0.26f))
     } else {
         colors.surfaceControlSolid.copy(alpha = 0.90f)
     }
@@ -1520,14 +1560,15 @@ fun GlassLiquidBottomTabs(
                 .liquidGlass(
                     backdrop = backdrop,
                     shape = barShape,
-                    blurRadius = 2.5.dp,
+                    blurRadius = 2.dp,
                     refractionHeight = refractionHeightDp,
                     refractionAmount = refractionAmountDp,
                     tint = configuredTint,
                     vibrancySaturation = vibrancy,
-                    highlightAlpha = if (isDark) 0.95f else 1f,
+                    highlightAlpha = if (isDark) 1.0f else 1.05f,
                     drawShadow = false,
-                    depthEffect = 0.2f,
+                    depthEffect = 0.32f,
+                    chromaticAberration = dockOptics.dispersion.toFloat().coerceIn(0.22f, 0.50f),
                     innerGlowAlpha = 1f,
                 )
                 .interactiveHighlight(

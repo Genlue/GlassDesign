@@ -84,7 +84,7 @@ const SHAPES = [
   { id: 'sheet-520x360', surface: 'sheet', w: 520, h: 360, r: 28, css: '.c-sheet[data-glass="sheet-520x360"]', blur: 'var(--m-sheet-blur)', tier: true, unclamp: true },
 
   // 提示条：320×34 药丸保持纯圆角
-  { id: 'toast-320x34', surface: 'toast', w: 320, h: 34, r: 17, cornerK: 1.0, css: '.c-toast[data-glass="toast-320x34"]', blur: 'calc(10px + 26px * var(--lg))', blurK: 0.9, tier: true },
+  { id: 'toast-320x34', surface: 'toast', w: 320, h: 34, r: 17, cornerK: 1.0, css: '.c-toast[data-glass="toast-320x34"]', blur: 'var(--m-popover-blur)', blurK: 0.35, tier: true },
 ];
 
 // 位移图是低频平滑梯度，256px 足够且体积小；高光/细黑线贴图需要高密度防糊，用 512px（最高 2×）
