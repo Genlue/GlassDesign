@@ -17,3 +17,4 @@ node_modules
 /android/glass-core-ffi/src/main/jniLibs
 /macos/.build
 /macos/.swiftpm
+/macos/Vendor

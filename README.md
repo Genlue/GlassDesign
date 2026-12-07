@@ -162,7 +162,7 @@ pub fn start() { bootstrap(App); }
 
 | 项 | 值 |
 |---|---|
-| 版本 | `glass-core` 0.13.0 / `glass-ffi` 0.13.0 / `glass-design` 0.13.0 / `glass-design-host` 0.9.0 |
+| 版本 | `glass-core` 0.14.0 / `glass-ffi` 0.14.0 / `glass-design` 0.14.0 / `glass-design-host` 0.9.0 |
 | 覆盖平台 | Windows（Tauri 2 + Leptos WASM） · macOS（SwiftUI Golden Gate） · Android（Compose + Kyant0 Backdrop） |
 | Windows 控件 | 通过 `prelude` 统一导出公开组件（共 120 处 `#[component]` 定义，含内部子组件） |
 | 玻璃体系 | 8 个统一光学表面；Windows 端 12 档预烘 SVG 贴图 + `Auto` 兜底 |

@@ -141,12 +141,12 @@ public struct GlassNavItem: View {
                 GlassIcon(
                     iconKey,
                     size: 15,
-                    color: isSelected ? theme.colors.accent : nil
+                    color: nil
                 )
             } else if let systemImage {
                 Image(systemName: systemImage)
                     .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? theme.colors.accent : .secondary)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     .frame(width: 16, height: 16)
                     .accessibilityHidden(true)
             }

@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object GlassGeneratedTokens {
-    const val VERSION = "0.13.0"
+    const val VERSION = "0.14.0"
     const val DEFAULT_ACCENT_HEX = "#0a84ff"
 
     object Spacing {
@@ -57,7 +57,7 @@ object GlassGeneratedTokens {
         val navWidth = 224.dp
         val dockButtonSize = 40.dp
         val minTouchTarget = 48.dp
-        const val ICON_STROKE_WIDTH = 1.4f
+        const val ICON_STROKE_WIDTH = 2.0f
     }
 
     object Motion {

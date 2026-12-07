@@ -603,24 +603,3 @@ public struct GlassThemeToggle: View {
         .accessibilityLabel(tip)
     }
 }
-
-/// Picker for `FfiGlassEffects` (`Auto` | `Blur` | `Solid`) localized via Rust FFI strings.
-public struct GlassEffectsSetting: View {
-    @Environment(\.glassTheme) private var theme
-
-    public init() {}
-
-    public var body: some View {
-        let options = FfiGlassEffects.allCases.map { effect in
-            GlassSegmentedOption(id: effect, label: theme.glassEffectsLabel(for: effect))
-        }
-        GlassSegmented(
-            options: options,
-            selection: Binding(
-                get: { theme.glassEffects },
-                set: { theme.glassEffects = $0 }
-            )
-        )
-        .accessibilityLabel(theme.strings.glassEffectsLabel)
-    }
-}

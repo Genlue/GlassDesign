@@ -20,7 +20,7 @@ impl Theme {
             accent: RwSignal::new("#0a84ff"),
             glass: RwSignal::new(1.0),
             shadow: RwSignal::new(1.0),
-            stroke: RwSignal::new(1.4),
+            stroke: RwSignal::new(glass_core::generated_tokens::METRICS.icon_stroke_width as f32),
         };
         provide_context(theme);
         Effect::new(move |_| theme.apply());

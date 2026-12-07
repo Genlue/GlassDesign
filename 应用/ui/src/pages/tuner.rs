@@ -99,7 +99,7 @@ pub fn TunerPage() -> impl IntoView {
     });
     let shadow = RwSignal::new(theme.shadow.get_untracked() as f64);
     let stroke = RwSignal::new(theme.stroke.get_untracked() as f64);
-    let veil = RwSignal::new(64.0_f64);
+    let veil = RwSignal::new(52.0_f64);
 
     Effect::new(move |_| {
         theme.set_mode(match mode.get().as_str() {
@@ -243,9 +243,9 @@ pub fn TunerPage() -> impl IntoView {
                                 <KnobRow sig=shadow min=0.0 max=2.0 step=0.05 var="--shadow-k" />
                             </Row>
                             <Row label="图标线宽" hint="24 视框下的 stroke-width">
-                                <KnobRow sig=stroke min=1.0 max=2.4 step=0.05 var="--ic-stroke" />
+                                <KnobRow sig=stroke min=1.0 max=2.8 step=0.05 var="--ic-stroke" />
                             </Row>
-                            <Row label="顶部面纱高度" hint="渐进模糊那一条，0 = 关掉">
+                            <Row label="顶部模糊栏高度" hint="顶栏均匀模糊条高度，0 = 关掉">
                                 <KnobRow sig=veil min=0.0 max=120.0 step=2.0 var="--veil-h" unit="px" />
                             </Row>
                         </div>

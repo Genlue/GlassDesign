@@ -1,11 +1,11 @@
 /* ==========================================================================
-   21. 顶栏 · 浮动胶囊 + 渐进模糊
-   —— 不再有「不透明直顶栏」。文字直接浮在内容上，控件各自成胶囊。
+   21. 顶栏 · 浮动胶囊 + 均匀模糊栏
+   —— 不再有「渐进渐变模糊」。滚动后顶栏呈单栏均匀磨砂，与 SwiftUI 顶栏对齐。
 
    层级阶梯（同一层 stacking context 内，从下往上）：
      内容页 .demo-pages      0
-     悬浮导航 .c-dock        1    ← 浮在内容上，但必须被渐进模糊压住
-     渐进模糊 .c-topveil     2    ← 只糊它下面的内容，不糊胶囊
+     悬浮导航 .c-dock        1    ← 浮在内容上，但必须被顶栏模糊栏压住
+     均匀模糊栏 .c-topveil   2    ← 只糊它下面的内容，不糊胶囊
      波浪条   .c-wave        4
      顶栏     .c-topbar     10    ← 胶囊永远在最上面
 
@@ -284,108 +284,39 @@
   opacity: 0.85;
 }
 
-/* 渐进模糊：两层不同半径的模糊各自用渐变蒙版收边 */
+/* 顶栏均匀模糊栏：与 SwiftUI / macOS 工具栏对齐，单层均匀磨砂 + 底部发丝分隔 */
 .c-topveil {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   /* 高度 = 顶栏那一条（--toolbar-h，默认 52），**不要伸进内容区**。
-     它只负责让「滚进固定区」的内容化开；一旦高过顶栏，顶栏下面第一行
-     （工具栏 / 搜索框 / 分段控件）会被一起糊成灰的 —— 那些控件是常驻的，
-     不该有材质。全幅铺开的页面（内容从 y=0 开始）再按页覆盖 --veil-h。 */
+     全幅铺开的页面（内容从 y=0 开始）可按页覆盖 --veil-h。 */
   height: var(--veil-h, var(--toolbar-h, 52px));
   z-index: 2;
   pointer-events: none;
+  background: rgb(var(--glass-rgb) / var(--veil-tint, calc(0.24 * var(--lg) + 0.48)));
+  backdrop-filter: blur(var(--veil-blur, 18px)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--veil-blur, 18px)) saturate(160%);
+  box-shadow: inset 0 -0.5px 0 var(--line);
   transition: opacity var(--dur-2) var(--ease-out);
 }
 
-/* 可开关的面纱：内容没滚动时不该糊住第一行 */
+/* 可开关的顶栏模糊：内容没滚动时不遮挡第一行 */
 .c-topveil[data-on="0"] {
   opacity: 0;
 }
 
-/* 导航栏里的面纱：从头部下沿开始，只化开一行。
-   它不是材质，是「内容滚进固定区」的读法 —— 所以不参与材质分档，
-   也不该被当成玻璃去调参数。
+/* 导航栏里的均匀模糊条：从头部下沿开始，只压住滚出可视区的那一行。
    z-index 必须低于 .l-nav__head（2），否则会糊到红绿灯上。 */
 .c-topveil--nav {
   top: var(--nav-head-h, 52px);
   height: var(--veil-h, 26px);
   z-index: 1;
-}
-
-.c-topveil--nav::before {
-  /* 导航栏本身已经是磨砂，白雾要更淡，否则整块发灰 */
-  --veil-tint: 0;
-  --veil-b1: 3px;
-  --veil-b2: 2px;
-}
-
-.c-topveil::before,
-.c-topveil::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  pointer-events: none;
-}
-
-.c-topveil::before {
-  bottom: 0;
-  backdrop-filter: blur(var(--veil-b1, 2px));
-  -webkit-backdrop-filter: blur(var(--veil-b1, 2px));
-  background: linear-gradient(
-    to bottom,
-    rgb(var(--glass-rgb) / var(--veil-tint, calc(0.30 * var(--lg) + 0.26))),
-    transparent 62%
-  );
-  /* 与 ::after 同一条曲线：强度保持到「下往上 2/3」处，再收边。
-     原来的曲线 52% 就掉到一半，肉眼读到的「模糊起点」比实际下沿高很多。 */
-  mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    rgba(0, 0, 0, 0.94) 33.33%,
-    rgba(0, 0, 0, 0.52) 68%,
-    rgba(0, 0, 0, 0.16) 89%,
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    rgba(0, 0, 0, 0.94) 33.33%,
-    rgba(0, 0, 0, 0.52) 68%,
-    rgba(0, 0, 0, 0.16) 89%,
-    transparent 100%
-  );
-}
-
-.c-topveil::after {
-  height: 100%;
-  backdrop-filter: blur(var(--veil-b2, 16px)) saturate(150%);
-  -webkit-backdrop-filter: blur(var(--veil-b2, 16px)) saturate(150%);
-  /* 三段读法（从上往下）：
-       0 – 33.33%   满强度。这一段是顶栏正下方，模糊「已经很大」
-       33.33%       下往上 2/3 的位置 —— 这里是「较大值」的拐点
-       33.33% – 100%  剩余三分之一，一边走一边收到 0，到下沿刚好消失，
-                      所以不会糊到页面第一个元素（下沿之外一律 0） */
-  mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    rgba(0, 0, 0, 0.94) 33.33%,
-    rgba(0, 0, 0, 0.52) 68%,
-    rgba(0, 0, 0, 0.16) 89%,
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    rgba(0, 0, 0, 0.94) 33.33%,
-    rgba(0, 0, 0, 0.52) 68%,
-    rgba(0, 0, 0, 0.16) 89%,
-    transparent 100%
-  );
+  background: color-mix(in srgb, var(--surface-sunken) 78%, transparent);
+  backdrop-filter: blur(var(--veil-blur, 12px)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--veil-blur, 12px)) saturate(140%);
+  box-shadow: inset 0 -0.5px 0 var(--line-soft);
 }
 
 /* 胶囊内的激活图标按钮（例如导航展开态开关）：与 .c-capsule > .c-seg .c-seg__ind

@@ -675,12 +675,13 @@ public struct GlassIcon: View {
         case let .key(key):
             if let parsed = GlassIconParser.icon(forKey: key) {
                 let scale = size / 24.0
-                let effectiveStroke = (strokeWidth ?? theme.iconStrokeWidth) * scale
+                let baseStroke = strokeWidth ?? theme.iconStrokeWidth
+                let effectiveStroke = baseStroke * pow(max(scale, 0.25), 0.30)
                 let transform = CGAffineTransform(scaleX: scale, y: scale)
                 let scaledStroke = parsed.strokePath.applying(transform)
                 let scaledFill = parsed.fillPath.applying(transform)
 
-                Canvas(rendersAsOpaque: false) { context, _ in
+                Canvas(opaque: false) { context, _ in
                     if !scaledFill.isEmpty {
                         context.fill(scaledFill, with: .foreground)
                     }

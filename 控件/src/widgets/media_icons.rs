@@ -20,12 +20,12 @@ pub mod media_icons {
 
     /// 上一曲
     pub const SKIP_BACK: IconName = IconName::custom(
-        r#"<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/>"#,
+        r#"<rect x="4" y="5" width="2.8" height="14" rx="1.2" fill="currentColor" stroke="none"/><path fill="currentColor" stroke="none" d="M19 5.5a1.2 1.2 0 0 0-1.92-.96l-7.6 5.7a1.2 1.2 0 0 0 0 1.92l7.6 5.7A1.2 1.2 0 0 0 19 16.9Z"/>"#,
     );
 
     /// 下一曲
     pub const SKIP_FORWARD: IconName = IconName::custom(
-        r#"<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>"#,
+        r#"<path fill="currentColor" stroke="none" d="M5 5.5a1.2 1.2 0 0 1 1.92-.96l7.6 5.7a1.2 1.2 0 0 1 0 1.92l-7.6 5.7A1.2 1.2 0 0 1 5 16.9Z"/><rect x="17.2" y="5" width="2.8" height="14" rx="1.2" fill="currentColor" stroke="none"/>"#,
     );
 
     /// 顺序播放
@@ -55,7 +55,7 @@ pub mod media_icons {
 
     /// 实心喜欢（红心）
     pub const HEART_FILLED: IconName = IconName::custom(
-        r#"<path fill="currentColor" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>"#,
+        r#"<path fill="currentColor" stroke="none" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>"#,
     );
 
     /// 低音量

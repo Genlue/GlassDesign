@@ -4,9 +4,9 @@
 
 规则：新增 prop / 组件 = minor；改 props 形状、删组件、改 DOM 或键盘契约、改贴图尺寸 = major；CSS 变量改名先加别名再删。
 
-## [Unreleased]
+## [0.14.0] - 2026-12-07
 
-将 GlassDesign 演进为覆盖 **Windows · macOS · Android** 三端的统一跨平台设计系统：
+将 GlassDesign 演进为覆盖 **Windows · macOS · Android** 三端的统一跨平台设计系统，并完成 macOS SwiftUI SDK 27 适配、全端 SVG 图标重选加粗与 Windows 端顶栏均匀模糊统一：
 
 ### Added
 
@@ -19,6 +19,9 @@
 ### Changed
 
 - **Windows 控件库迁入 `glass-core`（零破坏兼容）**：[`控件/`](控件) 将纯逻辑算法（选区、虚拟窗口、日历/时间、颜色派生、分页/表格/树、浮层锚定、媒体弹簧、滚轮路由等）委托至 `crates/glass-core`，完全保留既有公开 API、props、CSS 变量与 `data-*` 契约。
+- **Windows / Web 顶栏改为单栏均匀模糊**：`.c-topveil` 由两层渐进蒙版模糊简化为与 SwiftUI 顶栏对齐的单栏均匀磨砂 + 底部发丝分隔，默认高度对齐 `--toolbar-h`（`52px`）。
+- **全端 SVG 图标重选与线宽加粗**：`iconStrokeWidth` 由 `1.4` 提升至 `2.0`，macOS / Android 统一物理线宽光学补偿，修复 `images` / `media-heart-filled`、`album` / `play` / `pause` / `skip` / `list` / `folder-tree` / `puzzle` / `app-window` / `pin` 等 SVG 片段与画廊图标选用。
+- **macOS 端体验对齐与 SDK 链接修复**：修复 `Package.swift` 链接期 `LC_BUILD_VERSION` SDK 版本回退问题（正确链接最新版 macOS SDK），修复侧栏选中图标反白对比度，并移除 macOS 端冗余的三档材质降级选项。
 
 ## [0.13.0] - 2026-12-04
 

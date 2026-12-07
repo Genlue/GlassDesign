@@ -1,6 +1,6 @@
 {
   "$schema": "https://glassdesign.dev/schemas/design-tokens.v1.json",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "designLanguage": "GlassDesign / Golden Gate Liquid Glass",
   "platforms": ["windows", "macos", "android"],
   "colors": {
@@ -178,7 +178,7 @@
     "dockGap": 4,
     "dockPadding": 6,
     "dockInset": 14,
-    "iconStrokeWidth": 1.4,
+    "iconStrokeWidth": 2.0,
     "iconViewBox": 24,
     "androidMinTouchTarget": 48
   },

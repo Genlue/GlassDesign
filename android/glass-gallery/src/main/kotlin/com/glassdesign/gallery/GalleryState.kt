@@ -32,13 +32,13 @@ enum class GalleryPage(
     val iconKey: String,
     val badge: String? = null,
 ) {
-    Basics("basics", GalleryPageGroup.Foundations, GlassGeneratedTokens.IconKey.HOUSE),
+    Basics("basics", GalleryPageGroup.Foundations, GlassGeneratedTokens.IconKey.LAYOUT_GRID),
     Forms("forms", GalleryPageGroup.Foundations, GlassGeneratedTokens.IconKey.SQUARE_PEN),
     Appearance("appearance", GalleryPageGroup.Foundations, GlassGeneratedTokens.IconKey.PALETTE),
     Data("data", GalleryPageGroup.Foundations, GlassGeneratedTokens.IconKey.FOLDER_TREE),
     Navigation("navigation", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.COMPASS),
     Panels("panels", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.COLUMNS_2),
-    Toolbars("toolbars", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.SLIDERS),
+    Toolbars("toolbars", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.APP_WINDOW),
     Overlays("overlays", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.LAYERS),
     Tuner("tuner", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.SPARKLES, badge = "FX");
 

@@ -1,6 +1,6 @@
 [package]
 name = "glass-core"
-version = "0.13.0"
+version = "0.14.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Platform-agnostic core tokens, optics physics, i18n, icons, virtualization, selection, and widget state engines for GlassDesign"

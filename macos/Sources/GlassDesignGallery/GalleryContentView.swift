@@ -189,9 +189,6 @@ private struct GalleryInspectorView: View {
                             GlassPropRow(localized("主题模式", "Theme", locale: theme.locale)) {
                                 Text(theme.themeLabel(for: theme.themeMode))
                             }
-                            GlassPropRow(theme.strings.glassEffectsLabel) {
-                                Text(theme.glassEffectsLabel(for: theme.glassEffects))
-                            }
                             GlassPropRow(localized("强调色", "Accent", locale: theme.locale)) {
                                 HStack(spacing: GlassSpacing.s2) {
                                     Circle()

@@ -16,7 +16,7 @@ struct AppearanceSectionView: View {
         let locale = theme.locale
 
         VStack(alignment: .leading, spacing: GlassSpacing.s8) {
-            GlassSection(localized("外观模式与材质降级", "Theme Mode & Material Degradation", locale: locale)) {
+            GlassSection(localized("外观模式与圆角轮廓", "Theme Mode & Corner Geometry", locale: locale)) {
                 VStack(alignment: .leading, spacing: GlassSpacing.s5) {
                     GlassSegmented(
                         options: FfiThemeMode.allCases.map {
@@ -24,8 +24,6 @@ struct AppearanceSectionView: View {
                         },
                         selection: $bindableTheme.themeMode
                     )
-
-                    GlassEffectsSetting()
 
                     GlassToggleSwitch(
                         localized("超椭圆连续圆角 (cornerK = 1.15)", "Continuous Superellipse Corners (K = 1.15)", locale: locale),

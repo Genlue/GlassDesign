@@ -41,13 +41,13 @@ enum GallerySection: String, CaseIterable, Identifiable, Hashable, Sendable {
 
     var iconKey: String {
         switch self {
-        case .basics: return GlassGeneratedTokens.IconKey.house
+        case .basics: return GlassGeneratedTokens.IconKey.layoutGrid
         case .forms: return GlassGeneratedTokens.IconKey.squarePen
         case .appearance: return GlassGeneratedTokens.IconKey.palette
         case .data: return GlassGeneratedTokens.IconKey.folderTree
         case .navigation: return GlassGeneratedTokens.IconKey.compass
         case .panels: return GlassGeneratedTokens.IconKey.columns2
-        case .toolbars: return GlassGeneratedTokens.IconKey.sliders
+        case .toolbars: return GlassGeneratedTokens.IconKey.appWindow
         case .overlays: return GlassGeneratedTokens.IconKey.layers
         case .tuner: return GlassGeneratedTokens.IconKey.sparkles
         }
@@ -89,8 +89,8 @@ enum GallerySection: String, CaseIterable, Identifiable, Hashable, Sendable {
         case (.basics, .en): return "Buttons, toggles, chips, avatars, and Rust-backed SVG vector icons."
         case (.forms, .zhCn): return "文本输入、滑块、分词、日期/时间选择器与表单布局。"
         case (.forms, .en): return "Inputs, sliders, tokens, date/time pickers, and validation layout."
-        case (.appearance, .zhCn): return "明暗主题、Liquid Glass 降级策略、连续圆角与强调色板。"
-        case (.appearance, .en): return "Theme modes, glass material fallbacks, continuous corners, and accent presets."
+        case (.appearance, .zhCn): return "明暗主题、无障碍透明度跟随、连续圆角与强调色板。"
+        case (.appearance, .en): return "Theme modes, accessibility transparency, continuous corners, and accent presets."
         case (.data, .zhCn): return "排序/可编辑表格、虚拟树、集合视图与音频播放器套件。"
         case (.data, .en): return "Sortable editable table, tree view, collection layout, and media player."
         case (.navigation, .zhCn): return "面包屑、分段标签、文档标签页、悬浮 Dock 与章节波浪。"

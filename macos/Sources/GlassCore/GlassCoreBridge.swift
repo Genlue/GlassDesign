@@ -337,7 +337,7 @@ public final class GlassOverlayStack {
     private let ffi = FfiOverlayStack()
     public private(set) var revision: UInt64 = 0
 
-    public init() {}
+    nonisolated public init() {}
 
     public var modalDepth: Int {
         _ = revision

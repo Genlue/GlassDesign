@@ -18,7 +18,7 @@ pub fn ToolbarPage() -> impl IntoView {
     ];
 
     let actions = vec![
-        ToolbarAction::new("bold", "加粗", IconName::FILE_TEXT),
+        ToolbarAction::new("bold", "加粗", IconName::SPARKLES),
         ToolbarAction::new("italic", "斜体", IconName::SQUARE_PEN),
         ToolbarAction::new("underline", "下划线", IconName::MINUS),
         ToolbarAction::new("align", "对齐", IconName::COLUMNS_2),
@@ -26,7 +26,7 @@ pub fn ToolbarPage() -> impl IntoView {
         ToolbarAction::new("link", "链接", IconName::EXTERNAL_LINK),
         ToolbarAction::new("image", "图片", IconName::IMAGE),
         ToolbarAction::new("table", "表格", IconName::GRID_2X2),
-        ToolbarAction::new("code", "代码", IconName::SQUARE_DASHED),
+        ToolbarAction::new("code", "代码", IconName::KEYBOARD),
         ToolbarAction::new("preview", "预览", IconName::EYE),
     ];
     // 收纳顺序：预览 / 代码 / 表格先走，其余从右往左收。

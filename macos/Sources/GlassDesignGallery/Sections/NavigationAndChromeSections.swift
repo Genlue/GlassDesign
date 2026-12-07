@@ -331,7 +331,7 @@ struct OverlaysSectionView: View {
                         GlassButton("Info Toast", size: .sm) { toastCenter.show("Tokens synchronized.", tone: .info) }
                         GlassButton("Success Toast", size: .sm) { toastCenter.show("Build succeeded cleanly.", tone: .success) }
                         GlassButton("Warning Toast", size: .sm) { toastCenter.show("High contrast active.", tone: .warning) }
-                        GlassButton("Danger Toast", size: .sm, variant: .danger) { toastCenter.show("FFI checksum mismatch.", tone: .danger) }
+                        GlassButton("Danger Toast", variant: .danger, size: .sm) { toastCenter.show("FFI checksum mismatch.", tone: .danger) }
                     }
 
                     if showInline {

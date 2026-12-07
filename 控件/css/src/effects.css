@@ -21,11 +21,14 @@
   backdrop-filter: none !important;
 }
 
-:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil)::before,
-:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil)::after {
-  display: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil) {
+  background: var(--surface-content) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil--nav) {
+  background: var(--surface-sunken) !important;
 }
 
 /* 封面上那排跳动柱靠后景模糊保证白色可见；没有后景处理时换成黑底。 */
@@ -44,9 +47,13 @@
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  .c-topveil::before,
-  .c-topveil::after {
-    display: none;
+  .c-topveil {
+    background: var(--surface-content) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .c-topveil--nav {
+    background: var(--surface-sunken) !important;
   }
   .c-cover__eq {
     background: #000 !important;
@@ -60,9 +67,11 @@
   .l-app > .l-nav {
     background: var(--surface-sunken);
   }
-  .c-topveil::before,
-  .c-topveil::after {
-    display: none;
+  .c-topveil {
+    background: var(--surface-content);
+  }
+  .c-topveil--nav {
+    background: var(--surface-sunken);
   }
   .c-cover__eq {
     background: #000;

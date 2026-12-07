@@ -13,7 +13,7 @@ public extension View {
     /// popovers, menus, sheets, and floating utilities.
     ///
     /// Never apply this to primary reading regions, dense tables, lists, forms, or an entire app shell.
-    func glassSurface<S: Shape>(
+    func glassSurface<S: InsettableShape>(
         _ kind: FfiSurfaceKind = .panel,
         in shape: S,
         tint: Color? = nil,
@@ -110,7 +110,7 @@ public struct GlassEffectGroup<Content: View>: View {
     }
 }
 
-private struct GlassSurfaceModifier<S: Shape>: ViewModifier {
+private struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.glassTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -126,7 +126,7 @@ private struct GlassSurfaceModifier<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         let colors = theme.colors
         let highContrast = colorSchemeContrast == .increased
-        let isOpaqueMode = reduceTransparency || theme.glassEffects == .solid
+        let isOpaqueMode = reduceTransparency
         let isInactive = controlActiveState == .inactive
 
         if isOpaqueMode {
@@ -144,7 +144,7 @@ private struct GlassSurfaceModifier<S: Shape>: ViewModifier {
                     x: 0,
                     y: shadowYOffset
                 )
-        } else if #available(macOS 26.0, *), theme.glassEffects == .auto {
+        } else if #available(macOS 26.0, *) {
             content
                 .glassEffect(resolvedGlass(isInactive: isInactive), in: shape)
                 .overlay {
@@ -262,7 +262,7 @@ private struct GlassSurfaceModifier<S: Shape>: ViewModifier {
 
 /// Interactive optics stage helper used by the Gallery Optics Tuner to visualize live
 /// `FfiGlassOptics` adjustments (`coating`, `blurK`, `vibrancy`, `dispersion`, `strokeAlpha`, `bloom`, `hlBottom`, `light`).
-public struct GlassOpticsStageSurface<S: Shape, Content: View>: View {
+public struct GlassOpticsStageSurface<S: InsettableShape, Content: View>: View {
     @Environment(\.glassTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -295,7 +295,7 @@ public struct GlassOpticsStageSurface<S: Shape, Content: View>: View {
 
         content
             .background {
-                if reduceTransparency || theme.glassEffects == .solid {
+                if reduceTransparency {
                     shape.fill(colors.surfaceElevated)
                 } else {
                     ZStack {

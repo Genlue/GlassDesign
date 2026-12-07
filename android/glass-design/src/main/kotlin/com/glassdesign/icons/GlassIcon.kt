@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.theme.GlassTheme
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.pow
 
 private data class CompiledSvgShape(
     val path: Path,
@@ -98,7 +99,7 @@ private object SvgIconCache {
 
 /**
  * Renders any of GlassDesign's 97 built-in or 11 media icons directly from Rust UniFFI
- * `iconSvgPath(key)` in a 24×24 viewBox with unified `strokeWidth` (`1.4f` default).
+ * `iconSvgPath(key)` in a 24×24 viewBox with unified `strokeWidth` (`2.0f` default).
  */
 @Composable
 fun GlassIcon(
@@ -123,8 +124,10 @@ fun GlassIcon(
         val scale = minOf(this.size.width, this.size.height) / 24f
         val offsetX = (this.size.width - 24f * scale) * 0.5f
         val offsetY = (this.size.height - 24f * scale) * 0.5f
+        val dpScale = (minOf(this.size.width, this.size.height) / (24f * density)).coerceAtLeast(0.25f)
+        val effectiveStrokeDp = strokeWidth * dpScale.pow(0.30f)
         val stroke = Stroke(
-            width = strokeWidth * scale,
+            width = effectiveStrokeDp / dpScale,
             cap = StrokeCap.Round,
             join = StrokeJoin.Round,
         )
@@ -139,11 +142,7 @@ fun GlassIcon(
                 drawPath(
                     path = shape.path,
                     color = tint,
-                    style = Stroke(
-                        width = strokeWidth,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
+                    style = stroke,
                 )
             }
         }

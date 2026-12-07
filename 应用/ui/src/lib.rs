@@ -81,7 +81,7 @@ fn App() -> impl IntoView {
 
     let nav_form_options = vec![
         SegmentedOption::new("side", "").icon(IconName::PANEL_LEFT).title("侧栏"),
-        SegmentedOption::new("dock", "").icon(IconName::SQUARE_DASHED).title("悬浮导航"),
+        SegmentedOption::new("dock", "").icon(IconName::LAYERS).title("悬浮导航"),
     ];
     let nav_form_value = Signal::derive(move || nav_form.get());
     let set_nav_form = Callback::new(move |v: String| {
@@ -227,22 +227,22 @@ fn App() -> impl IntoView {
                     <NavItem icon=IconName::LAYOUT_GRID label="基础"
                         selected=Signal::derive(move || section.get() == "基础")
                         on_click=Callback::new(move |_| section.set("基础".to_string())) />
-                    <NavItem icon=IconName::SLIDERS label="表单"
+                    <NavItem icon=IconName::SQUARE_PEN label="表单"
                         selected=Signal::derive(move || section.get() == "表单")
                         on_click=Callback::new(move |_| section.set("表单".to_string())) />
                     <NavItem icon=IconName::PALETTE label="外观"
                         selected=Signal::derive(move || section.get() == "外观")
                         on_click=Callback::new(move |_| section.set("外观".to_string())) />
-                    <NavItem icon=IconName::GRID_2X2 label="数据"
+                    <NavItem icon=IconName::FOLDER_TREE label="数据"
                         selected=Signal::derive(move || section.get() == "数据")
                         on_click=Callback::new(move |_| section.set("数据".to_string())) />
                     <NavItem icon=IconName::COMPASS label="导航"
                         selected=Signal::derive(move || section.get() == "导航")
                         on_click=Callback::new(move |_| section.set("导航".to_string())) />
-                    <NavItem icon=IconName::PANEL_RIGHT label="面板"
+                    <NavItem icon=IconName::COLUMNS_2 label="面板"
                         selected=Signal::derive(move || section.get() == "面板")
                         on_click=Callback::new(move |_| section.set("面板".to_string())) />
-                    <NavItem icon=IconName::SQUARE_DASHED label="工具栏"
+                    <NavItem icon=IconName::APP_WINDOW label="工具栏"
                         selected=Signal::derive(move || section.get() == "工具栏")
                         on_click=Callback::new(move |_| section.set("工具栏".to_string())) />
                     <NavItem icon=IconName::LAYERS label="浮层"
@@ -305,12 +305,12 @@ fn App() -> impl IntoView {
 fn dock_items() -> Vec<DockItem> {
     [
         ("基础", IconName::LAYOUT_GRID),
-        ("表单", IconName::SLIDERS),
+        ("表单", IconName::SQUARE_PEN),
         ("外观", IconName::PALETTE),
-        ("数据", IconName::GRID_2X2),
+        ("数据", IconName::FOLDER_TREE),
         ("导航", IconName::COMPASS),
-        ("面板", IconName::PANEL_RIGHT),
-        ("工具栏", IconName::SQUARE_DASHED),
+        ("面板", IconName::COLUMNS_2),
+        ("工具栏", IconName::APP_WINDOW),
         ("浮层", IconName::LAYERS),
         ("调节", IconName::SPARKLES),
     ]

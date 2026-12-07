@@ -166,12 +166,12 @@ img {
 }
 
 /* 图标统一线宽：不随图标尺寸缩放 —— 14px 与 28px 画出来是一样粗的一条线。
-   线宽由 --ic-stroke 控制（设置里可调），默认 1.2px。 */
+   线宽由 --ic-stroke 控制（设置里可调），默认 2px。 */
 .ic {
   display: block;
   flex: none;
   pointer-events: none;
-  stroke-width: var(--ic-stroke, 1.2);
+  stroke-width: var(--ic-stroke, 2);
   vector-effect: non-scaling-stroke;
 }
 

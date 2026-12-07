@@ -100,8 +100,8 @@ struct TunerSectionView: View {
                             get: { Double(theme.iconStrokeWidth) },
                             set: { bindableTheme.iconStrokeWidth = CGFloat($0) }
                         ),
-                        min: 0.8,
-                        max: 2.4,
+                        min: 1.0,
+                        max: 2.8,
                         step: 0.05,
                         label: localized("图标描边宽度 (iconStrokeWidth)", "Icon Stroke Width", locale: locale)
                     )

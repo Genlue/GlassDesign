@@ -66,9 +66,9 @@ struct BasicsSectionView: View {
 
                     HStack(spacing: GlassSpacing.s3) {
                         ForEach(chips, id: \.self) { label in
-                            GlassChip(label, icon: GlassGeneratedTokens.IconKey.check, selected: activeChip == label) {
+                            GlassChip(label, icon: GlassGeneratedTokens.IconKey.check, selected: activeChip == label, onTap: {
                                 activeChip = label
-                            }
+                            })
                         }
                     }
 

@@ -8,7 +8,6 @@ public final class GlassTheme {
     public var themeMode: FfiThemeMode = .system
     public var systemIsDark: Bool = false
     public var accentHex: String = GlassGeneratedTokens.defaultAccentHex
-    public var glassEffects: FfiGlassEffects = .auto
     public var locale: FfiLocale = .zhCn
     public var cornerSmooth: Bool = true
     public var increasedContrast: Bool = false
@@ -24,13 +23,11 @@ public final class GlassTheme {
         themeMode: FfiThemeMode = .system,
         locale: FfiLocale = .zhCn,
         accentHex: String = GlassGeneratedTokens.defaultAccentHex,
-        glassEffects: FfiGlassEffects = .auto,
         cornerSmooth: Bool = true
     ) {
         self.themeMode = themeMode
         self.locale = locale
-        self.accentHex = GlassColorEngine.normalizeHex(accentHex)
-        self.glassEffects = glassEffects
+        self.accentHex = Self.normalizedAccentHex(accentHex) ?? GlassGeneratedTokens.defaultAccentHex
         self.cornerSmooth = cornerSmooth
     }
 
@@ -96,10 +93,17 @@ public final class GlassTheme {
     }
 
     public func setAccentHex(_ hex: String) {
-        let normalized = GlassColorEngine.normalizeHex(hex)
-        if !normalized.isEmpty {
+        if let normalized = Self.normalizedAccentHex(hex) {
             accentHex = normalized
         }
+    }
+
+    private static func normalizedAccentHex(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let prefixed = trimmed.hasPrefix("#") ? trimmed : "#\(trimmed)"
+        guard GlassColorEngine.parseHex(prefixed) != nil else { return nil }
+        return GlassColorEngine.normalizeHex(prefixed)
     }
 
     public func themeLabel(for mode: FfiThemeMode) -> String {
@@ -108,15 +112,6 @@ public final class GlassTheme {
         case .light: return s.themeLight
         case .dark: return s.themeDark
         case .system: return s.themeSystem
-        }
-    }
-
-    public func glassEffectsLabel(for effect: FfiGlassEffects) -> String {
-        let s = strings
-        switch effect {
-        case .auto: return s.glassEffectsAuto
-        case .blur: return s.glassEffectsBlur
-        case .solid: return s.glassEffectsSolid
         }
     }
 }
@@ -168,6 +163,15 @@ public struct GlassThemeRoot<Content: View>: View {
         let highContrast = (colorSchemeContrast == .increased)
         if theme.increasedContrast != highContrast {
             theme.increasedContrast = highContrast
+        }
+    }
+}
+
+public extension View {
+    /// Wraps this view in a `GlassThemeRoot` synchronized with system appearance and contrast.
+    func glassThemeRoot(theme: GlassTheme) -> some View {
+        GlassThemeRoot(theme: theme) {
+            self
         }
     }
 }

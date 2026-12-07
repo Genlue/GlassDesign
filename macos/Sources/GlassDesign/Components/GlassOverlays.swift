@@ -248,7 +248,7 @@ public enum GlassDrawerSide: Sendable {
     case trailing
 }
 
-public struct GlassDialogPresenter<Content: View>: ViewModifier {
+public struct GlassDialogPresenter<DialogBody: View>: ViewModifier {
     @Environment(\.glassTheme) private var theme
     @Environment(\.glassOverlayStack) private var overlayStack
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -258,7 +258,7 @@ public struct GlassDialogPresenter<Content: View>: ViewModifier {
     let description: String?
     let width: CGFloat
     let dismissible: Bool
-    let dialogContent: () -> Content
+    let dialogContent: () -> DialogBody
 
     @State private var overlayId: UInt32?
 

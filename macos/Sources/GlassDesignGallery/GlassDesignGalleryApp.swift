@@ -70,12 +70,6 @@ private struct GallerySettingsView: View {
                 }
                 .pickerStyle(.segmented)
 
-                Picker(theme.strings.glassEffectsLabel, selection: $theme.glassEffects) {
-                    ForEach(FfiGlassEffects.allCases, id: \.self) { effect in
-                        Text(theme.glassEffectsLabel(for: effect)).tag(effect)
-                    }
-                }
-
                 Toggle(localized("连续超椭圆圆角 (K=1.15)", "Continuous Smooth Corners", locale: theme.locale), isOn: $theme.cornerSmooth)
             }
 

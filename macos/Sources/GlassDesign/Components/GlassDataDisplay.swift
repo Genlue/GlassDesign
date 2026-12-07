@@ -221,6 +221,7 @@ public struct GlassList: View {
 
 public struct GlassDataColumn: Identifiable, Hashable, Sendable {
     public let id: String
+    public var key: String { id }
     public let title: String
     public var width: CGFloat
     public let minWidth: CGFloat
@@ -244,6 +245,35 @@ public struct GlassDataColumn: Identifiable, Hashable, Sendable {
         self.alignment = alignment
         self.sortable = sortable
         self.editable = editable
+    }
+
+    public static func == (lhs: GlassDataColumn, rhs: GlassDataColumn) -> Bool {
+        lhs.id == rhs.id &&
+        lhs.title == rhs.title &&
+        lhs.width == rhs.width &&
+        lhs.minWidth == rhs.minWidth &&
+        lhs.alignment == rhs.alignment &&
+        lhs.sortable == rhs.sortable &&
+        lhs.editable == rhs.editable
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(title)
+        hasher.combine(width)
+        hasher.combine(minWidth)
+        hasher.combine(alignmentHashKey)
+        hasher.combine(sortable)
+        hasher.combine(editable)
+    }
+
+    private var alignmentHashKey: Int {
+        switch alignment {
+        case .leading: 0
+        case .center: 1
+        case .trailing: 2
+        default: 3
+        }
     }
 }
 
@@ -853,7 +883,8 @@ public struct GlassPagination: View {
                             .fontWeight(isActive ? .semibold : .regular)
                             .monospacedDigit()
                             .foregroundStyle(isActive ? colors.textOnAccent : colors.textPrimary)
-                            .frame(minWidth: 26, height: 24)
+                            .frame(minWidth: 26)
+                            .frame(height: 24)
                             .padding(.horizontal, 4)
                             .background(
                                 isActive ? colors.accent : colors.surfaceControl,

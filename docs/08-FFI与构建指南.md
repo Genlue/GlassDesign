@@ -17,9 +17,9 @@ spec/design-tokens.json + scripts/glass/glass-schema.js + 控件/src/base/icon.r
    │      └──▶ android/glass-design/src/main/kotlin/com/glassdesign/tokens/GeneratedTokens.kt
    │
    ▼
-crates/glass-core (v0.13.0 · 零外部依赖纯 Rust · 15 个核心模块)
+crates/glass-core (v0.14.0 · 零外部依赖纯 Rust · 15 个核心模块)
    ├──▶ 控件/ (glass-design · WASM / Leptos 0.8) ──▶ 应用/ui · 应用/src-tauri · web/ (glass-web)
-   └──▶ crates/glass-ffi (v0.13.0 · UniFFI 0.28.3 · lib + cdylib + staticlib)
+   └──▶ crates/glass-ffi (v0.14.0 · UniFFI 0.28.3 · lib + cdylib + staticlib)
            ├──▶ macos/Sources/GlassCore/Generated/GlassCore.swift + GlassCoreFFI/*
            └──▶ android/glass-core-ffi/src/main/kotlin/com/glassdesign/ffi/glass_ffi.kt
 ```
@@ -252,7 +252,7 @@ SwiftPM 清单组织（[`macos/Package.swift`](../macos/Package.swift)）：
 - `GlassDesignTests`：令牌、光学、图标解析与核心引擎测试（[`GlassDesignTests.swift`](../macos/Tests/GlassDesignTests/GlassDesignTests.swift)）。
 
 #### 3. macOS 端验收清单
-- 验证 `GlassCoreBridge.version == GlassGeneratedTokens.version`（`"0.13.0"`）。
+- 验证 `GlassCoreBridge.version == GlassGeneratedTokens.version`（`"0.14.0"`）。
 - 验证浅色 / 深色切换及系统 `Reduce Transparency` / `Increase Contrast` / `Reduce Motion` 下 `FfiGlassEffects` 与 `FfiColorTokens` 回退行为。
 - 验证 `controlActiveState == .inactive` 时窗口侧栏与导航图标按规范退回中性灰。
 
@@ -286,6 +286,6 @@ cargo ndk \
 - **`:glass-gallery` 模块**：Edge-to-Edge 展示应用（`MainActivity.kt` + 9 个自适应交互页，包含悬浮胶囊顶栏、底部 `GlassLiquidBottomTabs` 晶莹底栏、平板侧栏与实时 `TunerScreen`），需在安装 Android SDK 36 / JDK 17 / Gradle 8.14.3+ 的环境中通过 `gradle :glass-core-ffi:test :glass-design:test :glass-gallery:assembleDebug`（或先 `gradle wrapper` 后执行 `./gradlew`）编译运行。
 
 #### 3. Android 端验收清单
-- 在真机/模拟器调用 `GlassCoreBridge.version()` 与 `GlassGeneratedTokens.VERSION` 核对版本一致性（`"0.13.0"`）并确认顶栏副标题显示 `UniFFI`（原生 `.so` 生效）。
+- 在真机/模拟器调用 `GlassCoreBridge.version()` 与 `GlassGeneratedTokens.VERSION` 核对版本一致性（`"0.14.0"`）并确认顶栏副标题显示 `UniFFI`（原生 `.so` 生效）。
 - 在 API 33+ 设备验证 AGSL 折射 / 7 带色散透镜、顶栏悬浮正圆/胶囊按钮 + 渐进模糊 `GlassTopVeil`、Aria `GlassLiquidBottomTabs` 拖拽晶丸，以及 API 31–32 (`BlurOnly`) / 无障碍 (`SolidFallback`) 降级。
 - 验证所有可点击控件触控热区、状态栏明暗图标动态跟随（`WindowCompat`）以及 `FfiOverlayStack` 与系统返回手势（`BackHandler`）逐层退栈语义。
