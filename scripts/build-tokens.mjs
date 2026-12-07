@@ -246,7 +246,7 @@ pub const METRICS: MetricsTokens = MetricsTokens {
     dock_gap: ${spec.metrics.dockGap}.0,
     dock_padding: ${spec.metrics.dockPadding}.0,
     dock_inset: ${spec.metrics.dockInset}.0,
-    icon_stroke_width: ${spec.metrics.iconStrokeWidth},
+    icon_stroke_width: ${Number(spec.metrics.iconStrokeWidth).toFixed(1)},
     icon_viewbox: ${spec.metrics.iconViewBox},
     android_min_touch_target: ${spec.metrics.androidMinTouchTarget}.0,
 };
@@ -367,7 +367,7 @@ public enum GlassGeneratedTokens {
         public static let navWidthMin: CGFloat = ${spec.metrics.navWidthMin}
         public static let navWidthMax: CGFloat = ${spec.metrics.navWidthMax}
         public static let dockButtonSize: CGFloat = ${spec.metrics.dockButtonSize}
-        public static let iconStrokeWidth: CGFloat = ${spec.metrics.iconStrokeWidth}
+        public static let iconStrokeWidth: CGFloat = ${Number(spec.metrics.iconStrokeWidth).toFixed(1)}
     }
 
     public enum Motion {
@@ -452,7 +452,7 @@ object GlassGeneratedTokens {
         val navWidth = ${spec.metrics.navWidth}.dp
         val dockButtonSize = ${spec.metrics.dockButtonSize}.dp
         val minTouchTarget = ${spec.metrics.androidMinTouchTarget}.dp
-        const val ICON_STROKE_WIDTH = ${spec.metrics.iconStrokeWidth}f
+        const val ICON_STROKE_WIDTH = ${Number(spec.metrics.iconStrokeWidth).toFixed(1)}f
     }
 
     object Motion {
