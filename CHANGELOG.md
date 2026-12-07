@@ -4,6 +4,26 @@
 
 规则：新增 prop / 组件 = minor；改 props 形状、删组件、改 DOM 或键盘契约、改贴图尺寸 = major；CSS 变量改名先加别名再删。
 
+## [0.15.0] - 2026-12-07
+
+全面重构 Windows 与 Android 端的液态玻璃晶莹光学质感、收敛背景基底、消除 Android 按压矩形印记，并补齐 AI 审美与布局强制规范：
+
+### Added
+
+- **AI 审美与布局规范**：新增 [`docs/09-AI审美与布局规范.md`](docs/09-AI审美与布局规范.md) 并在根 `README.md` 顶部置顶强制约束，明确上下无界（Edge-to-Edge）、胶囊化与悬浮化、同级不叠、统一连续圆角与同心圆角公式、克制基底与纯净触控及 6 项交付自检清单。
+- **独立顶栏模糊条基色（`--topveil-rgb` / `--topveil-a`）**：Windows `.c-topveil` / `.c-toolbar` 与 Android `GlassTopVeil` 不再与胶囊共用高浓度玻璃灰，浅色模式仅比纯白背景微微偏灰（`#f8f9fb`），深色模式仅比纯黑背景微微偏浅（`#222226`）。
+
+### Changed
+
+- **跨端液态玻璃清透光学重调**：大幅降低 `spec/design-tokens.json`、`scripts/glass/glass-schema.js`、`crates/glass-core` 与三端令牌中的涂层不透明度（`coating` `0.14–0.38`）与前置模糊半径，增强边缘位移折射、棱镜微色散（`dispersion`）与立体高光描边，并重新烘焙 Windows 12 档 `glass-defs.svg` 与 `glass.css`。
+- **Android 全面统一为 Aria 底栏同款晶莹 AGSL 材质**：`Modifier.glassSurface` 底层统一路由至 `GlassCrystalEffects` 的 `Modifier.liquidGlass`（超低模糊 `2–5dp` + 7 带色散透镜 + API 33+ `BLOOM_STROKE_DUAL_AGSL` 重力双峰高光描边），同步对齐 `GlassFloatingCapsule`、`GlassSegmented` 与 `TunerScreen` 调参舞台。
+- **Android 纯净触控反馈**：在 `GlassTheme` 内层全局注入无波纹 `NoOpIndication`，彻底去除圆形/胶囊/列表等控件按压时的默认 Material 方形与矩形印记；大幅压低 `interactiveHighlight` 按压微光亮度并收束至真实视觉轮廓内。
+- **背景基底去花哨**：收敛 Windows `--wallpaper`、侧栏 `.l-nav` 与 Android `GlassWallpaperBackground` 的强调色晕染强度，移除多色渐变光球，回归极简低饱和中性画布。
+
+### Fixed
+
+- **CI 跨平台令牌漂移校验修复**：修复 `scripts/build-tokens.mjs` 输出 `iconStrokeWidth`（`2.0`）时丢失小数点导致的 `git diff --exit-code` 失败问题。
+
 ## [0.14.0] - 2026-12-07
 
 将 GlassDesign 演进为覆盖 **Windows · macOS · Android** 三端的统一跨平台设计系统，并完成 macOS SwiftUI SDK 27 适配、全端 SVG 图标重选加粗与 Windows 端顶栏均匀模糊统一：

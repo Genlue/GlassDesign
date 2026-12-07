@@ -1,6 +1,6 @@
 [package]
 name = "glass-design"
-version = "0.14.0"
+version = "0.15.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Declarative desktop UI for Tauri 2 + Leptos (CSR), with build-time liquid glass"
@@ -23,7 +23,7 @@ default = ["embedded"]
 embedded = []
 
 [dependencies]
-glass-core = { version = "0.14.0", path = "../crates/glass-core" }
+glass-core = { version = "0.15.0", path = "../crates/glass-core" }
 # 库用 caret 而不是精确锁：精确锁会让使用方升级 leptos 时出现两份 crate，
 # `Signal` 变成两个不兼容的类型，满屏 E0308。
 leptos = { version = "0.8", features = ["csr"] }

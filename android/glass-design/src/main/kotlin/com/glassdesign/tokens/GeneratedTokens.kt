@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object GlassGeneratedTokens {
-    const val VERSION = "0.14.0"
+    const val VERSION = "0.15.0"
     const val DEFAULT_ACCENT_HEX = "#0a84ff"
 
     object Spacing {

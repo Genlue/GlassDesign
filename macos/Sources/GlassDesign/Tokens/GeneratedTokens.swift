@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 
 public enum GlassGeneratedTokens {
-    public static let version = "0.14.0"
+    public static let version = "0.15.0"
     public static let defaultAccentHex = "#0a84ff"
 
     public enum Spacing {

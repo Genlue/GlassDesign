@@ -4,7 +4,7 @@
 use crate::theme::{Rgb, Rgba};
 use crate::tokens::{ColorTokens, GlassOptics, GlassTierSpec, MetricsTokens, MotionTokens, RadiusScale, SpacingTokens, TypographyTokens};
 
-pub const DESIGN_SYSTEM_VERSION: &str = "0.14.0";
+pub const DESIGN_SYSTEM_VERSION: &str = "0.15.0";
 pub const DEFAULT_ACCENT_HEX: &str = "#0a84ff";
 
 pub const LIGHT_COLORS: ColorTokens = ColorTokens {

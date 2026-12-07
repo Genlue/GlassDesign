@@ -172,7 +172,7 @@ fun PanelsScreen(locale: GlassLocale) {
             GlassRow(
                 label = tr("Rust 核心库版本", "glass-core Version", locale),
             ) {
-                GlassBadge("v0.14.0")
+                GlassBadge("v0.15.0")
             }
             GlassExpandCard(
                 title = tr("跨平台布局适配矩阵", "Adaptive Layout Architecture", locale),

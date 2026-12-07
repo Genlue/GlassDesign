@@ -9,6 +9,21 @@
 
 ---
 
+## AI 使用与界面生成必读（强制约束）
+
+> **致所有基于本仓库生成或改造界面的 AI 代理**：写代码前**必须**先完整阅读 [`docs/09-AI审美与布局规范.md`](docs/09-AI审美与布局规范.md) 及目标平台的 Gallery 示例源码（Windows 见 `应用/ui/`、macOS 见 `macos/Sources/GlassDesignGallery/`、Android 见 `android/glass-gallery/`），**严禁**跳过规范凭经验拼凑 Material / Tailwind / 传统后台布局。
+
+生成任何页面或组件时，必须严格遵守以下红线：
+
+1. **上下无界（Edge-to-Edge）**：内容画布必须从视口最顶部垂直贯穿至最底部，顶栏、顶部模糊纱幕与底部悬浮导航必须作为上层浮层（Overlay）叠加在内容之上，仅靠首尾 `padding` 避让；**严禁**用实心顶栏/底栏或硬分割线把内容切在中间盒子里。
+2. **胶囊化与悬浮化**：高频操作组、返回/菜单按钮与底部主导航必须使用悬浮胶囊（`.c-capsule` / `.c-dock` / `GlassFloatingCapsule` / `GlassLiquidBottomTabs`），**严禁**退化为贴边满宽实心条；遵循「**同级不叠**」，普通内容卡片用实心 `GlassCard`，不在玻璃上再叠玻璃。
+3. **统一连续圆角与同心圆角**：所有圆角必须取自设计令牌（超椭圆连续圆角 `xs/sm/md/lg/xl` 与胶囊全圆角），内外嵌套严格满足 $R_{\text{inner}} = \max(0, R_{\text{outer}} - \text{padding})$，**严禁**手写随意像素圆角或在胶囊内塞直角方框。
+4. **克制基底与通透光学**：背景基底保持极简低饱和中性画布，**严禁**大面积花哨渐变或过浓强调色晕染；液态玻璃保持低涂层、低模糊与可见折射，顶部模糊条栏使用独立于胶囊的微灰/微亮中性底色。
+5. **只用组件库与令牌 + 纯净触控**：**严禁**在业务代码中手写字面色值与阴影；Android 端保持无默认矩形按压波纹印记、按压微光克制柔和。
+6. **交付前自检**：生成代码后必须逐条核对 [`docs/09-AI审美与布局规范.md`](docs/09-AI审美与布局规范.md) 末尾的 6 项强制自检清单。
+
+---
+
 ## 仓库分层架构
 
 | 目录 | 平台 / 角色 | 职责与说明 |
@@ -163,7 +178,7 @@ pub fn start() { bootstrap(App); }
 
 | 项 | 值 |
 |---|---|
-| 版本 | `glass-core` 0.14.0 / `glass-ffi` 0.14.0 / `glass-design` 0.14.0 / `glass-design-host` 0.9.0 |
+| 版本 | `glass-core` 0.15.0 / `glass-ffi` 0.15.0 / `glass-design` 0.15.0 / `glass-design-host` 0.9.0 |
 | 覆盖平台 | Windows（Tauri 2 + Leptos WASM） · macOS（SwiftUI Golden Gate） · Android（Compose + Kyant0 Backdrop） |
 | Windows 控件 | 通过 `prelude` 统一导出公开组件（共 120 处 `#[component]` 定义，含内部子组件） |
 | 玻璃体系 | 8 个统一光学表面；Windows 端 12 档预烘 SVG 贴图 + `Auto` 兜底 |

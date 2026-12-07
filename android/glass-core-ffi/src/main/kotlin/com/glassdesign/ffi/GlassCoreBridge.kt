@@ -33,7 +33,7 @@ object GlassCoreBridge {
 
     fun version(): String = withRustOrFallback(
         rustCall = { designSystemVersion() },
-        fallback = { "0.14.0" },
+        fallback = { "0.15.0" },
     )
 
     fun defaultOverscanRows(): Int = withRustOrFallback(
