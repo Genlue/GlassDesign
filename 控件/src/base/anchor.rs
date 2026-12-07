@@ -20,74 +20,8 @@ use wasm_bindgen::JsValue;
 
 use crate::base::overlay::{listen_window, schedule, GlobalListener};
 
-/// 面板落在锚点的哪一侧。
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Side {
-    Below,
-    Above,
-}
-
-/// 一次定位的结果。`left/top` 是视口坐标（`position: fixed` 直接可用）。
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Placement {
-    pub side: Side,
-    pub left: f64,
-    pub top: f64,
-    pub width: f64,
-    pub max_height: f64,
-}
-
-/// 定位策略。默认值是「下拉菜单」这一档，其它形态按需覆盖。
-#[derive(Clone, Copy, Debug)]
-pub struct AnchorSpec {
-    /// 锚点与面板之间的缝。
-    pub gap: f64,
-    /// 与锚点同宽（下拉/选单固定这么做，否则打字时宽度会跳）。
-    pub match_width: bool,
-    /// 与视口边缘的最小距离。
-    pub margin: f64,
-    /// 面板高度上限（即使视口还有空间也不超过它）。
-    pub max_height: f64,
-    /// 面板最小宽度（`match_width=false` 时生效）。
-    pub min_width: f64,
-    /// 超出可用高度时是否让面板内部滚动。气泡/提示不该滚，设 `false`。
-    pub scroll: bool,
-    /// 是否允许向上翻转。提示条这类「必须贴在锚点旁边」的可以关掉。
-    pub flip: bool,
-}
-
-impl Default for AnchorSpec {
-    fn default() -> Self {
-        Self {
-            gap: 6.0,
-            match_width: false,
-            margin: 8.0,
-            max_height: 420.0,
-            min_width: 0.0,
-            scroll: true,
-            flip: true,
-        }
-    }
-}
-
-impl AnchorSpec {
-    /// 下拉菜单：与锚点同宽、贴下方、超长内部滚动。
-    pub fn dropdown() -> Self {
-        Self {
-            match_width: true,
-            ..Self::default()
-        }
-    }
-
-    /// 自由气泡：宽度按内容，不滚动。
-    pub fn bubble() -> Self {
-        Self {
-            scroll: false,
-            max_height: f64::INFINITY,
-            ..Self::default()
-        }
-    }
-}
+pub use glass_core::anchor::{AnchorSpec, Placement, Side};
+use glass_core::anchor::{place_rect, Rect, Viewport};
 
 /// 量面板的「内容高度」：不受当前 `max-height` 影响。
 ///
@@ -130,41 +64,15 @@ pub fn place(
 ) -> Placement {
     let (vw, vh) = viewport();
     let a = anchor.get_bounding_client_rect();
-
     let content = content_height(panel);
     let natural_w = panel.offset_width() as f64;
-    let width = if spec.match_width {
-        a.width()
-    } else {
-        natural_w.max(spec.min_width)
-    };
-    // 左右夹取：先算理想左边（与锚点左对齐），再夹进 [margin, vw - width - margin]。
-    let max_left = (vw - width - spec.margin).max(spec.margin);
-    let left = a.left().clamp(spec.margin, max_left);
-
-    let below = vh - (a.bottom() + spec.gap) - spec.margin;
-    let above = a.top() - spec.gap - spec.margin;
-    // 下方够放就不翻；不够但有更多上方空间就翻上去。`flip=false` 时死守下方。
-    let side = if spec.flip && content > below && above > below {
-        Side::Above
-    } else {
-        Side::Below
-    };
-    let avail = if side == Side::Below { below } else { above };
-    let max_height = avail.min(spec.max_height).max(0.0);
-    let height = content.min(max_height);
-    let top = match side {
-        Side::Below => a.bottom() + spec.gap,
-        Side::Above => a.top() - spec.gap - height,
-    };
-
-    Placement {
-        side,
-        left,
-        top,
-        width,
-        max_height,
-    }
+    place_rect(
+        Rect::new(a.left(), a.top(), a.width(), a.height()),
+        natural_w,
+        content,
+        Viewport { width: vw, height: vh },
+        spec,
+    )
 }
 
 /// 把定位结果写进内联样式。

@@ -3,13 +3,7 @@ use leptos::prelude::*;
 
 use crate::base::overlay::{listen_window, GlobalListener};
 
-/// 默认吸顶偏移：52px 顶栏（`--toolbar-h`）+ 4px 间距 = 56px，位于原胶囊行的下一行。
-const DEFAULT_STICK_OFFSET: f64 = 56.0;
-
-/// 纯判定：当哨兵顶边进入或越过滚动容器顶部吸顶线时进入吸顶胶囊态。
-pub(crate) fn is_stuck_at(sentinel_top: f64, container_top: f64, stick_offset: f64) -> bool {
-    sentinel_top <= container_top + stick_offset + 1.0
-}
+use glass_core::navigation::{sticky_is_stuck_at as is_stuck_at, DEFAULT_STICK_OFFSET};
 
 fn find_scroll_container(el: &web_sys::Element) -> Option<web_sys::Element> {
     el.closest(".l-stage, .l-scroll").ok().flatten()

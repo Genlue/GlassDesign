@@ -23,14 +23,8 @@ impl SpectrumSize {
 }
 
 const DEFAULT_IDLE_BARS: usize = 16;
-const MIN_BAR_LEVEL: f32 = 0.06;
 
-pub(crate) fn normalize_bar_level(value: f32, active: bool) -> f32 {
-    if !active || !value.is_finite() {
-        return MIN_BAR_LEVEL;
-    }
-    value.clamp(MIN_BAR_LEVEL, 1.0)
-}
+use glass_core::media::{normalize_bar_level, MIN_BAR_LEVEL};
 
 /// 实时音频频谱柱状可视化组件。
 ///

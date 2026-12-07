@@ -4,55 +4,9 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{AddEventListenerOptions, Document, Element, WheelEvent};
 
-/// 外层滚动画布仍在惯性滑行时，经过内嵌滚动区让出控制权的保护窗口（ms）。
-const OUTER_COAST_MS: f64 = 320.0;
-/// 内嵌滚动区刚刚发生实质位移后，触顶/触底的短暂防误触缓冲（ms）。
-const INNER_EDGE_LATCH_MS: f64 = 220.0;
-/// 正在操作同一内嵌滚动区时的连续滚动会话窗口（ms）。
-const INNER_SESSION_MS: f64 = 420.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WheelAction {
-    /// 外层正在滑行中掠过内嵌区：转交外层滚动，避免中途截胡。
-    ForwardToOuter,
-    /// 内嵌区在当前方向仍有余量且可滚动：交给浏览器原生滚动内嵌区。
-    NativeInner,
-    /// 正在连续滚动内嵌区并刚刚撞墙：短暂兜住一次，避免余波把整页甩走。
-    HoldEdge,
-    /// 内嵌区已到边界且非刚撞墙：允许平滑交还外层继续滚。
-    ChainToOuter,
-}
-
-pub(crate) fn decide_wheel_routing(
-    outer_wheel_age_ms: f64,
-    inner_moved_age_ms: f64,
-    same_inner_engaged: bool,
-    can_inner_scroll_dir: bool,
-) -> WheelAction {
-    if outer_wheel_age_ms < OUTER_COAST_MS && !same_inner_engaged {
-        return WheelAction::ForwardToOuter;
-    }
-    if can_inner_scroll_dir {
-        return WheelAction::NativeInner;
-    }
-    if inner_moved_age_ms < INNER_EDGE_LATCH_MS {
-        return WheelAction::HoldEdge;
-    }
-    WheelAction::ChainToOuter
-}
-
-pub(crate) fn can_scroll_vertical(scroll_top: f64, client_h: f64, scroll_h: f64, dy: f64) -> bool {
-    if scroll_h <= client_h + 1.0 {
-        return false;
-    }
-    if dy < 0.0 {
-        scroll_top > 0.5
-    } else if dy > 0.0 {
-        scroll_top + client_h < scroll_h - 1.5
-    } else {
-        false
-    }
-}
+use glass_core::navigation::{
+    can_scroll_vertical, decide_wheel_routing, WheelAction, INNER_SESSION_MS,
+};
 
 fn now_ms() -> f64 {
     js_sys::Date::now()

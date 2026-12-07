@@ -28,78 +28,12 @@ use crate::base::overlay::{
 /// 周表头不在这里写死：顺序（周一…周日）是网格的列序，**文案**随语言走
 /// （`Strings::weekdays`），所以渲染时才查表。
 
-fn is_leap(y: i32) -> bool {
-    (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
-}
-
-fn days_in_month(y: i32, m: u32) -> u32 {
-    match m {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if is_leap(y) => 29,
-        2 => 28,
-        _ => 30,
-    }
-}
-
-/// 公历 → 距 1970-01-01 的天数（可为负）
-fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
-    let y = y as i64 - if m <= 2 { 1 } else { 0 };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400; // [0, 399]
-    let mp = (m as i64 + 9) % 12; // 三月 = 0
-    let doy = (153 * mp + 2) / 5 + d as i64 - 1; // [0, 365]
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; // [0, 146096]
-    era * 146_097 + doe - 719_468
-}
-
-fn civil_from_days(z: i64) -> (i32, u32, u32) {
-    let z = z + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097; // [0, 146096]
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365; // [0, 399]
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
-    let mp = (5 * doy + 2) / 153; // [0, 11]
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if m <= 2 { y + 1 } else { y } as i32, m, d)
-}
-
-fn add_days(y: i32, m: u32, d: u32, delta: i64) -> (i32, u32, u32) {
-    civil_from_days(days_from_civil(y, m, d) + delta)
-}
-
-/// 跨月时把日夹到目标月长度：1 月 31 日 + 1 月 → 2 月 28/29 日
-fn add_months(y: i32, m: u32, d: u32, delta: i32) -> (i32, u32, u32) {
-    let total = y * 12 + (m as i32 - 1) + delta;
-    let ny = total.div_euclid(12);
-    let nm = total.rem_euclid(12) as u32 + 1;
-    (ny, nm, d.min(days_in_month(ny, nm)))
-}
-
-/// 周一 = 0 … 周日 = 6
-fn weekday_monday(y: i32, m: u32, d: u32) -> u32 {
-    let days = days_from_civil(y, m, d);
-    ((days + 3).rem_euclid(7)) as u32
-}
-
-fn date_key(y: i32, m: u32, d: u32) -> String {
-    format!("{y:04}-{m:02}-{d:02}")
-}
-
-fn parse_date(raw: &str) -> Option<(i32, u32, u32)> {
-    let raw = raw.trim();
-    let mut parts = raw.split('-');
-    let y: i32 = parts.next()?.parse().ok()?;
-    let m: u32 = parts.next()?.parse().ok()?;
-    let d: u32 = parts.next()?.parse().ok()?;
-    if parts.next().is_some() || !(1..=12).contains(&m) || d < 1 || d > days_in_month(y, m) {
-        return None;
-    }
-    // 只认定宽写法：字符串比较就是日期比较，前面 enabled() 靠这点省掉了逐段解析
-    (date_key(y, m, d) == raw).then_some((y, m, d))
-}
+use glass_core::datetime::{
+    add_days, add_months, crosses_midnight, date_key, days_from_civil, days_in_month, format_time,
+    norm_step, order_pair, parse_date, parse_time, snap_seconds, weekday_monday,
+};
+#[cfg(test)]
+use glass_core::datetime::civil_from_days;
 
 fn today() -> (i32, u32, u32) {
     let now = js_sys::Date::new_0();
@@ -108,70 +42,6 @@ fn today() -> (i32, u32, u32) {
         now.get_month() + 1,
         now.get_date(),
     )
-}
-
-/// 一天内的秒数。`HH:mm` 与 `HH:mm:ss` 都收 —— 后者是 `show_seconds` 打开后
-/// 自己写出去的值，读不回来就会「选了秒、再打开秒没了」。
-fn parse_time(raw: &str) -> Option<u32> {
-    let raw = raw.trim();
-    let mut parts = raw.split(':');
-    let h: u32 = parts.next()?.parse().ok()?;
-    let m: u32 = parts.next()?.parse().ok()?;
-    let s: u32 = match parts.next() {
-        Some(seg) => seg.parse().ok()?,
-        None => 0,
-    };
-    if parts.next().is_some() || h >= 24 || m >= 60 || s >= 60 {
-        return None;
-    }
-    Some(h * 3600 + m * 60 + s)
-}
-
-fn format_time(t: u32, show_seconds: bool) -> String {
-    let (h, m, s) = (t / 3600, (t / 60) % 60, t % 60);
-    if show_seconds {
-        format!("{h:02}:{m:02}:{s:02}")
-    } else {
-        format!("{h:02}:{m:02}")
-    }
-}
-
-/// 秒的步长只认 1..=60。0 与超界一律当 60（「只到分钟」）：
-/// 否则网格里 `60 / step` 会除零，或者出现一个 0 格的秒列。
-fn norm_step(step: u32) -> u32 {
-    if step == 0 || step > 60 {
-        60
-    } else {
-        step
-    }
-}
-
-/// 把秒数对齐到步长。跨分钟由整除自动处理，不额外进位：
-/// `step=15` 的 09:30:47 → 09:30:45，`step=60` 的 09:30:47 → 09:30:00。
-fn snap_seconds(t: u32, step: u32) -> u32 {
-    let s = t % 60;
-    (t - s) + (s / step) * step
-}
-
-/// 区间两端排序：第二次点的日子早于第一次就交换。
-///
-/// 抽成纯函数是为了能单测 —— 两次点击的先后由用户决定，`(起, 止)` 不能出现逆序，
-/// 而这段逻辑埋在浮层闭包里时没有任何自动手段能验证它。
-fn order_pair(a: (i32, u32, u32), b: (i32, u32, u32)) -> ((i32, u32, u32), (i32, u32, u32)) {
-    if days_from_civil(a.0, a.1, a.2) <= days_from_civil(b.0, b.1, b.2) {
-        (a, b)
-    } else {
-        (b, a)
-    }
-}
-
-/// 时间区间跨零点：两端都有值，且起点晚于终点。**这不是错误**，只是需要提示，
-/// 所以没有夹取、没有交换 —— 23:30 → 01:00 是合法的两小时。
-fn crosses_midnight(a: &str, b: &str) -> bool {
-    match (parse_time(a), parse_time(b)) {
-        (Some(x), Some(y)) => x > y,
-        _ => false,
-    }
 }
 
 /// 下一帧再执行。Leptos 的声明式重建在微任务里落定，焦点必须在它之后搬。

@@ -1,0 +1,9 @@
+[bindings.kotlin]
+package_name = "com.glassdesign.ffi"
+cdylib_name = "glass_ffi"
+
+[bindings.swift]
+module_name = "GlassCore"
+ffi_module_name = "GlassCoreFFI"
+ffi_module_filename = "GlassCoreFFI"
+generate_module_map = true

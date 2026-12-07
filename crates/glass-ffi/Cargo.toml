@@ -1,0 +1,25 @@
+[package]
+name = "glass-ffi"
+version = "0.13.0"
+edition = "2021"
+rust-version = "1.88"
+description = "UniFFI and C-ABI bindings exposing glass-core to Swift (macOS) and Kotlin (Android)"
+license = "MIT"
+repository = "https://github.com/Genlue/GlassDesign"
+
+[lib]
+name = "glass_ffi"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[features]
+default = []
+cli = ["uniffi/cli"]
+
+[dependencies]
+glass-core = { path = "../glass-core" }
+uniffi = { version = "0.28.3", default-features = false }

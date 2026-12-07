@@ -7,11 +7,23 @@ on:
 
 jobs:
   glass-design:
-    name: glass-design
+    name: glass-core · glass-ffi · glass-design
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: 安装 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 校验跨平台设计令牌未漂移
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/build-tokens.mjs
+          git diff --exit-code -- crates/glass-core/src/generated_tokens.rs macos/Sources/GlassDesign/Tokens/GeneratedTokens.swift android/glass-design/src/main/kotlin/com/glassdesign/tokens/GeneratedTokens.kt
 
       - name: 安装 Rust
         uses: dtolnay/rust-toolchain@stable
@@ -19,12 +31,14 @@ jobs:
           targets: wasm32-unknown-unknown
 
       # host/ 依赖 tauri 与 windows crate，UNIX runner 上装不齐系统依赖，
-      # 所以这里只针对 glass-design 跑，不构建整个 workspace。
-      - name: 单测
-        run: cargo test -p glass-design --lib
+      # 所以这里针对共享核心、UniFFI 与控件库验证，不构建整个 workspace。
+      - name: 核心与控件单测
+        run: cargo test -p glass-core -p glass-ffi -p glass-design --lib
 
       - name: wasm 编译
-        run: cargo check -p glass-design --target wasm32-unknown-unknown
+        run: |
+          cargo check -p glass-core --target wasm32-unknown-unknown
+          cargo check -p glass-design --target wasm32-unknown-unknown
 
       - name: 无默认 feature 编译
         run: cargo check -p glass-design --no-default-features

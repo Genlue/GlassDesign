@@ -1,0 +1,10 @@
+[package]
+name = "glass-core"
+version = "0.13.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Platform-agnostic core tokens, optics physics, i18n, icons, virtualization, selection, and widget state engines for GlassDesign"
+license = "MIT"
+repository = "https://github.com/Genlue/GlassDesign"
+
+[dependencies]

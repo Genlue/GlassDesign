@@ -44,11 +44,7 @@ impl TableRow {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SortDir {
-    Asc,
-    Desc,
-}
+pub use glass_core::collections::SortDir;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct TableSort {

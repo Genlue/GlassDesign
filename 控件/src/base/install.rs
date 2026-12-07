@@ -118,45 +118,7 @@ pub fn install_with(cfg: InstallConfig) -> InstallReport {
    玻璃效果档位：低配设备的三档性能开关
    ========================================================================== */
 
-/// 文档级的玻璃渲染档位。
-///
-/// 三档对应三条渲染路径，切换只写 `<html data-gd-effects>`，**不重建任何组件**
-/// 也**不改变**焦点、键盘与动画语义：
-///
-/// - [`Auto`](Self::Auto)：默认。引擎支持时，固定档走静态 SVG 折射（位移 + 色散）。
-/// - [`Blur`](Self::Blur)：不再引用静态 SVG，只保留 CSS 背景模糊与涂层。
-/// - [`Solid`](Self::Solid)：关掉库内所有后景滤镜与顶部雾帘，改用不透明面。
-///
-/// 选中的档位之上还有三层兜底：系统「减少透明度」、引擎不支持 `backdrop-filter`、
-/// 局部的 `data-gd-solid`。它们只会让效果更弱，不会更强。
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum GlassEffects {
-    #[default]
-    Auto,
-    Blur,
-    Solid,
-}
-
-impl GlassEffects {
-    /// 设置项与 localStorage 用的稳定值。**改名等于让所有人已保存的偏好失效**。
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Blur => "blur",
-            Self::Solid => "solid",
-        }
-    }
-
-    /// 解析稳定值。非法值返回 `None` —— 调用方应保持原状，而不是悄悄回退到默认。
-    pub fn from_value(value: &str) -> Option<Self> {
-        match value {
-            "auto" => Some(Self::Auto),
-            "blur" => Some(Self::Blur),
-            "solid" => Some(Self::Solid),
-            _ => None,
-        }
-    }
-}
+pub use glass_core::tokens::GlassEffects;
 
 /// 档位写在文档根上，CSS 只认这个属性（`effects.css` 与 63-glass-svg 的门控都读它）。
 const EFFECTS_ATTRIBUTE: &str = "data-gd-effects";

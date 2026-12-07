@@ -1,33 +1,6 @@
+pub use glass_core::theme::ThemeMode;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
-
-/// 主题模式。`System` 跟随 `prefers-color-scheme`。
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub enum ThemeMode {
-    Light,
-    Dark,
-    #[default]
-    System,
-}
-
-impl ThemeMode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Light => "light",
-            Self::Dark => "dark",
-            Self::System => "system",
-        }
-    }
-
-    /// 单按钮三态轮换顺序：浅色 → 深色 → 跟随系统 → 浅色。
-    pub const fn next(self) -> Self {
-        match self {
-            Self::Light => Self::Dark,
-            Self::Dark => Self::System,
-            Self::System => Self::Light,
-        }
-    }
-}
 
 /// 全局主题。只写 CSS 变量与根属性，不产生任何样式规则。
 #[derive(Clone, Copy, Debug)]
@@ -168,78 +141,17 @@ fn prefers_dark() -> bool {
         .unwrap_or(false)
 }
 
-fn hex_rgb(hex: &str) -> (u8, u8, u8) {
-    let h = hex.trim().trim_start_matches('#');
-    let full = if h.len() == 3 {
-        h.chars().flat_map(|c| [c, c]).collect::<String>()
-    } else {
-        h.to_string()
-    };
-    let n = u32::from_str_radix(&full, 16).unwrap_or(0x0a84ff);
-    (
-        ((n >> 16) & 255) as u8,
-        ((n >> 8) & 255) as u8,
-        (n & 255) as u8,
-    )
-}
-
-fn mix((r, g, b): (u8, u8, u8), (r2, g2, b2): (u8, u8, u8), t: f32) -> (u8, u8, u8) {
-    let f = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
-    (f(r, r2), f(g, g2), f(b, b2))
-}
-
-fn rgb((r, g, b): (u8, u8, u8)) -> String {
-    format!("rgb({r} {g} {b})")
-}
-
-fn rgba((r, g, b): (u8, u8, u8), a: f32) -> String {
-    format!("rgb({r} {g} {b} / {a})")
-}
-
-fn luminance((r, g, b): (u8, u8, u8)) -> f32 {
-    let f = |v: u8| {
-        let s = v as f32 / 255.0;
-        if s <= 0.03928 {
-            s / 12.92
-        } else {
-            ((s + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
-}
-
 fn apply_accent(style: &web_sys::CssStyleDeclaration, hex: &str, resolved: &str) {
-    let base = hex_rgb(hex);
-    let adjusted = if resolved == "dark" {
-        mix(base, (255, 255, 255), 0.06)
-    } else {
-        mix(base, (0, 0, 0), 0.10)
-    };
-    let hover = if resolved == "dark" {
-        mix(base, (255, 255, 255), 0.16)
-    } else {
-        mix(base, (0, 0, 0), 0.22)
-    };
-
-    let _ = style.set_property("--accent", &rgb(adjusted));
-    let _ = style.set_property("--accent-hover", &rgb(hover));
+    let palette = glass_core::theme::derive_accent_palette(hex, resolved == "dark");
+    let _ = style.set_property("--accent", &palette.accent.to_css_rgb());
+    let _ = style.set_property("--accent-hover", &palette.accent_hover.to_css_rgb());
+    let _ = style.set_property("--accent-soft", &palette.accent_soft.to_css_rgba());
+    let _ = style.set_property("--accent-ring", &palette.accent_ring.to_css_rgba());
     let _ = style.set_property(
-        "--accent-soft",
-        &rgba(base, if resolved == "dark" { 0.22 } else { 0.12 }),
+        "--accent-rgb",
+        &format!("{} {} {}", palette.base.r, palette.base.g, palette.base.b),
     );
-    let _ = style.set_property(
-        "--accent-ring",
-        &rgba(base, if resolved == "dark" { 0.48 } else { 0.36 }),
-    );
-    let _ = style.set_property("--accent-rgb", &format!("{} {} {}", base.0, base.1, base.2));
-    let _ = style.set_property(
-        "--text-on-accent",
-        if luminance(base) > 0.62 {
-            "#1d1d1f"
-        } else {
-            "#ffffff"
-        },
-    );
+    let _ = style.set_property("--text-on-accent", &palette.text_on_accent.to_hex());
 }
 
 #[cfg(test)]

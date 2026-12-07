@@ -6,16 +6,7 @@ use wasm_bindgen::JsValue;
 
 use crate::base::icon::{Icon, IconName};
 
-/* ==========================================================================
-   颜色模型（hex ↔ rgb ↔ hsv）
-
-   不加依赖：转换一共三十行，引入 `palette` 这种库反而要自己处理色空间与
-   版本漂移。这里只做 sRGB，`#rrggbbaa` 的 alpha 用 0..1 的 f64 存。
-
-   为什么内部存 HSV 而不是 RGB：SV 面板拖动时色相必须**保持不动**。若每次都
-   从 RGB 反推色相，亮度/饱和度归零（黑、灰、白）时色相信息就丢了，再把滑块
-   拖回来会变成红色。HSV 是编辑器需要的坐标系，hex 只是它的序列化形式。
-   ========================================================================== */
+pub use glass_core::theme::{hex_to_rgb, normalize_hex};
 
 /// 编辑器内部状态：色相 0..360、饱和度/亮度 0..1、不透明度 0..1。
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -26,164 +17,64 @@ struct ColorState {
     a: f64,
 }
 
+impl From<ColorState> for glass_core::theme::ColorState {
+    fn from(c: ColorState) -> Self {
+        Self { h: c.h, s: c.s, v: c.v, a: c.a }
+    }
+}
+
+impl From<glass_core::theme::ColorState> for ColorState {
+    fn from(c: glass_core::theme::ColorState) -> Self {
+        Self { h: c.h, s: c.s, v: c.v, a: c.a }
+    }
+}
+
 impl ColorState {
-    /// 由 8 位通道构造。`prev` 只提供「灰阶时沿用哪个色相」。
     fn of(r: u8, g: u8, b: u8, a: f64, prev: Option<ColorState>) -> Self {
-        let (h, s, v) = rgb_to_hsv(r, g, b);
-        let h = if s <= 0.0 {
-            prev.map(|p| p.h).unwrap_or(h)
-        } else {
-            h
-        };
-        Self {
-            h,
-            s,
-            v,
-            a: a.clamp(0.0, 1.0),
-        }
+        glass_core::theme::ColorState::of(r, g, b, a, prev.map(Into::into)).into()
     }
 
-    /// 解析 `#rgb` / `#rgba` / `#rrggbb` / `#rrggbbaa`；没有 alpha 位时按 1 处理。
     fn from_text(text: &str) -> Option<Self> {
-        let (r, g, b, a) = parse_hex(text)?;
-        Some(Self::of(r, g, b, a.unwrap_or(1.0), None))
+        glass_core::theme::ColorState::from_text(text).map(Into::into)
     }
 
     fn rgb(&self) -> (u8, u8, u8) {
-        hsv_to_rgb(self.h, self.s, self.v)
+        let c = glass_core::theme::ColorState::from(*self).rgb();
+        (c.r, c.g, c.b)
     }
 
-    /// 无 alpha 时输出 `#rrggbb`，有 alpha 时输出 `#rrggbbaa` —— 值形状是契约，
-    /// 调用方不该因为「拖了一下透明度条」就被迫处理两种长度。
     fn hex(&self) -> String {
-        let (r, g, b) = self.rgb();
-        let a8 = (self.a.clamp(0.0, 1.0) * 255.0).round() as u8;
-        if a8 == 255 {
-            format!("#{r:02x}{g:02x}{b:02x}")
-        } else {
-            format!("#{r:02x}{g:02x}{b:02x}{a8:02x}")
-        }
+        glass_core::theme::ColorState::from(*self).hex()
     }
 
     fn hex_rgb(&self) -> String {
-        let (r, g, b) = self.rgb();
-        format!("#{r:02x}{g:02x}{b:02x}")
+        glass_core::theme::ColorState::from(*self).hex_rgb()
     }
 
-    /// 可以直接进 style 的颜色串。通道之间用空格写法：`rgb(0 122 255 / 0.5)`
-    /// 是 CSS Color 4 的形式，Chromium 一直支持，且不需要拼逗号分支。
     fn css(&self) -> String {
-        let (r, g, b) = self.rgb();
-        format!("rgb({r} {g} {b} / {:.3})", self.a.clamp(0.0, 1.0))
+        glass_core::theme::ColorState::from(*self).css()
     }
 
     fn alpha_pct(&self) -> i32 {
-        (self.a.clamp(0.0, 1.0) * 100.0).round() as i32
+        glass_core::theme::ColorState::from(*self).alpha_pct()
     }
 
-    /// 两个状态在 8 位通道/1% 透明度上等价。外部值回流时用它判「是不是我自己
-    /// 发出去的」，否则每次上报都会被 echo 回来、把拖拽中的 h 重置掉。
     fn same(&self, other: ColorState) -> bool {
-        self.rgb() == other.rgb() && (self.a - other.a).abs() < 0.01
+        glass_core::theme::ColorState::from(*self).same(other.into())
     }
 
-    /// 灰阶（s == 0）没有色相，沿用上一次的 —— 否则拖到黑再拖回来会变红。
     fn keep_hue(self, prev: ColorState) -> Self {
-        if self.s <= 0.0 && prev.s > 0.0 {
-            Self { h: prev.h, ..self }
-        } else {
-            self
-        }
+        glass_core::theme::ColorState::from(self)
+            .keep_hue(prev.into())
+            .into()
     }
 }
 
 fn parse_hex(text: &str) -> Option<(u8, u8, u8, Option<f64>)> {
-    let body = text.trim().strip_prefix('#')?;
-    if body.is_empty() || !body.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let nib = |c: char| c.to_digit(16).unwrap_or(0) as u8;
-    let byte = |i: usize| u8::from_str_radix(&body[i..i + 2], 16).unwrap_or(0);
-    let mut it = body.chars();
-    match body.len() {
-        3 => Some((
-            nib(it.next()?) * 17,
-            nib(it.next()?) * 17,
-            nib(it.next()?) * 17,
-            None,
-        )),
-        4 => Some((
-            nib(it.next()?) * 17,
-            nib(it.next()?) * 17,
-            nib(it.next()?) * 17,
-            Some(nib(it.next()?) as f64 / 15.0),
-        )),
-        6 => Some((byte(0), byte(2), byte(4), None)),
-        8 => Some((
-            byte(0),
-            byte(2),
-            byte(4),
-            Some(byte(6) as f64 / 255.0),
-        )),
-        _ => None,
-    }
-}
-
-/// 解析十六进制颜色并返回 8 位通道。给「只想知道 rgb」的调用方用（画廊里
-/// 的实时读数就是它），解析失败返回 `None`。
-pub fn hex_to_rgb(text: &str) -> Option<(u8, u8, u8)> {
-    parse_hex(text).map(|(r, g, b, _)| (r, g, b))
-}
-
-/// 规范化十六进制写法：`#ABC` → `#aabbcc`，带 alpha 的保留 alpha。
-/// 解析不了就原样回显 —— 显示层不该因为一个怪值变成空白。
-pub fn normalize_hex(text: &str) -> String {
-    ColorState::from_text(text)
-        .map(|c| c.hex())
-        .unwrap_or_else(|| text.trim().to_string())
-}
-
-fn rgb_to_hsv(r: u8, g: u8, b: u8) -> (f64, f64, f64) {
-    let (r, g, b) = (r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0);
-    let max = r.max(g).max(b);
-    let min = r.min(g).min(b);
-    let d = max - min;
-    let h = if d <= 0.0 {
-        0.0
-    } else if max == r {
-        (((g - b) / d) % 6.0) * 60.0
-    } else if max == g {
-        ((b - r) / d + 2.0) * 60.0
-    } else {
-        ((r - g) / d + 4.0) * 60.0
-    };
-    let h = if h < 0.0 { h + 360.0 } else { h };
-    let s = if max <= 0.0 { 0.0 } else { d / max };
-    (h, s, max)
-}
-
-fn hsv_to_rgb(h: f64, s: f64, v: f64) -> (u8, u8, u8) {
-    let h = ((h % 360.0) + 360.0) % 360.0;
-    let s = s.clamp(0.0, 1.0);
-    let v = v.clamp(0.0, 1.0);
-    let c = v * s;
-    let x = c * (1.0 - (((h / 60.0) % 2.0) - 1.0).abs());
-    let m = v - c;
-    let (r, g, b) = if h < 60.0 {
-        (c, x, 0.0)
-    } else if h < 120.0 {
-        (x, c, 0.0)
-    } else if h < 180.0 {
-        (0.0, c, x)
-    } else if h < 240.0 {
-        (0.0, x, c)
-    } else if h < 300.0 {
-        (x, 0.0, c)
-    } else {
-        (c, 0.0, x)
-    };
-    let to8 = |v: f64| ((v + m) * 255.0).round().clamp(0.0, 255.0) as u8;
-    (to8(r), to8(g), to8(b))
+    glass_core::theme::parse_hex(text).map(|c| {
+        let has_alpha = text.trim().strip_prefix('#').is_some_and(|b| b.len() == 4 || b.len() == 8);
+        (c.r, c.g, c.b, has_alpha.then_some(c.a))
+    })
 }
 
 /* ==========================================================================

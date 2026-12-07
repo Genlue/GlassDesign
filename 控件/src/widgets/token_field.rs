@@ -5,15 +5,7 @@ use wasm_bindgen::JsCast;
 use crate::base::icon::{Icon, IconName};
 use crate::base::id::next_id;
 
-/// 按分隔符切开一段文本。中英文标点都算 —— 输入法上屏的「，」不会走 keydown，
-/// 只能在值里认，所以这里是唯一的真相。
-fn split_tokens(raw: &str) -> Vec<String> {
-    raw.split(|c: char| matches!(c, ',' | ';' | '，' | '；' | '\n' | '\r'))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect()
-}
+use glass_core::inputs::split_tokens;
 
 /// 令牌输入：一个会换行的输入框，已确认的 token 在左，正在敲的文字在右。
 ///

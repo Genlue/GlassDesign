@@ -1,0 +1,4 @@
+module GlassCoreFFI {
+    header "GlassCoreFFI.h"
+    export *
+}

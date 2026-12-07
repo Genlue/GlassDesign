@@ -3,30 +3,7 @@ use leptos::prelude::*;
 use crate::base::i18n::{fill, t};
 use crate::base::icon::{Icon, IconName};
 
-fn window_pages(current: u32, total: u32) -> Vec<Option<u32>> {
-    if total <= 7 {
-        return (1..=total).map(Some).collect();
-    }
-    let mut set = std::collections::BTreeSet::new();
-    set.insert(1);
-    set.insert(total);
-    for d in -1i32..=1 {
-        let p = current as i32 + d;
-        if p >= 1 && p <= total as i32 {
-            set.insert(p as u32);
-        }
-    }
-    let mut out = Vec::new();
-    let mut prev = 0;
-    for p in set {
-        if p > prev + 1 {
-            out.push(None);
-        }
-        out.push(Some(p));
-        prev = p;
-    }
-    out
-}
+use glass_core::collections::window_pages;
 
 #[component]
 pub fn Pagination(

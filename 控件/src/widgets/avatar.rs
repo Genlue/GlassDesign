@@ -39,23 +39,7 @@ impl AvatarStatus {
     }
 }
 
-pub(crate) fn initials(name: &str) -> String {
-    let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let first = trimmed.chars().next().unwrap_or(' ');
-    if (first as u32) >= 0x3400 {
-        return first.to_string();
-    }
-    let mut out = String::new();
-    for word in trimmed.split_whitespace().take(2) {
-        if let Some(c) = word.chars().next() {
-            out.extend(c.to_uppercase());
-        }
-    }
-    out
-}
+pub(crate) use glass_core::inputs::initials;
 
 #[component]
 pub fn Avatar(

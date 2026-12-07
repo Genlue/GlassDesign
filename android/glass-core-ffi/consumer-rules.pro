@@ -1,0 +1,4 @@
+-keep class com.glassdesign.ffi.** { *; }
+-keep class com.sun.jna.** { *; }
+-keepclassmembers class * extends com.sun.jna.Structure { <fields>; }
+-keepclassmembers class * implements com.sun.jna.Callback { <methods>; }

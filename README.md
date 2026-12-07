@@ -1,76 +1,89 @@
 # GlassDesign
 
-Windows 桌面界面库：**Tauri 2 + Rust + Leptos（CSR）+ 构建期预计算的液态玻璃**。仓库本身即可作为依赖源，用 git tag 声明引用（写法见 [`docs/05-接入手册.md`](docs/05-接入手册.md)）；也可以整个仓库当作参考实现。
+**统一设计语言，各平台原生实现，保持体验一致的跨平台设计系统**，现已覆盖 **Windows**、**macOS** 与 **Android** 三端：
 
-界面用 `view!` 拼，运行时不碰 DOM、不碰测量、不注入 JavaScript。玻璃的模糊与折射全部在构建期算成静态 SVG filter，运行期只剩一条 `backdrop-filter`。
+- **统一真源**：由 [`spec/design-tokens.json`](spec/design-tokens.json) + `crates/glass-core`（零依赖纯 Rust 核心）统一输出色板、动态强调色对比度、20 项液态玻璃光学参数、超椭圆连续圆角、日期/选区/虚拟化/表格/浮层栈/媒体引擎，并通过 `crates/glass-ffi`（UniFFI 0.28.3）向 Swift 与 Kotlin 提供一致逻辑。
+- **Windows**：保留现有 **Tauri 2 + Rust + Leptos（CSR）+ WASM + 构建期预计算静态 SVG 滤镜** 控件库（`控件/`、`host/`、`web/`、`应用/`、`template/`），完全向后兼容既有 props、CSS 变量与 `data-*` 契约。
+- **macOS**：原生 **SwiftUI**（`macos/`），遵循 macOS 27 Golden Gate 交互语法与克制 Liquid Glass（`NavigationSplitView`、`.inspector`、原生 `.glassEffect` + macOS 14–15 Material 优雅降级）。
+- **Android**：原生 **Kotlin + Jetpack Compose**（`android/`），结合 **`Kyant0/AndroidLiquidGlass` (`io.github.kyant0:backdrop:1.0.6`)**、**`io.github.kyant0:capsule:2.1.2`** 与 **`GlassCrystalEffects` 晶莹光学引擎（Aria 悬浮胶囊底栏 + 悬浮胶囊顶栏 & 渐进模糊顶纱 + 7 带色散透镜 + 重力倾角描边）**，支持 API 31–32 RenderEffect 模糊及 API ≤ 30 / 高对比度实体回退，全面适配 `48dp` 触控热区、Edge-to-Edge 与平板分栏。
 
 ---
 
-## 四个目录 = 四层
+## 仓库分层架构
 
-| 目录 | 角色 | 谁能依赖谁 |
+| 目录 | 平台 / 角色 | 职责与说明 |
 |---|---|---|
-| `控件/` | **界面库本体**，crate `glass-design` | 只依赖自己 `Cargo.toml` 里的 crates |
-| `host/` | 宿主胶水，crate `glass-design-host`：窗口壳层与壁纸接线 | 只依赖 tauri，不依赖 `控件/` |
-| `应用/` | 使用者：`ui/` 画廊（wasm）、`src-tauri/` 宿主 | 依赖 `控件/`、`host/` 与 `scripts/` 的产物 |
-| `scripts/` | 构建期工具：CSS、贴图、图标、打包、截图 | 只读 `控件/`，写它的产物 |
-
-依赖是单向的：`scripts → 控件 ← 应用 → host`。`控件/` 不许反向依赖任何东西——它整个文件夹拷进别的项目就能用。
+| [`spec/design-tokens.json`](spec/design-tokens.json) | 跨平台规范真源 | 41 语义色令牌、8 强调色预设、排版/间距/圆角/动效与 8 个玻璃表面定义 |
+| [`crates/glass-core`](crates/glass-core) | 纯 Rust 核心（15 模块） | 光学位移场、WCAG 色板派生、Hinnant 日历、选区、虚拟窗口、浮层栈与图标 |
+| [`crates/glass-ffi`](crates/glass-ffi) | UniFFI 0.28.3 桥接 | 导出 14 Enum / 35 Record / 2 Mutex Object / 81 函数供 Swift 与 Kotlin 调用 |
+| [`控件/`](控件) | **Windows / Web**（`glass-design`） | Leptos WASM 控件库本体，依赖 `glass-core`，自带静态 SVG 滤镜与 CSS |
+| [`host/`](host) & [`应用/`](应用) | **Windows** 桌面与画廊 | `glass-design-host` Tauri 壳层与 Leptos 九分区画廊（含实时光学调节） |
+| [`web/`](web) & [`template/`](template) | JS 宿主与项目模板 | 独立浏览器挂载包 `glass-web` 与 `cargo-generate` 脚手架 |
+| [`macos/`](macos) | **macOS**（SwiftPM 工程） | `GlassCoreFFI`、`GlassCore`、`GlassDesign`（SwiftUI）、`GlassDesignGallery`、`GlassDesignTests` |
+| [`android/`](android) | **Android**（Gradle 工程） | `:glass-core-ffi`（UniFFI + 预览兜底）、`:glass-design`（Compose + Backdrop）、`:glass-gallery` |
+| [`scripts/`](scripts) | 生成与构建流水线 | `build-tokens.mjs`（三端同步）、`build-{optics,glass,css}.mjs`、`build-{macos,android}-ffi.*` |
 
 ```text
-GlassDesign/
-├── 控件/                         ← 库本体（也能整目录拷走）
-│   ├── Cargo.toml                  crate glass-design
-│   ├── src/
-│   │   ├── base/                   install / theme / overlay / anchor / virtual_window / icon / i18n
-│   │   ├── layout/                 shell / toolbar / surfaces / glass_panel
-│   │   └── widgets/                104 个公开组件，一个文件一族
-│   ├── css/
-│   │   ├── src/                    tokens · optics · base · layout + components/（64 个分区）
-│   │   └── glass.css               展开后的单文件（build-css 生成）
-│   └── assets/glass-defs.svg       预计算位移/高光贴图 + 静态 filter
-├── 应用/
-│   ├── ui/                        Leptos 画廊（九个分区，含「调节」）
-│   └── src-tauri/                 无边框窗口 + 宿主壳层
-├── host/                          宿主胶水 crate（窗口壳层 / 壁纸接线）
-├── scripts/                       构建与验证工具（见 docs/03）
-├── docs/                          四篇：架构 / 组件契约 / 构建验证 / 作为库分发
-├── template/                      cargo-generate 模板（三步起一个新项目）
-├── index.html                     ★ 双击即用的单文件预览（wasm 内联，1.42 MB）
-└── index-static.html              只读快照（无 JS，仅比对版式）
+spec/design-tokens.json + scripts/glass/glass-schema.js + 控件/src/base/icon.rs
+   │
+   ├── node scripts/build-tokens.mjs
+   │      ├──▶ crates/glass-core/src/generated_tokens.rs
+   │      ├──▶ macos/Sources/GlassDesign/Tokens/GeneratedTokens.swift
+   │      └──▶ android/glass-design/src/main/kotlin/com/glassdesign/tokens/GeneratedTokens.kt
+   │
+   ▼
+crates/glass-core（纯 Rust 核心）
+   ├──▶ 控件/（glass-design）──▶ 应用/ui · 应用/src-tauri · web/
+   └──▶ crates/glass-ffi（UniFFI 0.28.3）
+           ├──▶ macos/Sources/{GlassCore,GlassDesign,GlassDesignGallery} + Tests
+           └──▶ android/{glass-core-ffi,glass-design,glass-gallery}
 ```
 
 ---
 
-## JavaScript 宿主
+## 快速构建指引
 
-不使用 Leptos 应用壳的前端可以通过 [glass-web](web/README.md) 直接挂载 GlassDesign 控件。Windows 构建脚本为 `.\scripts\build-web.ps1 -OutDir <目录>`。
+> 各端详尽工具链安装与验收清单见 [`docs/08-FFI与构建指南.md`](docs/08-FFI与构建指南.md)。
 
-## 三分钟跑起来
+### 1. 跨平台令牌同步与 Rust 核心验证
 
 ```sh
-# 1. 样式与材质（构建期一次性计算）
+node scripts/build-tokens.mjs
+cargo test -p glass-core -p glass-ffi -p glass-design --lib
+```
+
+### 2. Windows（Tauri 2 + Leptos WASM）
+
+```sh
+# 样式与预计算玻璃贴图（修改 spec 或光学/CSS 后运行）
 node scripts/build-optics.mjs
 node scripts/build-glass.mjs
 node scripts/build-css.mjs
 
-# 2. wasm（release 默认带 24 MB 符号名，两个 --remove-* 不能省）
+# 画廊 WASM 与宿主
 cargo build -p glass-design-gallery --target wasm32-unknown-unknown --release
 wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section \
   --out-dir 应用/ui/dist target/wasm32-unknown-unknown/release/glass_design_gallery.wasm
-
-# 3. 看
-node scripts/preview.mjs                 # http://127.0.0.1:8777 —— 热改热看
-# 或者打包成单文件，双击就能点：
-wasm-bindgen --target no-modules --no-typescript --remove-name-section --remove-producers-section \
-  --out-name gd --out-dir 应用/ui/dist/nm target/wasm32-unknown-unknown/release/glass_design_gallery.wasm
-node scripts/build-standalone.mjs        # → index.html
-
-# 4. 宿主
-cargo build -p glass-design-app && ./target/debug/glass-design-app.exe
+node scripts/preview.mjs                 # http://127.0.0.1:8777
+cargo build -p glass-design-app
 ```
 
-只需改样式时，跑第 1、3 步就够（第 3 步要分别重跑两次 wasm-bindgen 与 standalone）。
+### 3. macOS（SwiftUI · 需 macOS + Xcode）
+
+```sh
+./scripts/build-macos-ffi.sh --test     # 构建 Universal libglass_ffi.a / XCFramework 并运行 swift test
+cd macos && swift run GlassDesignGallery
+```
+
+### 4. Android（Jetpack Compose + Backdrop · 需 Android NDK + JDK/SDK）
+
+```powershell
+# 1. 编译 ARM64 / ARMv7 / x86_64 JNI .so 并同步 UniFFI Kotlin 绑定
+./scripts/build-android-ffi.ps1         # Linux/macOS 请使用 ./scripts/build-android-ffi.sh
+
+# 2. 运行 Compose 单测与构建画廊 APK（需已配置 Android SDK 36 / JDK 17 / Gradle 8.14+，或先执行 gradle wrapper）
+cd android && gradle :glass-core-ffi:test :glass-design:test :glass-gallery:assembleDebug --no-daemon
+```
 
 ---
 
@@ -133,27 +146,25 @@ pub fn start() { bootstrap(App); }
 
 | 文档 | 回答什么 |
 |---|---|
-| [`docs/01-架构.md`](docs/01-架构.md) | 七条链怎么咬合：材质 / 主题 / 浮层 / 虚拟化 / 焦点 / 状态 / 文案 |
-| [`docs/02-组件契约.md`](docs/02-组件契约.md) | 对外承诺什么：props、受控、插槽、浮层、主题、材质档、104 个组件与各自边界 |
-| [`docs/03-构建与验证.md`](docs/03-构建与验证.md) | 怎么构建、产物是什么、怎么验证没弄坏、出问题查哪里 |
-| [`docs/04-作为库分发.md`](docs/04-作为库分发.md) | 维护者向：将来真要对外发布时的流程、semver 与 0.x 双版本共存风险（当前未发布，不必看） |
-| [`docs/05-接入手册.md`](docs/05-接入手册.md) | **新会话先读这份**：从零接入、页面骨架、材质档位、宿主接线、排障，自包含 |
-| [`控件/README.md`](控件/README.md) | 库的四种引用方式与 API 概览 |
+| [`docs/01-架构.md`](docs/01-架构.md) | 跨平台共享核心 + Windows 七条渲染链 |
+| [`docs/02-组件契约.md`](docs/02-组件契约.md) | 对外承诺什么：props、受控、插槽、浮层、主题、材质档、组件与各自边界 |
+| [`docs/03-构建与验证.md`](docs/03-构建与验证.md) | Windows 侧怎么构建、产物是什么、怎么验证没弄坏 |
+| [`docs/04-作为库分发.md`](docs/04-作为库分发.md) | 维护者向：将来真要对外发布时的流程与 semver（当前未发布，不必看） |
+| [`docs/05-接入手册.md`](docs/05-接入手册.md) | Windows 接入从零指南：页面骨架、材质档位、宿主接线与排障 |
+| [`docs/06-跨平台设计规范.md`](docs/06-跨平台设计规范.md) | 统一设计令牌、20 项玻璃光学模型、无障碍对比度与跨端交互原则 |
+| [`docs/07-平台适配矩阵.md`](docs/07-平台适配矩阵.md) | Windows / macOS 27 Golden Gate / Android Jetpack Compose 组件与交互对照表 |
+| [`docs/08-FFI与构建指南.md`](docs/08-FFI与构建指南.md) | `glass-core`、`glass-ffi` (UniFFI)、`build-tokens.mjs` 与三端构建验收流程 |
+| [`控件/README.md`](控件/README.md) | Windows 控件库的四种引用方式与 API 概览 |
 
 ---
 
-## 当前产物
+## 当前概览
 
 | 项 | 值 |
 |---|---|
-| 版本 | `glass-design` 0.13.0 / `glass-design-host` 0.9.0 |
-| 公开组件 | 104 个（`#[component]` 共 106 处，2 个为 `pub(crate)` / 私有，全部从 `prelude` 导出） |
-| CSS | `tokens / optics / base / layout` + 64 个分区（63 个参与合并，`glass.css` 313 KB） |
-| 材质档位 | 11 档 + `Auto` 兜底 |
-| 图标 | 97 个（24 视框，线宽由 `--ic-stroke` 控制） |
-| wasm | 3.42 MB（gzip 1.01 MB）+ 胶水 66 KB |
-| 发布包 | 84 个文件，1.3 MiB；压缩 405.5 KiB（`cargo package --list` 实测） |
-| 单文件预览 | `index.html` 1.42 MB（wasm gzip + base64 内联，`file://` 可跑） |
-| 只读快照 | `index-static.html` 712 KB（九个分区可切，控件冻结） |
-| 单测 | `cargo test -p glass-design --lib` → 30 passed |
-| 平台 | Windows / WebView2（macOS、Linux 只承诺可用 + CSS 兜底） |
+| 版本 | `glass-core` 0.13.0 / `glass-ffi` 0.13.0 / `glass-design` 0.13.0 / `glass-design-host` 0.9.0 |
+| 覆盖平台 | Windows（Tauri 2 + Leptos WASM） · macOS（SwiftUI Golden Gate） · Android（Compose + Kyant0 Backdrop） |
+| Windows 控件 | 通过 `prelude` 统一导出公开组件（共 120 处 `#[component]` 定义，含内部子组件） |
+| 玻璃体系 | 8 个统一光学表面；Windows 端 12 档预烘 SVG 贴图 + `Auto` 兜底 |
+| 矢量图标 | 97 个基础图标 + 11 个媒体图标（24×24 视框，由 `glass-core` 单源分发至三端） |
+| UniFFI 导出 | 14 Enum / 35 Record / 2 Mutex Object / 81 导出函数 (`uniffi 0.28.3`) |

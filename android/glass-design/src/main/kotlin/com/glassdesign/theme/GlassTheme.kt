@@ -1,0 +1,428 @@
+package com.glassdesign.theme
+
+import android.content.Context
+import android.os.Build
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import com.glassdesign.ffi.FfiGlassOptics
+import com.glassdesign.ffi.FfiGlassTierSpec
+import com.glassdesign.ffi.FfiLocale
+import com.glassdesign.ffi.FfiRgba
+import com.glassdesign.ffi.FfiStrings
+import com.glassdesign.ffi.GlassCoreBridge
+import com.glassdesign.glass.SurfaceKind
+import com.glassdesign.tokens.GlassGeneratedTokens
+import com.kyant.backdrop.Backdrop
+
+@Immutable
+data class GlassAccentPreset(
+    val id: String,
+    val name: String,
+    val nameZh: String,
+    val hex: String,
+    val color: Color,
+)
+
+@Immutable
+data class GlassColors(
+    val isDark: Boolean,
+    val glassRgb: Color,
+    val scrim: Color,
+    val surfaceWindow: Color,
+    val surfaceContent: Color,
+    val surfaceElevated: Color,
+    val surfaceSunken: Color,
+    val surfaceCard: Color,
+    val surfaceCardHover: Color,
+    val surfaceWell: Color,
+    val surfaceControl: Color,
+    val surfaceControlHover: Color,
+    val surfaceControlActive: Color,
+    val surfaceControlSolid: Color,
+    val surfaceSelection: Color,
+    val surfaceSelectionStrong: Color,
+    val surfaceHover: Color,
+    val surfaceNavSelected: Color,
+    val surfaceNavCard: Color,
+    val surfaceNavCardHover: Color,
+    val navRing: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textTertiary: Color,
+    val textQuaternary: Color,
+    val textOnAccent: Color,
+    val textGlass1: Color,
+    val textGlass2: Color,
+    val textGlass3: Color,
+    val textGlass4: Color,
+    val line: Color,
+    val lineSoft: Color,
+    val lineStrong: Color,
+    val lineHighlight: Color,
+    val accent: Color,
+    val accentHover: Color,
+    val accentSoft: Color,
+    val accentRing: Color,
+    val danger: Color,
+    val dangerSoft: Color,
+    val warning: Color,
+    val success: Color,
+    val wallpaperStops: List<Color>,
+)
+
+@Immutable
+data class GlassOpticsRegistry(
+    val surfaces: Map<SurfaceKind, FfiGlassOptics> = defaultSurfaces(),
+    val globalWeight: Float = 1.0f,
+    val shadowMultiplier: Float = 1.0f,
+    val iconStrokeWidth: Float = GlassGeneratedTokens.Metrics.ICON_STROKE_WIDTH,
+    val topVeilHeight: Dp = 64.dp,
+    val glassIntensity: Float = 1.0f,
+    val cornerTrackSmooth: Boolean = true,
+) {
+    fun opticsFor(surface: SurfaceKind): FfiGlassOptics =
+        surfaces[surface] ?: GlassCoreBridge.opticsForSurface(surface.toFfi())
+
+    fun tierFor(surface: SurfaceKind): FfiGlassTierSpec =
+        GlassCoreBridge.tierForSurface(surface.toFfi())
+
+    fun withSurfaceOptics(surface: SurfaceKind, optics: FfiGlassOptics): GlassOpticsRegistry {
+        val normalized = GlassCoreBridge.normalizeOptics(optics)
+        return copy(surfaces = surfaces + (surface to normalized))
+    }
+
+    companion object {
+        fun defaultSurfaces(): Map<SurfaceKind, FfiGlassOptics> =
+            SurfaceKind.entries.associateWith { GlassCoreBridge.opticsForSurface(it.toFfi()) }
+
+        fun default(): GlassOpticsRegistry = GlassOpticsRegistry(surfaces = defaultSurfaces())
+    }
+}
+
+@Immutable
+data class GlassStrings(
+    val raw: FfiStrings,
+) {
+    fun fill(template: String, vararg pairs: Pair<String, String>): String =
+        GlassCoreBridge.fill(template, *pairs)
+}
+
+private fun FfiRgba.toComposeColor(): Color = Color(
+    red = r.toInt(),
+    green = g.toInt(),
+    blue = b.toInt(),
+    alpha = (a.coerceIn(0.0, 1.0) * 255.0).toInt(),
+)
+
+fun buildGlassColors(isDark: Boolean, accentHex: String): GlassColors {
+    val tokens = GlassCoreBridge.colorTokens(isDark)
+    val palette = GlassCoreBridge.deriveAccentPalette(accentHex, isDark)
+    val accentColor = palette.accent.toComposeColor()
+    val baseStops = if (isDark) {
+        listOf(Color(0xFF12141E), Color(0xFF171926), Color(0xFF14151E))
+    } else {
+        listOf(Color(0xFFE7EDF6), Color(0xFFEFF2F7), Color(0xFFEAEEF5))
+    }
+    val tintStrength = if (isDark) 0.14f else 0.09f
+    val wallpaperStops = listOf(
+        lerp(baseStops[0], accentColor, tintStrength),
+        lerp(baseStops[1], accentColor, tintStrength * 0.45f),
+        lerp(baseStops[2], accentColor, tintStrength * 0.85f),
+    )
+    return GlassColors(
+        isDark = isDark,
+        glassRgb = Color(
+            red = tokens.glassRgb.r.toInt(),
+            green = tokens.glassRgb.g.toInt(),
+            blue = tokens.glassRgb.b.toInt(),
+        ),
+        scrim = tokens.scrim.toComposeColor(),
+        surfaceWindow = tokens.surfaceWindow.toComposeColor(),
+        surfaceContent = tokens.surfaceContent.toComposeColor(),
+        surfaceElevated = tokens.surfaceElevated.toComposeColor(),
+        surfaceSunken = tokens.surfaceSunken.toComposeColor(),
+        surfaceCard = tokens.surfaceCard.toComposeColor(),
+        surfaceCardHover = tokens.surfaceCardHover.toComposeColor(),
+        surfaceWell = tokens.surfaceWell.toComposeColor(),
+        surfaceControl = tokens.surfaceControl.toComposeColor(),
+        surfaceControlHover = tokens.surfaceControlHover.toComposeColor(),
+        surfaceControlActive = tokens.surfaceControlActive.toComposeColor(),
+        surfaceControlSolid = tokens.surfaceControlSolid.toComposeColor(),
+        surfaceSelection = tokens.surfaceSelection.toComposeColor(),
+        surfaceSelectionStrong = tokens.surfaceSelectionStrong.toComposeColor(),
+        surfaceHover = tokens.surfaceHover.toComposeColor(),
+        surfaceNavSelected = tokens.surfaceNavSelected.toComposeColor(),
+        surfaceNavCard = tokens.surfaceNavCard.toComposeColor(),
+        surfaceNavCardHover = tokens.surfaceNavCardHover.toComposeColor(),
+        navRing = tokens.navRing.toComposeColor(),
+        textPrimary = tokens.textPrimary.toComposeColor(),
+        textSecondary = tokens.textSecondary.toComposeColor(),
+        textTertiary = tokens.textTertiary.toComposeColor(),
+        textQuaternary = tokens.textQuaternary.toComposeColor(),
+        textOnAccent = Color(
+            red = palette.textOnAccent.r.toInt(),
+            green = palette.textOnAccent.g.toInt(),
+            blue = palette.textOnAccent.b.toInt(),
+        ),
+        textGlass1 = tokens.textGlass1.toComposeColor(),
+        textGlass2 = tokens.textGlass2.toComposeColor(),
+        textGlass3 = tokens.textGlass3.toComposeColor(),
+        textGlass4 = tokens.textGlass4.toComposeColor(),
+        line = tokens.line.toComposeColor(),
+        lineSoft = tokens.lineSoft.toComposeColor(),
+        lineStrong = tokens.lineStrong.toComposeColor(),
+        lineHighlight = tokens.lineHighlight.toComposeColor(),
+        accent = accentColor,
+        accentHover = palette.accentHover.toComposeColor(),
+        accentSoft = palette.accentSoft.toComposeColor(),
+        accentRing = palette.accentRing.toComposeColor(),
+        danger = tokens.danger.toComposeColor(),
+        dangerSoft = tokens.dangerSoft.toComposeColor(),
+        warning = tokens.warning.toComposeColor(),
+        success = tokens.success.toComposeColor(),
+        wallpaperStops = wallpaperStops,
+    )
+}
+
+fun glassAccentPresets(): List<GlassAccentPreset> =
+    GlassCoreBridge.accentPresetsList().map { preset ->
+        val parsed = GlassCoreBridge.parseHexColor(preset.hex)
+        val color = parsed?.toComposeColor() ?: Color(0xFF0A84FF)
+        GlassAccentPreset(
+            id = preset.id,
+            name = preset.name,
+            nameZh = preset.nameZh,
+            hex = preset.hex,
+            color = color,
+        )
+    }
+
+val LocalGlassColors = staticCompositionLocalOf { buildGlassColors(isDark = false, accentHex = GlassGeneratedTokens.DEFAULT_ACCENT_HEX) }
+val LocalGlassOpticsRegistry = compositionLocalOf { GlassOpticsRegistry.default() }
+val LocalGlassStrings = staticCompositionLocalOf { GlassStrings(GlassCoreBridge.strings(FfiLocale.ZH_CN)) }
+val LocalGlassEffectsTier = compositionLocalOf { GlassEffectsTier.Auto }
+val LocalResolvedGlassTier = compositionLocalOf { ResolvedGlassTier.FullRefraction }
+val LocalThemeMode = compositionLocalOf { ThemeMode.System }
+val LocalIsDarkTheme = compositionLocalOf { false }
+val LocalGlassLocale = compositionLocalOf { GlassLocale.ZhCn }
+val LocalAccentHex = compositionLocalOf { GlassGeneratedTokens.DEFAULT_ACCENT_HEX }
+val LocalGlassBackdrop = compositionLocalOf<Backdrop?> { null }
+
+object GlassTheme {
+    val colors: GlassColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGlassColors.current
+
+    val optics: GlassOpticsRegistry
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGlassOpticsRegistry.current
+
+    val strings: GlassStrings
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGlassStrings.current
+
+    val effectsTier: GlassEffectsTier
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGlassEffectsTier.current
+
+    val resolvedTier: ResolvedGlassTier
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResolvedGlassTier.current
+
+    val themeMode: ThemeMode
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalThemeMode.current
+
+    val isDark: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalIsDarkTheme.current
+
+    val locale: GlassLocale
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGlassLocale.current
+
+    val accentHex: String
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalAccentHex.current
+
+    val backdrop: Backdrop?
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGlassBackdrop.current
+}
+
+@Composable
+private fun rememberSystemReduceTransparency(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        isSystemHighContrastOrReducedMotion(context)
+    }
+}
+
+private fun isSystemHighContrastOrReducedMotion(context: Context): Boolean {
+    return runCatching {
+        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        val highContrast = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            false
+        } else {
+            Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) != 0
+        }
+        val animScale = Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+        (am?.isEnabled == true && highContrast) || animScale == 0f
+    }.getOrDefault(false)
+}
+
+private fun glassTypography(colors: GlassColors): Typography = Typography(
+    displayLarge = TextStyle(
+        fontSize = GlassGeneratedTokens.Typography.fs34,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.022).em,
+        color = colors.textPrimary,
+    ),
+    headlineMedium = TextStyle(
+        fontSize = GlassGeneratedTokens.Typography.fs22,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.014).em,
+        color = colors.textPrimary,
+    ),
+    titleMedium = TextStyle(
+        fontSize = GlassGeneratedTokens.Typography.fs17,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.01).em,
+        color = colors.textPrimary,
+    ),
+    bodyLarge = TextStyle(
+        fontSize = GlassGeneratedTokens.Typography.fs15,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = (-0.004).em,
+        color = colors.textPrimary,
+    ),
+    bodyMedium = TextStyle(
+        fontSize = GlassGeneratedTokens.Typography.fs13,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = (-0.004).em,
+        color = colors.textSecondary,
+    ),
+    labelMedium = TextStyle(
+        fontSize = GlassGeneratedTokens.Typography.fs12,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.006.em,
+        color = colors.textSecondary,
+    ),
+    labelSmall = TextStyle(
+        fontSize = GlassGeneratedTokens.Typography.fs11,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.02.em,
+        color = colors.textTertiary,
+    ),
+)
+
+@Composable
+fun GlassTheme(
+    themeMode: ThemeMode = ThemeMode.System,
+    accentHex: String = GlassGeneratedTokens.DEFAULT_ACCENT_HEX,
+    effectsTier: GlassEffectsTier = GlassEffectsTier.Auto,
+    locale: GlassLocale = GlassLocale.ZhCn,
+    opticsRegistry: GlassOpticsRegistry = GlassOpticsRegistry.default(),
+    reduceTransparency: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    val isDark = when (themeMode) {
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+        ThemeMode.System -> systemDark
+    }
+    val systemReduced = rememberSystemReduceTransparency()
+    val resolvedTier = remember(effectsTier, reduceTransparency, systemReduced) {
+        resolveGlassTier(
+            effectsTier = effectsTier,
+            sdkInt = Build.VERSION.SDK_INT,
+            reduceTransparency = reduceTransparency || systemReduced,
+        )
+    }
+
+    val colors = remember(isDark, accentHex) { buildGlassColors(isDark, accentHex) }
+    val strings = remember(locale) { GlassStrings(GlassCoreBridge.strings(locale.toFfi())) }
+
+    val materialScheme = remember(colors) {
+        if (colors.isDark) {
+            darkColorScheme(
+                primary = colors.accent,
+                onPrimary = colors.textOnAccent,
+                background = colors.surfaceWindow,
+                onBackground = colors.textPrimary,
+                surface = colors.surfaceContent,
+                onSurface = colors.textPrimary,
+                surfaceVariant = colors.surfaceCard,
+                onSurfaceVariant = colors.textSecondary,
+                error = colors.danger,
+                outline = colors.line,
+            )
+        } else {
+            lightColorScheme(
+                primary = colors.accent,
+                onPrimary = colors.textOnAccent,
+                background = colors.surfaceWindow,
+                onBackground = colors.textPrimary,
+                surface = colors.surfaceContent,
+                onSurface = colors.textPrimary,
+                surfaceVariant = colors.surfaceCard,
+                onSurfaceVariant = colors.textSecondary,
+                error = colors.danger,
+                outline = colors.line,
+            )
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalGlassColors provides colors,
+        LocalGlassOpticsRegistry provides opticsRegistry,
+        LocalGlassStrings provides strings,
+        LocalGlassEffectsTier provides effectsTier,
+        LocalResolvedGlassTier provides resolvedTier,
+        LocalThemeMode provides themeMode,
+        LocalIsDarkTheme provides isDark,
+        LocalGlassLocale provides locale,
+        LocalAccentHex provides accentHex,
+    ) {
+        MaterialTheme(
+            colorScheme = materialScheme,
+            typography = glassTypography(colors),
+            content = content,
+        )
+    }
+}

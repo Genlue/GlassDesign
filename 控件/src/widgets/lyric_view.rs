@@ -47,35 +47,12 @@ fn prefers_reduced_motion() -> bool {
         .unwrap_or(false)
 }
 
+pub(crate) use glass_core::media::{
+    format_lyric_timestamp, lyric_distance_bucket as line_distance_bucket,
+};
+
 pub(crate) fn line_state(idx: usize, active: Option<usize>) -> &'static str {
-    match active {
-        Some(a) if idx == a => "active",
-        Some(a) if idx < a => "past",
-        Some(_) => "future",
-        None => "future",
-    }
-}
-
-pub(crate) fn line_distance_bucket(idx: usize, active: Option<usize>) -> &'static str {
-    let dist = match active {
-        Some(a) => idx.abs_diff(a),
-        None => idx,
-    };
-    match dist {
-        0 => "0",
-        1 => "1",
-        2 => "2",
-        3 => "3",
-        4 => "4",
-        _ => "far",
-    }
-}
-
-pub(crate) fn format_lyric_timestamp(ms: u64) -> String {
-    let total_secs = ms / 1000;
-    let mins = total_secs / 60;
-    let secs = total_secs % 60;
-    format!("{mins:02}:{secs:02}")
+    glass_core::media::lyric_line_state(idx, active).as_str()
 }
 
 fn compute_target_scroll_top(

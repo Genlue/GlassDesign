@@ -23,177 +23,14 @@ const DEFAULT_OPEN_DELAY_MS: u32 = 180;
 const DEFAULT_CLOSE_DELAY_MS: u32 = 160;
 const DEFAULT_MAX_HEIGHT: f64 = 420.0;
 
-/// 触发原位扩展的交互方式。
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub enum ExpandTrigger {
-    /// 悬停触发：移入延迟展开，移出触发点与面板后延迟收起；支持键盘触发兜底与 Esc。
-    #[default]
-    Hover,
-    /// 点击触发：点击切换展开/收起；点外部、Esc 或关闭按钮收起。
-    Click,
-    /// 悬停预览 + 点击锁定：悬停展开；点击触发器或锁定按钮后固定常驻，点外部或 Esc 收起。
-    Both,
-}
+pub use glass_core::types::{ExpandOrigin, ExpandSurface, ExpandTrigger};
+use glass_core::anchor::{compute_in_place_layout, InPlaceLayout, Rect};
 
-/// 原位扩展的锚定原点：展开面板直接从触发器所在的原位边缘向空间侧伸展。
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub enum ExpandOrigin {
-    /// 贴紧触发器左上角，向右下方原位展开（空间不足时自动翻转/夹取进视口）。
-    #[default]
-    TopStart,
-    /// 贴紧触发器右上角，向左下方原位展开。
-    TopEnd,
-    /// 贴紧触发器左下角，向右上方原位展开。
-    BottomStart,
-    /// 贴紧触发器右下角，向左上方原位展开。
-    BottomEnd,
-    /// 以触发器中心为原点向四周对称展开。
-    Center,
-}
-
-/// 扩展面板的材质风格。
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub enum ExpandSurface {
-    /// 浮层重磨砂（`.c-glass-sheet`，默认）。
-    #[default]
-    Sheet,
-    /// 面板中磨砂（`.c-glass-panel`）。
-    Panel,
-    /// 实心抬升面（适合极高密度文本或退化纯色背景）。
-    Solid,
-}
-
-impl ExpandSurface {
-    fn class(self) -> &'static str {
-        match self {
-            Self::Sheet => "c-expand-card__surface c-glass-sheet",
-            Self::Panel => "c-expand-card__surface c-glass-panel",
-            Self::Solid => "c-expand-card__surface c-expand-card__surface--solid",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Rect {
-    left: f64,
-    top: f64,
-    width: f64,
-    height: f64,
-}
-
-impl Rect {
-    fn right(self) -> f64 {
-        self.left + self.width
-    }
-
-    fn bottom(self) -> f64 {
-        self.top + self.height
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct InPlaceLayout {
-    left: f64,
-    top: f64,
-    width: f64,
-    max_height: f64,
-    panel_h: f64,
-    sx: f64,
-    sy: f64,
-    ox: f64,
-    oy: f64,
-}
-
-/// 纯几何计算：根据触发器矩形、目标尺寸与视口边界算出原位扩展坐标与背景缩放原点。
-#[allow(clippy::too_many_arguments)]
-fn compute_in_place_layout(
-    trigger: Rect,
-    panel_w: f64,
-    content_h: f64,
-    max_h_cap: f64,
-    vw: f64,
-    vh: f64,
-    margin: f64,
-    origin: ExpandOrigin,
-) -> InPlaceLayout {
-    let usable_vw = (vw - 2.0 * margin).max(120.0);
-    let usable_vh = (vh - 2.0 * margin).max(120.0);
-
-    let width = panel_w.max(trigger.width).min(usable_vw);
-    let max_height = max_h_cap.min(usable_vh).max(1.0);
-    let panel_h = content_h.max(trigger.height).min(max_height).max(1.0);
-
-    let start_left = trigger.left;
-    let end_left = trigger.right() - width;
-    let center_left = trigger.left + (trigger.width - width) * 0.5;
-
-    let raw_left = match origin {
-        ExpandOrigin::TopStart | ExpandOrigin::BottomStart => {
-            if start_left + width > vw - margin && end_left >= margin {
-                end_left
-            } else {
-                start_left
-            }
-        }
-        ExpandOrigin::TopEnd | ExpandOrigin::BottomEnd => {
-            if end_left < margin && start_left + width <= vw - margin {
-                start_left
-            } else {
-                end_left
-            }
-        }
-        ExpandOrigin::Center => center_left,
-    };
-    let left = raw_left.clamp(margin, (vw - width - margin).max(margin));
-
-    let start_top = trigger.top;
-    let end_top = trigger.bottom() - panel_h;
-    let center_top = trigger.top + (trigger.height - panel_h) * 0.5;
-
-    let raw_top = match origin {
-        ExpandOrigin::TopStart | ExpandOrigin::TopEnd => {
-            if start_top + panel_h > vh - margin && end_top >= margin {
-                end_top
-            } else {
-                start_top
-            }
-        }
-        ExpandOrigin::BottomStart | ExpandOrigin::BottomEnd => {
-            if end_top < margin && start_top + panel_h <= vh - margin {
-                start_top
-            } else {
-                end_top
-            }
-        }
-        ExpandOrigin::Center => center_top,
-    };
-    let top = raw_top.clamp(margin, (vh - panel_h - margin).max(margin));
-
-    // 让背景层从 `scale(sx, sy)` 展开时，缩小的矩形恰好与触发器严丝合缝重合：
-    //   origin_x * (1 - sx) = trigger.left - panel.left
-    let sx = (trigger.width / width.max(1.0)).clamp(0.06, 1.0);
-    let sy = (trigger.height / panel_h.max(1.0)).clamp(0.06, 1.0);
-    let ox = if (1.0 - sx).abs() > 0.001 {
-        ((trigger.left - left) / (1.0 - sx)).clamp(0.0, width)
-    } else {
-        width * 0.5
-    };
-    let oy = if (1.0 - sy).abs() > 0.001 {
-        ((trigger.top - top) / (1.0 - sy)).clamp(0.0, panel_h)
-    } else {
-        panel_h * 0.5
-    };
-
-    InPlaceLayout {
-        left,
-        top,
-        width,
-        max_height,
-        panel_h,
-        sx,
-        sy,
-        ox,
-        oy,
+fn expand_surface_class(s: ExpandSurface) -> &'static str {
+    match s {
+        ExpandSurface::Sheet => "c-expand-card__surface c-glass-sheet",
+        ExpandSurface::Panel => "c-expand-card__surface c-glass-panel",
+        ExpandSurface::Solid => "c-expand-card__surface c-expand-card__surface--solid",
     }
 }
 
@@ -986,7 +823,7 @@ pub fn ExpandCard(
                     }
                 }
             >
-                <div class=surface.class() aria-hidden="true"></div>
+                <div class=expand_surface_class(surface) aria-hidden="true"></div>
                 <div class="c-expand-card__chrome">
                     <ParentScope id=layer>
                         {show_head.then(|| {

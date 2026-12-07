@@ -14,6 +14,7 @@
 //! 5) 行内编辑是独立状态机（草稿 / 校验 / 输入法），但**不许改行高**：虚拟化的
 //!    窗口数学只认固定行高（红线 5），所以输入框是绝对定位压在单元格里的。
 
+#[cfg(test)]
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
@@ -30,24 +31,8 @@ use crate::widgets::progress::Skeleton;
 use crate::widgets::selection::{SelectionMode, SelectionState};
 use crate::widgets::table::SortDir;
 
-/// 列对齐。写成枚举而不是 `bool align_right`，是因为中间对齐迟早要用。
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub enum ColAlign {
-    #[default]
-    Left,
-    Center,
-    Right,
-}
-
-impl ColAlign {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ColAlign::Left => "left",
-            ColAlign::Center => "center",
-            ColAlign::Right => "right",
-        }
-    }
-}
+pub use glass_core::collections::ColAlign;
+use glass_core::collections::{cmp_cell, normalize_col_width};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct DataColumn {
@@ -157,33 +142,10 @@ fn is_cell(pos: Option<&CellPos>, row: &str, key: &str) -> bool {
     pos.is_some_and(|p| p.row == row && p.key == key)
 }
 
-/// 默认宽度。与旧库一致，避免调用方不写宽度时列被内容反推。
 const DEFAULT_COL_WIDTH: f64 = 160.0;
 
 fn normalize_width(col: &DataColumn) -> f64 {
-    let min = if col.min_width > 0.0 { col.min_width } else { 1.0 };
-    if col.width > 0.0 {
-        col.width.max(min)
-    } else {
-        DEFAULT_COL_WIDTH.max(min)
-    }
-}
-
-/// 排序比较：空值沉底；两边都能 parse 成 f64 时按数值，否则按字符串。
-/// 不做 locale 排序 —— 那需要额外依赖，而且「纯字符串比较」是既定契约。
-fn cmp_cell(a: &str, b: &str) -> Ordering {
-    let ea = a.is_empty();
-    let eb = b.is_empty();
-    if ea || eb {
-        return ea.cmp(&eb);
-    }
-    match (a.trim().parse::<f64>(), b.trim().parse::<f64>()) {
-        (Ok(x), Ok(y)) => x
-            .partial_cmp(&y)
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| a.cmp(b)),
-        _ => a.cmp(b),
-    }
+    normalize_col_width(col.width, col.min_width)
 }
 
 /// 表头点击后的下一档排序。

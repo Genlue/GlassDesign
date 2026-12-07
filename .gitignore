@@ -8,3 +8,12 @@
 node_modules
 
 /应用/src-tauri/gen
+
+# Android / macOS build & FFI binary artifacts
+/android/.gradle
+/android/local.properties
+/android/build
+/android/*/build
+/android/glass-core-ffi/src/main/jniLibs
+/macos/.build
+/macos/.swiftpm

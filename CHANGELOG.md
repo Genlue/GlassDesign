@@ -4,6 +4,22 @@
 
 规则：新增 prop / 组件 = minor；改 props 形状、删组件、改 DOM 或键盘契约、改贴图尺寸 = major；CSS 变量改名先加别名再删。
 
+## [Unreleased]
+
+将 GlassDesign 演进为覆盖 **Windows · macOS · Android** 三端的统一跨平台设计系统：
+
+### Added
+
+- **权威设计规范真源与三端令牌流水线**：新增 [`spec/design-tokens.json`](spec/design-tokens.json) 与 [`scripts/build-tokens.mjs`](scripts/build-tokens.mjs)，自动同步输出至 Rust `crates/glass-core/src/generated_tokens.rs`、Swift `macos/Sources/GlassDesign/Tokens/GeneratedTokens.swift` 与 Kotlin `android/glass-design/src/main/kotlin/com/glassdesign/tokens/GeneratedTokens.kt`。
+- **共享纯 Rust 核心（`crates/glass-core`）与 UniFFI 桥接（`crates/glass-ffi`）**：抽离 15 个零依赖模块（41 色表、WCAG 强调色派生、20 项玻璃光学参数与 RGBA8 位移场、Hinnant 日历、选区、虚拟窗口、浮层栈、表格/树/分页、媒体弹簧与频谱等），通过 UniFFI `0.28.3` 导出 14 Enum / 35 Record / 2 Mutex Object / 81 函数。
+- **macOS 原生 SwiftUI 实现（`macos/`）**：完整 SwiftPM 工程（`GlassCoreFFI`、`GlassCore`、`GlassDesign`、`GlassDesignGallery`、`GlassDesignTests`）及 [`scripts/build-macos-ffi.sh`](scripts/build-macos-ffi.sh)，依循 macOS 27 Golden Gate 规范，在 macOS 26+ 使用原生 `.glassEffect` / `GlassEffectContainer` 并支持 macOS 14–15 Material 及无障碍对比度/透明降级。
+- **Android 原生 Compose + Backdrop + Aria 晶莹光学实现（`android/`）**：多模块 Gradle 工程（`:glass-core-ffi`、`:glass-design`、`:glass-gallery`）及 [`scripts/build-android-ffi.ps1`](scripts/build-android-ffi.ps1) / `.sh`，基于 `io.github.kyant0:backdrop:1.0.6`、`io.github.kyant0:capsule:2.1.2` 与 [`GlassCrystalEffects.kt`](android/glass-design/src/main/kotlin/com/glassdesign/glass/GlassCrystalEffects.kt) 实现双层无环采样舞台 `GlassBackdropStage`、顶部悬浮液态玻璃胶囊顶栏 + 渐进模糊 `GlassTopVeil`、Aria 同款晶莹悬浮胶囊底栏 `GlassLiquidBottomTabs`（双层放大镜采样、7 带色散透镜、重力倾角双峰描边、触摸高光果冻弹性）、晶珠推拉开关/滑块、分段胶囊、48dp 触控热区、Edge-to-Edge 与自适应分栏，并在 Android 15 x86_64 模拟器实机截图验真。
+- **跨平台设计文档**：新增 [`docs/06-跨平台设计规范.md`](docs/06-跨平台设计规范.md)、[`docs/07-平台适配矩阵.md`](docs/07-平台适配矩阵.md) 与 [`docs/08-FFI与构建指南.md`](docs/08-FFI与构建指南.md)。
+
+### Changed
+
+- **Windows 控件库迁入 `glass-core`（零破坏兼容）**：[`控件/`](控件) 将纯逻辑算法（选区、虚拟窗口、日历/时间、颜色派生、分页/表格/树、浮层锚定、媒体弹簧、滚轮路由等）委托至 `crates/glass-core`，完全保留既有公开 API、props、CSS 变量与 `data-*` 契约。
+
 ## [0.13.0] - 2026-12-04
 
 对齐 macOS 27 / iOS 27（Golden Gate）的材质基线：玻璃基底改为中性偏灰、整体高光回收到克制量级，并补上侧栏图标着色与滚动边缘分隔。

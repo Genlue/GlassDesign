@@ -23,6 +23,7 @@ default = ["embedded"]
 embedded = []
 
 [dependencies]
+glass-core = { version = "0.13.0", path = "../crates/glass-core" }
 # 库用 caret 而不是精确锁：精确锁会让使用方升级 leptos 时出现两份 crate，
 # `Signal` 变成两个不兼容的类型，满屏 E0308。
 leptos = { version = "0.8", features = ["csr"] }

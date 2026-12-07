@@ -65,17 +65,7 @@ pub struct PlayerTrackInfo {
     pub liked: bool,
 }
 
-pub(crate) fn format_duration_ms(ms: u64) -> String {
-    let total_secs = ms / 1000;
-    let hours = total_secs / 3600;
-    let mins = (total_secs % 3600) / 60;
-    let secs = total_secs % 60;
-    if hours > 0 {
-        format!("{hours}:{mins:02}:{secs:02}")
-    } else {
-        format!("{mins:02}:{secs:02}")
-    }
-}
+pub(crate) use glass_core::media::format_duration_ms;
 
 /// 浮动液态玻璃底部播放控制栏。
 ///
