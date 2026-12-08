@@ -11,8 +11,8 @@
   height: var(--toolbar-h);
   padding: 0 var(--s-6) 0 var(--s-7);
   background: rgb(var(--topveil-rgb) / var(--topveil-a, 0.72));
-  backdrop-filter: blur(var(--m-chrome-blur)) saturate(var(--m-chrome-sat));
-  -webkit-backdrop-filter: blur(var(--m-chrome-blur)) saturate(var(--m-chrome-sat));
+  backdrop-filter: blur(var(--veil-blur, 5px)) saturate(var(--m-chrome-sat));
+  -webkit-backdrop-filter: blur(var(--veil-blur, 5px)) saturate(var(--m-chrome-sat));
   box-shadow: inset 0 -0.5px 0 var(--line-soft);
 }
 

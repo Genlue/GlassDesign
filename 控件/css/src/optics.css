@@ -61,15 +61,15 @@
   --lg-vibrancy: 2;
   --lg-coating: 0.14;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.95;
-  --lg-stroke-feather: 0.3;
-  --lg-stroke-alpha: 0.72;
+  --lg-stroke-half: 0.68;
+  --lg-stroke-feather: 0.28;
+  --lg-stroke-alpha: 0.38;
   /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0.58;
+  --lg-bloom: 0.18;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.24;
-  --lg-sheen-depth: 6.5;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
   --lg-corner-gap: 0.45;
   --lg-dark-width: 0.45;
   --lg-dark-alpha: 0.16;

@@ -29,8 +29,8 @@
 }
 
 .c-rangeslider__thumb {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 16px;
   justify-content: center;
   corner-shape: round;
 }

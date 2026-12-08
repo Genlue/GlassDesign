@@ -124,13 +124,13 @@
   background-image:
     radial-gradient(
       145% 62% at 50% -16%,
-      rgb(255 255 255 / calc(0.42 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      rgb(255 255 255 / calc(0.26 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
       rgb(255 255 255 / 0) 70%
     ),
     /* 底部聚光：顶部的镜像，强度乘 --hl-bottom */
     radial-gradient(
       145% 62% at 50% 116%,
-      rgb(255 255 255 / calc(0.32 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
       rgb(255 255 255 / 0) 70%
     );
   /* 拆用 background-color：防止 shorthand 中 color-mix() 整条静默失效，且允许 SVG 仅清渐变保留涂层 */
@@ -140,10 +140,10 @@
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    /* 内壁锐利主高光 + 透镜内折射体积柔光 */
-    inset 0 1px 0 rgb(255 255 255 / calc(0.96 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 2px 6px rgb(255 255 255 / calc(0.28 * var(--lg-bloom, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.82 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    /* 内壁克制主高光 + 极轻体积柔光（SVG 接管时随 --lg-css-stroke-alpha 一起归零避免叠层） */
+    inset 0 1px 0 rgb(255 255 255 / calc(0.76 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 2px 5px rgb(255 255 255 / calc(0.14 * var(--lg-css-stroke-alpha, var(--lg-bloom, var(--lg-stroke-alpha))))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.60 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     /* 晶莹悬浮投影 */
     0 6px 20px -6px rgb(0 0 0 / calc(0.20 * var(--shadow-k))),
     0 1.5px 4px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
@@ -295,8 +295,8 @@
   z-index: 2;
   pointer-events: none;
   background: rgb(var(--topveil-rgb) / var(--veil-tint, var(--topveil-a, 0.72)));
-  backdrop-filter: blur(var(--veil-blur, 10px)) saturate(175%);
-  -webkit-backdrop-filter: blur(var(--veil-blur, 10px)) saturate(175%);
+  backdrop-filter: blur(var(--veil-blur, 5px)) saturate(155%);
+  -webkit-backdrop-filter: blur(var(--veil-blur, 5px)) saturate(155%);
   box-shadow: none;
   transition: opacity var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
 }
@@ -324,8 +324,8 @@
   height: var(--veil-h, 26px);
   z-index: 1;
   background: color-mix(in srgb, var(--surface-sunken) 78%, transparent);
-  backdrop-filter: blur(var(--veil-blur, 12px)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--veil-blur, 12px)) saturate(140%);
+  backdrop-filter: blur(var(--veil-blur, 6px)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--veil-blur, 6px)) saturate(135%);
   box-shadow: none;
 }
 

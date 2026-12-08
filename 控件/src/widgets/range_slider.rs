@@ -174,7 +174,7 @@ pub fn RangeSlider(
                     style=move || {
                         let p = pos_of(side);
                         let rf = (p * 12.0).min((1.0 - p) * 12.0).min(1.0);
-                        let s = if dragging(side) { 1.06 } else { 1.0 };
+                        let s = if dragging(side) { 1.85 } else { 1.0 };
                         format!("--p:{p};--rf:{rf};--thumb-s:{s}")
                     }
                     node_ref=thumb_refs[side]
@@ -194,6 +194,7 @@ pub fn RangeSlider(
             aria-label=group
             aria-disabled=disabled.then_some("true")
             data-disabled=disabled.then_some("1")
+            data-dragging=move || drag.get().is_some().then_some("1")
             // CSS 读 --p-lo / --p-hi；--p1 / --p2 是同一对值的对外名字，
             // 两套都直接写实数，不靠 var() 间接传，免得某个引擎解析顺序不同。
             style=move || {
@@ -237,9 +238,17 @@ pub fn RangeSlider(
                     }
                 }
             }
-            on:pointerup=move |_| {
-                if drag.get_untracked().is_none() {
+            on:pointerup=move |ev: web_sys::PointerEvent| {
+                let Some((side, _)) = drag.get_untracked() else {
                     return;
+                };
+                if let Some(p) = from_x(ev.client_x() as f64) {
+                    apply(side, p);
+                }
+                if let Some(target) = ev.current_target() {
+                    if let Ok(el) = target.dyn_into::<web_sys::Element>() {
+                        let _ = el.release_pointer_capture(ev.pointer_id());
+                    }
                 }
                 drag.set(None);
                 // 只有真的动过才发 change —— 原地按一下不该惊动订阅方。
@@ -251,6 +260,10 @@ pub fn RangeSlider(
                 moved.set(false);
             }
             on:pointercancel=move |_| {
+                drag.set(None);
+                moved.set(false);
+            }
+            on:lostpointercapture=move |_| {
                 drag.set(None);
                 moved.set(false);
             }

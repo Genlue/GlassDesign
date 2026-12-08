@@ -24,8 +24,8 @@
 
 .c-traffic__light {
   position: relative;
-  width: var(--tl-dot, 12px);
-  height: var(--tl-dot, 12px);
+  width: var(--tl-dot, 13px);
+  height: var(--tl-dot, 13px);
   padding: 0;
   display: block;
   border-radius: var(--r-pill);
@@ -33,10 +33,29 @@
   line-height: 0;
 }
 
+/* 上下浅浅高光（底部略微更浅），增强红绿灯玻璃球质感 */
+.c-traffic__light::after {
+  content: "";
+  position: absolute;
+  inset: 0.75px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.34),
+    inset 0 -1px 1px rgb(255 255 255 / 0.18);
+  background:
+    radial-gradient(80% 42% at 50% 8%, rgb(255 255 255 / 0.28) 0%, rgb(255 255 255 / 0) 100%),
+    radial-gradient(76% 38% at 50% 94%, rgb(255 255 255 / 0.14) 0%, rgb(255 255 255 / 0) 100%);
+}
+
+.c-traffic[data-focused="0"] .c-traffic__light::after {
+  opacity: 0.45;
+}
+
 .c-traffic__svg {
   display: block;
-  width: 12px;
-  height: 12px;
+  width: var(--tl-dot, 13px);
+  height: var(--tl-dot, 13px);
   /* SVG 根默认 overflow:hidden，圆正好贴住视框边缘时会被切掉一像素 */
   overflow: visible;
 }

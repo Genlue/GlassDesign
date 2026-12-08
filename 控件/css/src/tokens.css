@@ -299,7 +299,7 @@
        --chrome-lights-w = 3 × --tl-dot + 2 × --tl-gap
        --chrome-btn-w    = --capsule-h
      改这三个数，圆点、圆点间距、胶囊、开关的落点一起动。 */
-  --tl-dot: 12px;
+  --tl-dot: 13px;
   --tl-gap: 8px;
   --capsule-h: 34px;
 

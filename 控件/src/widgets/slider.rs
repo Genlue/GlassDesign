@@ -17,7 +17,9 @@ pub fn Slider(
     let slider_ref = NodeRef::<html::Div>::new();
     let track_ref = NodeRef::<html::Div>::new();
     let dragging = RwSignal::new(false);
-    let drag_val = RwSignal::new(Option::<f64>::None);
+    // 无极拖拽视觉位置（0.0..=1.0）；松手后清空，拇指自动平滑归位到最近的量化 step 数值。
+    let drag_pos = RwSignal::new(Option::<f64>::None);
+    let last_emitted = StoredValue::new_local(Option::<f64>::None);
     let active_pointer = StoredValue::new_local(Option::<i32>::None);
 
     let min_val = move || {
@@ -50,29 +52,15 @@ pub fn Slider(
                 let _ = el.release_pointer_capture(pid);
             }
             active_pointer.set_value(None);
+            last_emitted.set_value(None);
             dragging.set(false);
-            drag_val.set(None);
+            drag_pos.set(None);
             if let Some(cb) = on_cancel {
                 cb.run(());
             }
         }
     });
 
-    let raw = move || {
-        let lo = min_val();
-        let hi = max_val();
-        let v = drag_val.get().or_else(|| value.get()).unwrap_or(lo);
-        if v.is_finite() {
-            v.clamp(lo, hi)
-        } else {
-            lo
-        }
-    };
-    let pos = move || {
-        let lo = min_val();
-        let hi = max_val();
-        ((raw() - lo) / (hi - lo)).clamp(0.0, 1.0)
-    };
     let quantize = move |next: f64| {
         let lo = min_val();
         let hi = max_val();
@@ -81,18 +69,42 @@ pub fn Slider(
             return lo;
         }
         let steps = ((next - lo) / st).round();
-        (lo + steps * st).clamp(lo, hi)
+        let q = (lo + steps * st).clamp(lo, hi);
+        (q * 1_000_000.0).round() / 1_000_000.0
     };
-    let calc_from_x = move |x: f64| -> Option<f64> {
+    let raw = move || {
+        let lo = min_val();
+        let hi = max_val();
+        if let Some(p) = drag_pos.get() {
+            return quantize(lo + p * (hi - lo));
+        }
+        let v = value.get().unwrap_or(lo);
+        if v.is_finite() {
+            v.clamp(lo, hi)
+        } else {
+            lo
+        }
+    };
+    let pos = move || {
+        if let Some(p) = drag_pos.get() {
+            return p.clamp(0.0, 1.0);
+        }
+        let lo = min_val();
+        let hi = max_val();
+        ((raw() - lo) / (hi - lo)).clamp(0.0, 1.0)
+    };
+    let calc_pos_from_x = move |x: f64| -> Option<f64> {
         let el = track_ref.get_untracked()?;
         let r = el.get_bounding_client_rect();
         if r.width() <= 0.0 {
             return None;
         }
+        Some(((x - r.left()) / r.width()).clamp(0.0, 1.0))
+    };
+    let value_from_pos = move |p: f64| {
         let lo = min_val();
         let hi = max_val();
-        let p = ((x - r.left()) / r.width()).clamp(0.0, 1.0);
-        Some(quantize(lo + p * (hi - lo)))
+        quantize(lo + p.clamp(0.0, 1.0) * (hi - lo))
     };
     let commit = move |next: f64| {
         let q = quantize(next);
@@ -111,8 +123,9 @@ pub fn Slider(
             let _ = el.release_pointer_capture(pid);
         }
         active_pointer.set_value(None);
+        last_emitted.set_value(None);
         dragging.set(false);
-        drag_val.set(None);
+        drag_pos.set(None);
         if let Some(cb) = on_cancel {
             cb.run(());
         }
@@ -133,7 +146,7 @@ pub fn Slider(
             style=move || {
                 let p = pos();
                 let rf = (p * 12.0).min((1.0 - p) * 12.0).min(1.0);
-                let s = if dragging.get() { 1.6 } else { 1.0 };
+                let s = if dragging.get() { 1.85 } else { 1.0 };
                 format!("--p:{p};--rf:{rf};--thumb-s:{s}")
             }
             on:pointerdown=move |ev: web_sys::PointerEvent| {
@@ -152,8 +165,10 @@ pub fn Slider(
                 }
                 active_pointer.set_value(Some(pid));
                 dragging.set(true);
-                if let Some(q) = calc_from_x(ev.client_x() as f64) {
-                    drag_val.set(Some(q));
+                if let Some(p) = calc_pos_from_x(ev.client_x() as f64) {
+                    drag_pos.set(Some(p));
+                    let q = value_from_pos(p);
+                    last_emitted.set_value(Some(q));
                     if let Some(cb) = on_input {
                         cb.run(q);
                     }
@@ -163,12 +178,14 @@ pub fn Slider(
                 if !dragging.get_untracked() || active_pointer.get_value() != Some(ev.pointer_id()) {
                     return;
                 }
-                if let Some(q) = calc_from_x(ev.client_x() as f64) {
-                    let changed = drag_val
-                        .get_untracked()
+                if let Some(p) = calc_pos_from_x(ev.client_x() as f64) {
+                    drag_pos.set(Some(p));
+                    let q = value_from_pos(p);
+                    let changed = last_emitted
+                        .get_value()
                         .map_or(true, |prev| (q - prev).abs() > f64::EPSILON);
                     if changed {
-                        drag_val.set(Some(q));
+                        last_emitted.set_value(Some(q));
                         if let Some(cb) = on_input {
                             cb.run(q);
                         }
@@ -183,12 +200,23 @@ pub fn Slider(
                 if let Some(el) = slider_ref.get_untracked() {
                     let _ = el.release_pointer_capture(pid);
                 }
-                let final_v = calc_from_x(ev.client_x() as f64)
-                    .or_else(|| drag_val.get_untracked())
+                let final_p = calc_pos_from_x(ev.client_x() as f64)
+                    .or_else(|| drag_pos.get_untracked());
+                let final_v = final_p
+                    .map(&value_from_pos)
                     .unwrap_or_else(raw);
+                let changed = last_emitted
+                    .get_value()
+                    .map_or(true, |prev| (final_v - prev).abs() > f64::EPSILON);
                 active_pointer.set_value(None);
+                last_emitted.set_value(None);
                 dragging.set(false);
-                drag_val.set(None);
+                drag_pos.set(None);
+                if changed {
+                    if let Some(cb) = on_input {
+                        cb.run(final_v);
+                    }
+                }
                 if let Some(cb) = on_change {
                     cb.run(final_v);
                 }

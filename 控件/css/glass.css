@@ -304,7 +304,7 @@
        --chrome-lights-w = 3 × --tl-dot + 2 × --tl-gap
        --chrome-btn-w    = --capsule-h
      改这三个数，圆点、圆点间距、胶囊、开关的落点一起动。 */
-  --tl-dot: 12px;
+  --tl-dot: 13px;
   --tl-gap: 8px;
   --capsule-h: 34px;
 
@@ -1764,13 +1764,13 @@ html[data-shell="host"] .l-app {
   /* 白色遮罩的闲置不透明度（100% = 几乎纯白的奶白膜）/ 按下淡出 / 松手淡回。
      两条曲线都是非线性的：90ms 这种时长用线性缓动会读成「闪一下」，必须开头快、尾巴收。 */
   --thumb-op: 1;
-  --thumb-fade-out: 90ms cubic-bezier(0.2, 0.9, 0.1, 1);
-  --thumb-fade-in: 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  /* 按压：起手要快（手指已经在动），末段过冲一点再落定 —— 弹簧感。
-     松手走接近临界阻尼：只轻轻回弹一下，不能像弹球。
-     y 轴大于 1 的贝塞尔曲线本身就会冲过目标值，不需要 JS 逐帧算弹簧。 */
-  --thumb-press-in: 260ms cubic-bezier(0.18, 1.42, 0.34, 1);
-  --thumb-press-out: 200ms cubic-bezier(0.3, 1.12, 0.44, 1);
+  --thumb-fade-out: 110ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  --thumb-fade-in: 180ms cubic-bezier(0.2, 0.9, 0.25, 1);
+  /* 按压：起手要快（手指已经在动），末段微过冲落定；松手柔和回弹归位。
+     无极拖拽松手后，位置与填充通过 --thumb-snap 平滑吸附到最近步进刻度。 */
+  --thumb-press-in: 250ms cubic-bezier(0.2, 1.32, 0.34, 1);
+  --thumb-press-out: 220ms cubic-bezier(0.26, 1.08, 0.4, 1);
+  --thumb-snap: 150ms cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
   display: flex;
   align-items: center;
@@ -1812,7 +1812,12 @@ html[data-shell="host"] .l-app {
   border-radius: 0 var(--r-pill) var(--r-pill) 0;
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 76%, #fff), var(--accent));
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.40);
+  transition: width var(--thumb-snap);
   will-change: width;
+}
+
+.c-slider[data-dragging="1"] .c-slider__fill {
+  transition: none;
 }
 
 /* 拇指的模糊半径要能过渡。注册成 <length> 才能插值 ——
@@ -1895,6 +1900,7 @@ html[data-shell="host"] .l-app {
      滤镜列表里带 url() 时不可插值，直接过渡 backdrop-filter 会变成硬切。
      transform 只承载**缩放**（按下/松手的弹簧），位移在 left 里，不参与过渡。 */
   transition:
+    left var(--thumb-snap),
     transform var(--thumb-press-out),
     --thumb-blur-px var(--thumb-fade-in);
   box-shadow:
@@ -1917,9 +1923,8 @@ html[data-shell="host"] .l-app {
   will-change: transform;
 }
 
-/* 交互膜：只负责按压时的白色反光，不再承担基础涂层。
-   基础 coating 已在 .c-slider__thumb 的背景里，和另外七个面同一语义；
-   coating=0 时这里也完全没有白膜。按下淡出的是交互膜，不是涂层本身。 */
+/* 初始态不透明白略灰质感外壳（无论深浅模式保持一致）；
+   按住时平滑淡出，露出下方放大的晶莹液态玻璃拇指。 */
 .c-slider__mask {
   position: absolute;
   inset: 0;
@@ -1927,10 +1932,14 @@ html[data-shell="host"] .l-app {
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgb(255 255 255 / 0.16),
-    rgb(255 255 255 / 0.04)
+    #fafbfc 0%,
+    #f1f2f5 58%,
+    #e4e6eb 100%
   );
-  opacity: calc(var(--thumb-op) * var(--lg-coating));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.96),
+    inset 0 -1px 1.5px rgb(0 0 0 / 0.09);
+  opacity: var(--thumb-op, 1);
   transition: opacity var(--thumb-fade-in);
 }
 
@@ -1939,11 +1948,7 @@ html[data-shell="host"] .l-app {
   transition: opacity var(--thumb-fade-out);
 }
 
-/* 按住时背景再糊 20%：拇指被放大、压近，背后的东西该更散一点。
-   改的是 --thumb-blur-px 而不是整条 backdrop-filter —— 这样 url(#gg-refract) 不会被覆盖掉，
-   折射始终在，模糊还能平滑过渡（滤镜列表里带 url() 时不可插值）。
-   整套里只有滑块拇指（单值与区间两处）会动 backdrop-filter：它只有 24×16（按下 48×32），
-   面积小到重绘代价可以忽略；大面积玻璃仍然只能改 --lg，不要学这里。 */
+/* 按住时背景再糊 20%、位置零延迟跟手（取消 left 过渡）、尺寸弹性放大到 1.85×。 */
 .c-slider[data-dragging="1"] .c-slider__thumb {
   --thumb-blur-px: calc(var(--thumb-blur-rest) * 1.2);
   transition:
@@ -1951,39 +1956,37 @@ html[data-shell="host"] .l-app {
     --thumb-blur-px var(--thumb-fade-out);
 }
 
-/* 镜面环：高光沿法线落在朝向光源的一侧（lightDir 向下 → 顶边最亮） */
+/* 初始态柔润描边：让不透明白略灰拇指在浅/深底色上都有陶瓷般立体边界 */
 .c-slider__mask::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 0.8px;
+  padding: 0.75px;
   background: linear-gradient(
-    168deg,
-    rgb(255 255 255 / 1) 0%,
-    rgb(255 255 255 / 0.25) 34%,
-    rgb(255 255 255 / 0) 62%,
-    rgb(255 255 255 / var(--hl-bottom)) 100%
+    180deg,
+    rgb(255 255 255 / 0.92) 0%,
+    rgb(255 255 255 / 0.25) 45%,
+    rgb(0 0 0 / 0.08) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
   pointer-events: none;
-  /* 镜面环强度跟随「高光」参数，可完全关掉 */
-  opacity: var(--lg-css-stroke-alpha, var(--lg-stroke-alpha));
+  opacity: 0.85;
 }
 
-/* 顶部镜面：光打在材质上形成的柔光带 */
+/* 初始态顶部柔光带：营造细腻缎面微光质感 */
 .c-slider__mask::after {
   content: "";
   position: absolute;
-  inset: 0.5px 2px auto;
-  height: 42%;
+  inset: 1px 2.5px auto;
+  height: 44%;
   border-radius: var(--r-pill);
   background: linear-gradient(
     180deg,
-    rgb(255 255 255 / calc(0.55 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    rgb(255 255 255 / 0.78),
     rgb(255 255 255 / 0)
   );
   pointer-events: none;
@@ -2876,8 +2879,8 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   height: var(--toolbar-h);
   padding: 0 var(--s-6) 0 var(--s-7);
   background: rgb(var(--topveil-rgb) / var(--topveil-a, 0.72));
-  backdrop-filter: blur(var(--m-chrome-blur)) saturate(var(--m-chrome-sat));
-  -webkit-backdrop-filter: blur(var(--m-chrome-blur)) saturate(var(--m-chrome-sat));
+  backdrop-filter: blur(var(--veil-blur, 5px)) saturate(var(--m-chrome-sat));
+  -webkit-backdrop-filter: blur(var(--veil-blur, 5px)) saturate(var(--m-chrome-sat));
   box-shadow: inset 0 -0.5px 0 var(--line-soft);
 }
 
@@ -4127,13 +4130,13 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   background-image:
     radial-gradient(
       145% 62% at 50% -16%,
-      rgb(255 255 255 / calc(0.42 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      rgb(255 255 255 / calc(0.26 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
       rgb(255 255 255 / 0) 70%
     ),
     /* 底部聚光：顶部的镜像，强度乘 --hl-bottom */
     radial-gradient(
       145% 62% at 50% 116%,
-      rgb(255 255 255 / calc(0.32 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
       rgb(255 255 255 / 0) 70%
     );
   /* 拆用 background-color：防止 shorthand 中 color-mix() 整条静默失效，且允许 SVG 仅清渐变保留涂层 */
@@ -4143,10 +4146,10 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    /* 内壁锐利主高光 + 透镜内折射体积柔光 */
-    inset 0 1px 0 rgb(255 255 255 / calc(0.96 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 2px 6px rgb(255 255 255 / calc(0.28 * var(--lg-bloom, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.82 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    /* 内壁克制主高光 + 极轻体积柔光（SVG 接管时随 --lg-css-stroke-alpha 一起归零避免叠层） */
+    inset 0 1px 0 rgb(255 255 255 / calc(0.76 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 2px 5px rgb(255 255 255 / calc(0.14 * var(--lg-css-stroke-alpha, var(--lg-bloom, var(--lg-stroke-alpha))))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.60 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     /* 晶莹悬浮投影 */
     0 6px 20px -6px rgb(0 0 0 / calc(0.20 * var(--shadow-k))),
     0 1.5px 4px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
@@ -4298,8 +4301,8 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   z-index: 2;
   pointer-events: none;
   background: rgb(var(--topveil-rgb) / var(--veil-tint, var(--topveil-a, 0.72)));
-  backdrop-filter: blur(var(--veil-blur, 10px)) saturate(175%);
-  -webkit-backdrop-filter: blur(var(--veil-blur, 10px)) saturate(175%);
+  backdrop-filter: blur(var(--veil-blur, 5px)) saturate(155%);
+  -webkit-backdrop-filter: blur(var(--veil-blur, 5px)) saturate(155%);
   box-shadow: none;
   transition: opacity var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
 }
@@ -4327,8 +4330,8 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   height: var(--veil-h, 26px);
   z-index: 1;
   background: color-mix(in srgb, var(--surface-sunken) 78%, transparent);
-  backdrop-filter: blur(var(--veil-blur, 12px)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--veil-blur, 12px)) saturate(140%);
+  backdrop-filter: blur(var(--veil-blur, 6px)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--veil-blur, 6px)) saturate(135%);
   box-shadow: none;
 }
 
@@ -4425,8 +4428,8 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 
 .c-traffic__light {
   position: relative;
-  width: var(--tl-dot, 12px);
-  height: var(--tl-dot, 12px);
+  width: var(--tl-dot, 13px);
+  height: var(--tl-dot, 13px);
   padding: 0;
   display: block;
   border-radius: var(--r-pill);
@@ -4434,10 +4437,29 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   line-height: 0;
 }
 
+/* 上下浅浅高光（底部略微更浅），增强红绿灯玻璃球质感 */
+.c-traffic__light::after {
+  content: "";
+  position: absolute;
+  inset: 0.75px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.34),
+    inset 0 -1px 1px rgb(255 255 255 / 0.18);
+  background:
+    radial-gradient(80% 42% at 50% 8%, rgb(255 255 255 / 0.28) 0%, rgb(255 255 255 / 0) 100%),
+    radial-gradient(76% 38% at 50% 94%, rgb(255 255 255 / 0.14) 0%, rgb(255 255 255 / 0) 100%);
+}
+
+.c-traffic[data-focused="0"] .c-traffic__light::after {
+  opacity: 0.45;
+}
+
 .c-traffic__svg {
   display: block;
-  width: 12px;
-  height: 12px;
+  width: var(--tl-dot, 13px);
+  height: var(--tl-dot, 13px);
   /* SVG 根默认 overflow:hidden，圆正好贴住视框边缘时会被切掉一像素 */
   overflow: visible;
 }
@@ -10203,16 +10225,19 @@ html[data-resizing] {
    ========================================================================== */
 
 .c-rangeslider {
-  /* 拇指尺寸从控件高度派生：默认 28 → 20。想整体放大就改 --ctl-h。 */
-  --thumb-h: calc(var(--ctl-h, 28px) - 8px);
-  --thumb-w: var(--thumb-h);
+  /* 与单头滑块完全统一：24×16（3:2）长条药丸拇指，与 #gd-glass-rthumb 逐像素对齐 */
+  --thumb-scale: 1;
+  --thumb-h: calc(16px * var(--thumb-scale));
+  --thumb-ratio: 1.5;
+  --thumb-w: calc(var(--thumb-h) * var(--thumb-ratio));
   --thumb-s: 1;
   --thumb-op: 1;
-  --thumb-fade-out: 90ms cubic-bezier(0.2, 0.9, 0.1, 1);
-  --thumb-fade-in: 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  /* 与单值滑块同一套按压曲线 */
-  --thumb-press-in: 260ms cubic-bezier(0.18, 1.42, 0.34, 1);
-  --thumb-press-out: 200ms cubic-bezier(0.3, 1.12, 0.44, 1);
+  --thumb-fade-out: 110ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  --thumb-fade-in: 180ms cubic-bezier(0.2, 0.9, 0.25, 1);
+  /* 与单值滑块同一套按压与松手归位曲线 */
+  --thumb-press-in: 250ms cubic-bezier(0.2, 1.32, 0.34, 1);
+  --thumb-press-out: 220ms cubic-bezier(0.26, 1.08, 0.4, 1);
+  --thumb-snap: 150ms cubic-bezier(0.22, 1, 0.36, 1);
   --p-lo: 0;
   --p-hi: 1;
   display: flex;
@@ -10220,7 +10245,7 @@ html[data-resizing] {
   gap: var(--s-3);
   width: 100%;
   min-width: 0;
-  height: var(--ctl-h, 28px);
+  height: 34px;
   /* 拖动时不许页面跟着滚 */
   touch-action: none;
   user-select: none;
@@ -10256,8 +10281,8 @@ html[data-resizing] {
   position: absolute;
   top: 50%;
   inset-inline: 0;
-  height: 4px;
-  margin-top: -2px;
+  height: 8px;
+  margin-top: -4px;
   border-radius: var(--r-pill);
   background: var(--surface-control-active);
   box-shadow:
@@ -10276,6 +10301,13 @@ html[data-resizing] {
   border-radius: var(--r-pill);
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 76%, #fff), var(--accent));
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.40);
+  transition:
+    inset-inline-start var(--thumb-snap),
+    width var(--thumb-snap);
+}
+
+.c-rangeslider[data-dragging="1"] .c-rangeslider__fill {
+  transition: none;
 }
 
 /* 刻度：和轨道同起同止，所以第 0 / 最后一根正好压在两端的拇指下面 */
@@ -10315,11 +10347,10 @@ html[data-resizing] {
   top: 50%;
   inset-inline-start: calc(var(--p, 0) * 100%);
   z-index: 4;
-  width: var(--thumb-w);
-  height: var(--thumb-h);
-  margin-top: calc(var(--thumb-h) / -2);
-  margin-inline-start: calc(var(--thumb-w) / -2);
-  border-radius: calc(var(--thumb-h) / 2);
+  width: 24px;
+  height: 16px;
+  translate: -50% -50%;
+  border-radius: var(--r-pill);
   overflow: hidden;
   background:
     /* 基础涂层：与其它七个面同一套 coating/coatingColor */
@@ -10360,9 +10391,10 @@ html[data-resizing] {
     inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
     inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     inset 0 -1px 2px rgb(0 0 0 / calc(0.12 * var(--shadow-k)));
-  /* 只做缩放，位移交给 margin —— translateX(-50%) 和 scale 混在一起会把居中也一起缩放 */
-  transform: scale(var(--thumb-s));
+  transform-origin: 50% 50%;
+  transform: scale(calc(var(--thumb-s, 1) * var(--thumb-scale, 1)));
   transition:
+    inset-inline-start var(--thumb-snap),
     transform var(--thumb-press-out),
     --thumb-blur-px var(--thumb-fade-in);
   will-change: transform;
@@ -10373,7 +10405,8 @@ html[data-resizing] {
   --thumb-arc-x: 96%;
 }
 
-/* 交互膜：只负责按压时的白色反光，不承担基础涂层 */
+/* 初始态不透明白略灰质感外壳（无论深浅模式保持一致）；
+   按住时平滑淡出，露出下方放大的晶莹液态玻璃拇指。 */
 .c-rangeslider__mask {
   position: absolute;
   inset: 0;
@@ -10381,14 +10414,18 @@ html[data-resizing] {
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgb(255 255 255 / 0.16),
-    rgb(255 255 255 / 0.04)
+    #fafbfc 0%,
+    #f1f2f5 58%,
+    #e4e6eb 100%
   );
-  opacity: calc(var(--thumb-op) * var(--lg-coating));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.96),
+    inset 0 -1px 1.5px rgb(0 0 0 / 0.09);
+  opacity: var(--thumb-op, 1);
   transition: opacity var(--thumb-fade-in);
 }
 
-/* 按下：白膜淡出、背景再糊 20%（与单值滑块一致） */
+/* 按下：白略灰外壳淡出、位置零延迟跟手、背景再糊 20% 并弹性放大到 1.85× */
 .c-rangeslider__thumb[data-dragging="1"] {
   --thumb-blur-px: calc(var(--thumb-blur-rest) * 1.2);
   transition:
@@ -10402,38 +10439,37 @@ html[data-resizing] {
   transition: opacity var(--thumb-fade-out);
 }
 
-/* 镜面环：高光沿法线落在朝向光源的一侧 */
+/* 初始态柔润描边 */
 .c-rangeslider__mask::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 0.8px;
+  padding: 0.75px;
   background: linear-gradient(
-    168deg,
-    rgb(255 255 255 / 1) 0%,
-    rgb(255 255 255 / 0.25) 34%,
-    rgb(255 255 255 / 0) 62%,
-    rgb(255 255 255 / var(--hl-bottom)) 100%
+    180deg,
+    rgb(255 255 255 / 0.92) 0%,
+    rgb(255 255 255 / 0.25) 45%,
+    rgb(0 0 0 / 0.08) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
   pointer-events: none;
-  opacity: var(--lg-css-stroke-alpha, var(--lg-stroke-alpha));
+  opacity: 0.85;
 }
 
-/* 顶部镜面 */
+/* 初始态顶部柔光带 */
 .c-rangeslider__mask::after {
   content: "";
   position: absolute;
-  inset: 0.5px 2px auto;
-  height: 42%;
+  inset: 1px 2.5px auto;
+  height: 44%;
   border-radius: var(--r-pill);
   background: linear-gradient(
     180deg,
-    rgb(255 255 255 / calc(0.55 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    rgb(255 255 255 / 0.78),
     rgb(255 255 255 / 0)
   );
   pointer-events: none;
@@ -10467,7 +10503,7 @@ html[data-resizing] {
    所以整条 rail 都是可点区域（指针事件挂在容器上）。 */
 @media (pointer: coarse) {
   .c-rangeslider {
-    --thumb-h: calc(var(--ctl-h, 28px) - 4px);
+    --thumb-scale: 1.15;
   }
 }
 
@@ -11837,8 +11873,8 @@ html[data-resizing] {
 }
 
 .c-rangeslider__thumb {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 16px;
   justify-content: center;
   corner-shape: round;
 }
@@ -13285,20 +13321,20 @@ html[data-resizing] {
   background:
     radial-gradient(
       150% 130% at 50% -34%,
-      rgb(255 255 255 / calc(0.55 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      rgb(255 255 255 / calc(0.22 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
       rgb(255 255 255 / 0) 62%
     ),
     radial-gradient(
       150% 130% at 50% 134%,
-      rgb(255 255 255 / calc(0.55 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / calc(0.15 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
       rgb(255 255 255 / 0) 62%
     ),
     linear-gradient(
       90deg,
-      rgb(255 226 190 / calc(0.5 * var(--lg-css-dispersion, var(--lg-dispersion)))) 0%,
+      rgb(255 226 190 / calc(0.22 * var(--lg-css-dispersion, var(--lg-dispersion)))) 0%,
       rgb(255 255 255 / 0) 18%,
       rgb(255 255 255 / 0) 82%,
-      rgb(186 220 255 / calc(0.5 * var(--lg-css-dispersion, var(--lg-dispersion)))) 100%
+      rgb(186 220 255 / calc(0.22 * var(--lg-css-dispersion, var(--lg-dispersion)))) 100%
     ),
     color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
   backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
@@ -13306,10 +13342,10 @@ html[data-resizing] {
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    inset 0.9px 0 0 rgb(255 214 168 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
-    inset -0.9px 0 0 rgb(168 216 255 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.58 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    inset 0.9px 0 0 rgb(255 214 168 / calc(0.35 * var(--lg-css-dispersion, var(--lg-dispersion)))),
+    inset -0.9px 0 0 rgb(168 216 255 / calc(0.35 * var(--lg-css-dispersion, var(--lg-dispersion)))),
+    inset 0 0.5px 0 rgb(255 255 255 / calc(0.32 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.24 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     0 8px 24px -8px rgb(0 0 0 / calc(0.22 * var(--shadow-k))),
     0 2px 6px -1px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
     0 0 0 0.5px rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
@@ -13321,19 +13357,19 @@ html[data-resizing] {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 0.8px;
+  padding: 0.65px;
   background: linear-gradient(
     168deg,
-    rgb(255 255 255 / 1) 0%,
-    rgb(255 255 255 / 0.22) 36%,
+    rgb(255 255 255 / 0.72) 0%,
+    rgb(255 255 255 / 0.14) 36%,
     rgb(255 255 255 / 0) 64%,
-    rgb(255 255 255 / var(--hl-bottom)) 100%
+    rgb(255 255 255 / calc(0.52 * var(--hl-bottom))) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  opacity: var(--lg-css-stroke-alpha, var(--lg-stroke-alpha));
+  opacity: calc(0.52 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)));
   pointer-events: none;
   z-index: 2;
 }
@@ -13453,15 +13489,15 @@ html[data-resizing] {
   --lg-vibrancy: 2;
   --lg-coating: 0.14;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.95;
-  --lg-stroke-feather: 0.3;
-  --lg-stroke-alpha: 0.72;
+  --lg-stroke-half: 0.68;
+  --lg-stroke-feather: 0.28;
+  --lg-stroke-alpha: 0.38;
   /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0.58;
+  --lg-bloom: 0.18;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.24;
-  --lg-sheen-depth: 6.5;
+  --lg-sheen: 0.08;
+  --lg-sheen-depth: 4.5;
   --lg-corner-gap: 0.45;
   --lg-dark-width: 0.45;
   --lg-dark-alpha: 0.16;

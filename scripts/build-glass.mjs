@@ -69,7 +69,7 @@ const SHAPES = [
   { id: 'capsule-112', surface: 'capsule', w: 112, h: 34, r: 17, cornerK: 1.0, css: '.c-capsule[data-size="112"]', blur: 'var(--m-popover-blur)' },
   { id: 'capsule-180', surface: 'capsule', w: 180, h: 34, r: 17, cornerK: 1.0, css: '.c-capsule[data-size="180"]', blur: 'var(--m-popover-blur)' },
   { id: 'thumb', surface: 'thumb', w: 24, h: 16, r: 8, cornerK: 1.0, css: '.c-slider__thumb', blur: 'var(--thumb-blur-px)' },
-  { id: 'rthumb', surface: 'thumb', w: 20, h: 20, r: 10, cornerK: 1.0, css: '.c-rangeslider__thumb', blur: 'var(--thumb-blur-px)' },
+  { id: 'rthumb', surface: 'thumb', w: 24, h: 16, r: 8, cornerK: 1.0, css: '.c-rangeslider__thumb', blur: 'var(--thumb-blur-px)' },
 
   // L2 面板：r 对齐 --r-xl (26px @ superellipse 1.15)
   { id: 'panel-320x220', surface: 'panel', w: 320, h: 220, r: 26, css: '.c-glass-panel[data-glass="panel-320x220"]', blur: 'var(--m-panel-blur)', tier: true },
