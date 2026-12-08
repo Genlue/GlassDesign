@@ -54,9 +54,9 @@ public struct GlassAppShell<Sidebar: View, Detail: View, InspectorContent: View,
             detail
                 .navigationTitle(title)
                 .glassScrollEdgeStyle(.automatic, for: .top)
-        }
-        .toolbar {
-            toolbarContent
+                .toolbar {
+                    toolbarContent
+                }
         }
 
         if hasInspector {

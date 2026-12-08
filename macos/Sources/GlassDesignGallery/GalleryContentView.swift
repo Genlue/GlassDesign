@@ -76,40 +76,74 @@ struct GalleryContentView: View {
                 )
             },
             toolbar: {
-                ToolbarItemGroup(placement: .automatic) {
+                ToolbarItemGroup(placement: .primaryAction) {
                     Menu {
                         ForEach(theme.accentPresets) { preset in
                             Button {
                                 theme.setAccentHex(preset.hex)
                             } label: {
-                                Label(preset.localizedTitle(for: theme.locale), systemImage: preset.hex == theme.accentHex ? "checkmark.circle.fill" : "circle.fill")
+                                Label(
+                                    preset.localizedTitle(for: theme.locale),
+                                    systemImage: preset.hex == theme.accentHex ? "checkmark" : "circle.fill"
+                                )
                             }
                         }
                     } label: {
-                        GlassIcon(GlassGeneratedTokens.IconKey.palette, size: 15)
+                        Label(
+                            localized("强调色", "Accent Color", locale: theme.locale),
+                            systemImage: "paintpalette"
+                        )
                     }
                     .help(localized("选择强调色", "Accent Color", locale: theme.locale))
 
-                    GlassIconButton(
-                        icon: GlassGeneratedTokens.IconKey.globe,
-                        label: localized("切换语言", "Toggle Language", locale: theme.locale),
-                        variant: .plain
-                    ) {
+                    Button {
                         bindableTheme.locale = (theme.locale == .zhCn) ? .en : .zhCn
+                    } label: {
+                        Label(
+                            localized("切换语言", "Toggle Language", locale: theme.locale),
+                            systemImage: "globe"
+                        )
                     }
+                    .help(localized("切换语言 (中 / En)", "Toggle Language (Zh / En)", locale: theme.locale))
 
-                    GlassThemeToggle()
+                    Button {
+                        theme.cycleThemeMode()
+                    } label: {
+                        Label(
+                            theme.themeLabel(for: theme.themeMode),
+                            systemImage: themeSystemImage(for: theme.themeMode)
+                        )
+                    }
+                    .help(
+                        GlassLocalization.format(
+                            theme.strings.themeCycleFmt,
+                            [
+                                "cur": theme.themeLabel(for: theme.themeMode),
+                                "next": theme.themeLabel(for: nextThemeMode(mode: theme.themeMode)),
+                            ]
+                        )
+                    )
 
-                    GlassIconButton(
-                        icon: GlassGeneratedTokens.IconKey.panelRight,
-                        label: localized("检查器", "Inspector", locale: theme.locale),
-                        variant: inspectorPresented ? .tonal : .plain
-                    ) {
+                    Button {
                         inspectorPresented.toggle()
+                    } label: {
+                        Label(
+                            localized("检查器", "Inspector", locale: theme.locale),
+                            systemImage: "sidebar.right"
+                        )
                     }
+                    .help(localized("显示/隐藏检查器", "Toggle Inspector", locale: theme.locale))
                 }
             }
         )
+    }
+
+    private func themeSystemImage(for mode: FfiThemeMode) -> String {
+        switch mode {
+        case .light: return "sun.max"
+        case .dark: return "moon"
+        case .system: return "laptopcomputer"
+        }
     }
 
     private var sectionHeader: some View {
