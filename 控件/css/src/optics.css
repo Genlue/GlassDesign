@@ -57,7 +57,7 @@
   --lg-amount: 20;
   --lg-amount-k: 1.000;
   --lg-depth: 0.76;
-  --lg-dispersion: 0.42;
+  --lg-dispersion: 0;
   --lg-vibrancy: 2;
   --lg-coating: 0.14;
   --lg-coating-color: rgb(var(--glass-rgb));

@@ -4114,11 +4114,8 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   height: var(--capsule-h, 40px);
   padding: 0 4px;
   border-radius: var(--r-pill);
-  /* 晶莹液态玻璃四层光学：
-     ① 上下对称透镜聚光（光从上下弧面折射进玻璃腔体）
-     ② 柔和内部光泽与低涂层基底
-     ③ 左右边缘的棱镜折射色散（暖进冷出）
-     ④ 双层高光内壁与悬浮投影 */
+  /* 纯净中性液态玻璃光学：上下对称透镜聚光 + 低涂层基底 + 锐利内壁高光 + 悬浮投影，
+     不做假左黄右蓝染色渐变，保持玻璃通透纯粹。 */
   background-image:
     radial-gradient(
       145% 62% at 50% -16%,
@@ -4130,13 +4127,6 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
       145% 62% at 50% 116%,
       rgb(255 255 255 / calc(0.32 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
       rgb(255 255 255 / 0) 70%
-    ),
-    linear-gradient(
-      90deg,
-      rgb(255 224 186 / calc(0.62 * var(--lg-css-dispersion, var(--lg-dispersion)))) 0%,
-      rgb(255 255 255 / 0) 18%,
-      rgb(255 255 255 / 0) 82%,
-      rgb(182 220 255 / calc(0.62 * var(--lg-css-dispersion, var(--lg-dispersion)))) 100%
     );
   /* 拆用 background-color：防止 shorthand 中 color-mix() 整条静默失效，且允许 SVG 仅清渐变保留涂层 */
   background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
@@ -4145,9 +4135,6 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    /* 色散：透镜两侧的暖/冷棱镜折射边缘 */
-    inset 1.2px 0 0 rgb(255 218 176 / calc(0.82 * var(--lg-css-dispersion, var(--lg-dispersion)))),
-    inset -1.2px 0 0 rgb(172 218 255 / calc(0.82 * var(--lg-css-dispersion, var(--lg-dispersion)))),
     /* 内壁锐利主高光 + 透镜内折射体积柔光 */
     inset 0 1px 0 rgb(255 255 255 / calc(0.96 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
     inset 0 2px 6px rgb(255 255 255 / calc(0.28 * var(--lg-bloom, var(--lg-stroke-alpha)))),
@@ -4590,55 +4577,18 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   color: var(--text-glass-4);
 }
 
-/* --------------------------------------------------------------------------
-   SwiftUI 风格自动反色文字（基于实际背景亮度，而非仅靠深浅模式切换）
-   —— 借助 mix-blend-mode: difference + 白色前景：
-      实际背景为浅色/白色时自动呈深黑色，背景为深色/暗图时自动呈亮白色；
-      即使滚动内容半明半暗穿过顶栏与胶囊，也能实时逐像素自适应反色。
-      彩色语义控件（--primary / --danger / 红绿灯 / 角标）不参与差值反色。
-   -------------------------------------------------------------------------- */
-
-/* 为 .c-topbar 内的标题组创建无损背景采样层，使其差值混合可读取真实的下方画布像素 */
-.c-topbar__lead > .l-row {
-  backdrop-filter: brightness(1);
-  -webkit-backdrop-filter: brightness(1);
-}
-
-.c-topbar__lead > .l-row > .c-title,
-.c-capsule--text,
+/* 胶囊与顶栏内的图标/文字统一走高对比 --text-glass-1，避免浅灰发虚 */
+.c-capsule,
 .c-capsule > .c-iconbtn,
 .c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn,
-.c-capsule > .c-iconbtn--on,
-.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--on,
-.c-capsule > .c-iconbtn[aria-pressed="true"],
-.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn[aria-pressed="true"],
 .c-capsule .c-navpair__btn,
-.c-capsule > .c-seg .c-seg__opt,
-.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt,
-.c-capsule > .c-btn:not(.c-btn--primary):not(.c-btn--danger),
-.c-capsule > [data-gd-widget="button"] > .c-btn:not(.c-btn--primary):not(.c-btn--danger),
-.c-glass-panel > .c-title,
-.c-toast .c-toast__msg {
-  color: #ffffff;
-  mix-blend-mode: difference;
-}
-
-.c-topbar__lead > .l-row > .c-subtitle,
-.c-capsule .c-subtitle,
-.c-capsule .c-caption,
-.c-capsule > .c-seg .c-seg__opt:not([aria-selected="true"]):not([aria-checked="true"]),
-.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt:not([aria-selected="true"]):not([aria-checked="true"]) {
-  color: rgb(255 255 255 / 0.68);
-  mix-blend-mode: difference;
-}
-
 .c-capsule > .c-seg .c-seg__opt[aria-selected="true"],
 .c-capsule > .c-seg .c-seg__opt[aria-checked="true"],
 .c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt[aria-selected="true"],
 .c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt[aria-checked="true"] {
-  color: #ffffff;
-  mix-blend-mode: difference;
+  color: var(--text-glass-1);
 }
+
 
 
 
@@ -13486,7 +13436,7 @@ html[data-resizing] {
   --lg-amount: 20;
   --lg-amount-k: 1.000;
   --lg-depth: 0.76;
-  --lg-dispersion: 0.42;
+  --lg-dispersion: 0;
   --lg-vibrancy: 2;
   --lg-coating: 0.14;
   --lg-coating-color: rgb(var(--glass-rgb));
