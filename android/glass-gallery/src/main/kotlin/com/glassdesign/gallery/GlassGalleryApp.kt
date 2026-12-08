@@ -30,14 +30,17 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.glassdesign.components.BadgeVariant
+import com.glassdesign.components.BindCollapsibleCapsuleToScroll
 import com.glassdesign.components.DockItem
 import com.glassdesign.components.DockOrientation
 import com.glassdesign.components.GlassAppShell
 import com.glassdesign.components.GlassBadge
 import com.glassdesign.components.GlassButton
+import com.glassdesign.components.GlassCollapsibleSearchBar
 import com.glassdesign.components.GlassDivider
 import com.glassdesign.components.GlassDrawer
 import com.glassdesign.components.GlassHeadline
+import com.glassdesign.components.rememberGlassCollapsibleCapsuleState
 import com.glassdesign.components.GlassIconButton
 import com.glassdesign.components.GlassNavColumn
 import com.glassdesign.components.GlassNavDock
@@ -80,6 +83,8 @@ fun GlassGalleryApp() {
     var currentPage by remember { mutableStateOf(GalleryPage.Basics) }
     var drawerOpen by remember { mutableStateOf(false) }
     var sideNavExpanded by remember { mutableStateOf(true) }
+    var smartSearchQuery by remember { mutableStateOf("") }
+    val smartCapsuleState = rememberGlassCollapsibleCapsuleState(initialExpanded = true)
 
     val toastState = rememberGlassToastState()
     val widthSizeClass = rememberGlassWidthSizeClass()
@@ -223,9 +228,25 @@ fun GlassGalleryApp() {
                                 )
                             }
                         }
-                        Box(
-                            modifier = Modifier.align(Alignment.BottomCenter),
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
+                            GlassCollapsibleSearchBar(
+                                query = smartSearchQuery,
+                                onQueryChange = { smartSearchQuery = it },
+                                state = smartCapsuleState,
+                                placeholder = tr("搜索组件或参数…", "Search components…", locale),
+                                collapsedAlignment = Alignment.CenterEnd,
+                                onSearch = {
+                                    if (smartSearchQuery.isNotBlank()) {
+                                        toastState.show("Search: $smartSearchQuery")
+                                    }
+                                },
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
                             GlassNavDock(
                                 items = dockItems,
                                 selectedId = currentPage.id,
@@ -281,8 +302,10 @@ fun GlassGalleryApp() {
                     },
                 ) { contentPadding ->
                     val scrollState = rememberScrollState()
+                    BindCollapsibleCapsuleToScroll(state = smartCapsuleState, scrollState = scrollState)
                     LaunchedEffect(currentPage) {
                         scrollState.scrollTo(0)
+                        smartCapsuleState.expand()
                     }
                     Column(
                         modifier = Modifier

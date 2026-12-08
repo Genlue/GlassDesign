@@ -16,17 +16,11 @@
      真宿主窗口里这圈是假的 —— 见文件末尾 `data-shell="host"`。 */
   inset: 10px;
   display: grid;
-  /* 展开/收起：**只有 transform 在动**。导航栏是覆盖层，内容列的让位靠
-     margin-left 一次性跳变（见下面的 .l-main 规则），所以动画期间没有
-     任何重排 —— 帧率是纯合成的，也不会出现「导航栏和内容区裂开」：
-     两个边都是同一帧的像素，不存在两条时间线。
-     曾经的做法是动画化 grid-template-columns：那条在合成器上跑 transform、
-     在主线程上跑布局，重页面掉到 12fps 时两者进度对不上，中间就会裂。 */
-  --nav-dur: 380ms;
-  /* 非线性但分布均匀：0.32/0.72 那种强 ease-out 在 15% 时间就走完 80%，
-     210px 的侧栏看起来是「啪」一下没了。这条在 25/50/75% 分别走
-     约 30/66/91%，整个时长里都看得见动作，末段再软着陆。 */
-  --nav-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  /* 展开/收起：侧边栏 left 与内容区 margin-left 共享同一条主线程布局时间线，
+     实时跟随且零裂隙；配合 .l-nav/.l-main/.l-stage 布局隔离与视口外跳过重排，
+     保持 60Hz+ 流畅重排。 */
+  --nav-dur: 320ms;
+  --nav-ease: cubic-bezier(0.32, 0.72, 0, 1);
   /* 单栏是默认态：没有导航栏时，主区拿满整个窗口 */
   grid-template-columns: minmax(0, 1fr);
   /* 行也必须被窗口高度约束，否则隐式行会被内容撑开、滚动容器失效 */
@@ -59,9 +53,8 @@ html[data-shell="host"] .l-app {
 .l-app:has(> .l-nav) > .l-main,
 .l-app:has(> .l-sidebar) > .l-main {
   margin-left: var(--nav-w);
-  /* 展开方向：等导航栏滑到位再变窄。那一跳发生在导航栏已经盖住左缘的瞬间，
-     所以看不见。0s 时长 + 延迟 = 「到点再跳」，不是渐变。 */
-  transition: margin-left 0s linear var(--nav-dur);
+  transition: margin-left var(--nav-dur) var(--nav-ease);
+  will-change: margin-left;
 }
 
 /* 导航栏形态：宽度。写在 :has 规则之后，靠同级特异性 + 后出现取胜 */
@@ -77,26 +70,35 @@ html[data-shell="host"] .l-app {
 .l-app.l-app--nav-float > .l-main {
   margin-left: 0;
   transition: none;
+  will-change: auto;
 }
 .l-app.l-app--nav-float > .l-nav,
 .l-app.l-app--nav-float > .l-sidebar {
   position: absolute;
   inset: 0 auto 0 0;
+  left: 0;
   width: var(--nav-w);
   z-index: 8;
   border-radius: inherit;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+  transform: translateX(0);
+  transition: transform var(--nav-dur) var(--nav-ease), visibility 0s;
+  will-change: transform;
+}
+.l-app.l-app--nav-float.l-app--nav-hidden > .l-nav,
+.l-app.l-app--nav-float.l-app--nav-hidden > .l-sidebar {
+  left: 0;
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--nav-dur) var(--nav-ease), visibility 0s linear var(--nav-dur);
 }
 
-/* 收起：整根导航栏滑出去，不是收成图标轨道，也不是直接 display:none。
-   **内容列在点击的同一帧就变宽**（transition: none），此时导航栏还完整地盖着
-   0..nav-w 那一条，所以「内容变宽」这件事被它遮住了；之后只有 transform 在动。
-   反过来（展开）则是等滑到位再变窄，同样被遮住。 */
+/* 收起：内容列与侧边栏同步实时展开至全宽 */
 .l-app.l-app--nav-hidden > .l-main,
 .l-app.l-app--plain > .l-main {
   margin-left: 0;
-  transition: none;
+  transition: margin-left var(--nav-dur) var(--nav-ease);
 }
 
 /* ==========================================================================
@@ -109,26 +111,25 @@ html[data-shell="host"] .l-app {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  /* 宽度钉死：轨道收缩时不挤压内容，靠 translateX 滑出去 */
+  /* 宽度钉死：收起时不挤压内部条目，整栏平滑移出，零内部重排 */
   width: var(--nav-w);
   min-width: var(--nav-w);
   overflow: hidden;
   z-index: 8;
-  transform: translateX(0);
-  transition: transform var(--nav-dur) var(--nav-ease), visibility 0s;
-  will-change: transform;
+  contain: layout style paint;
+  transition: left var(--nav-dur) var(--nav-ease), visibility 0s;
+  will-change: left;
 }
 
-/* 侧边形态：导航栏是**覆盖层**，不占列。
-   占列的话，收起就必须改列宽，而列宽是布局属性 —— 重排 + 重绘每帧一次，
-   帧率必然掉，而且它和 transform 不在同一条时间线上，中途会裂开。
-   做成覆盖层之后，内容列只认 margin-left，动画期间一次都不重排。
-   z-index 必须高于内容区元素（.l-stage 1 / .c-topveil 2 / .c-wave 4 / .c-resizer 6），
-   同时低于顶栏 .c-topbar（10），展开/收起滑行时才不会被右侧内容区遮挡。 */
+/* 侧边形态：left 与 .l-main 的 margin-left 同处主线程布局管线，
+   右缘与内容列左缘严格处于同一渲染帧，既能实时重排又绝不裂隙。
+   z-index 高于内容区元素（.l-stage 1 / .c-topveil 2 / .c-wave 4 / .c-overlay-scroll 5 / .c-resizer 6），
+   同时低于顶栏 .c-topbar（10）。 */
 .l-app > .l-nav,
 .l-app > .l-sidebar {
   position: absolute;
   inset: 0 auto 0 0;
+  left: 0;
   z-index: 8;
 }
 
@@ -136,10 +137,10 @@ html[data-shell="host"] .l-app {
 .l-app--nav-hidden > .l-sidebar,
 .l-app--plain > .l-nav,
 .l-app--plain > .l-sidebar {
-  transform: translateX(-100%);
+  left: calc(-1 * var(--nav-w));
   /* 滑完再隐藏，键盘不会 Tab 进一块已经看不见的导航栏 */
   visibility: hidden;
-  transition: transform var(--nav-dur) var(--nav-ease), visibility 0s linear var(--nav-dur);
+  transition: left var(--nav-dur) var(--nav-ease), visibility 0s linear var(--nav-dur);
 }
 
 /* 导航栏的三个区。头/脚固定，只有中间那段滚 —— 少了 min-height:0 就永远不滚 */
@@ -271,13 +272,14 @@ html[data-shell="host"] .l-app {
   padding-bottom: var(--dock-gutter);
 }
 
-/* 主区：内容铺满，顶栏与渐进模糊浮在它上面 */
+/* 主区：内容铺满，顶栏与渐进模糊浮在它上面；layout/style 隔离保障侧栏展开收起时 60Hz+ 流畅重排 */
 .l-main {
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   background: var(--surface-content);
+  contain: layout style;
 }
 
 /* 滚动舞台 */
@@ -287,6 +289,14 @@ html[data-shell="host"] .l-app {
   overflow: hidden auto;
   overscroll-behavior: contain;
   padding-top: var(--toolbar-h);
+  contain: layout style;
+}
+
+/* 视口外常规卡片跳过实时重排，将侧边栏动画期间每帧布局开销压缩到视口内元素 */
+.l-stage .c-card {
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
 }
 
 .l-stage--flush {

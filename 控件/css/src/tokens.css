@@ -301,7 +301,7 @@
      改这三个数，圆点、圆点间距、胶囊、开关的落点一起动。 */
   --tl-dot: 12px;
   --tl-gap: 8px;
-  --capsule-h: 40px;
+  --capsule-h: 34px;
 
   --nav-w: 224px;
   --nav-w-min: 190px;
@@ -320,7 +320,7 @@
   --sidebar-w-min: var(--nav-w-min);
   --sidebar-w-max: var(--nav-w-max);
 
-  --toolbar-h: 56px;
+  --toolbar-h: 52px;
   --row-h: 28px;
   --grid-gap: 4px;
 

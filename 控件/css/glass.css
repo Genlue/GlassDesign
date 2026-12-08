@@ -306,7 +306,7 @@
      改这三个数，圆点、圆点间距、胶囊、开关的落点一起动。 */
   --tl-dot: 12px;
   --tl-gap: 8px;
-  --capsule-h: 40px;
+  --capsule-h: 34px;
 
   --nav-w: 224px;
   --nav-w-min: 190px;
@@ -325,7 +325,7 @@
   --sidebar-w-min: var(--nav-w-min);
   --sidebar-w-max: var(--nav-w-max);
 
-  --toolbar-h: 56px;
+  --toolbar-h: 52px;
   --row-h: 28px;
   --grid-gap: 4px;
 
@@ -629,18 +629,13 @@ img {
   max-width: 100%;
 }
 
-/* 图标统一线宽：不随图标尺寸缩放 —— 14px 与 28px 画出来是一样粗的一条线。
-   线宽由 --ic-stroke 控制（设置里可调），默认 1.8px。 */
+/* 图标线宽基于 24×24 视框等比绘制，避免小尺寸图标在粗体线宽下笔画粘连。
+   线宽由 --ic-stroke 控制（设置里可调），默认 1.8。 */
 .ic {
   display: block;
   flex: none;
   pointer-events: none;
   stroke-width: var(--ic-stroke, 1.8);
-  vector-effect: non-scaling-stroke;
-}
-
-.ic * {
-  vector-effect: non-scaling-stroke;
 }
 
 /* —— 可选中文本 —— */
@@ -684,12 +679,14 @@ img {
 
 .c-overlay-scroll {
   /* 轨道与拇指必须是同一条竖列：同宽 + 同一个 pill 半径。
-     这样拇指滑到顶/底时，两个圆头正好重合，不会露出一截比拇指更宽的底色。 */
+     这样拇指滑到顶/底时，两个圆头正好重合，不会露出一截比拇指更宽的底色。
+     z-index: 5 必须高于 .c-topveil（2）与 .c-wave（4），避免顶部滚动条被模糊栏截断，
+     同时低于 .l-nav（8）与 .c-topbar（10）。 */
   --sb-track: rgb(0 0 0 / 0.07);
   position: absolute;
   right: 4px;
   width: 8px;
-  z-index: 1;
+  z-index: 5;
   pointer-events: none;
   opacity: 0;
   transition: opacity 170ms var(--ease-out);
@@ -844,17 +841,11 @@ img {
      真宿主窗口里这圈是假的 —— 见文件末尾 `data-shell="host"`。 */
   inset: 10px;
   display: grid;
-  /* 展开/收起：**只有 transform 在动**。导航栏是覆盖层，内容列的让位靠
-     margin-left 一次性跳变（见下面的 .l-main 规则），所以动画期间没有
-     任何重排 —— 帧率是纯合成的，也不会出现「导航栏和内容区裂开」：
-     两个边都是同一帧的像素，不存在两条时间线。
-     曾经的做法是动画化 grid-template-columns：那条在合成器上跑 transform、
-     在主线程上跑布局，重页面掉到 12fps 时两者进度对不上，中间就会裂。 */
-  --nav-dur: 380ms;
-  /* 非线性但分布均匀：0.32/0.72 那种强 ease-out 在 15% 时间就走完 80%，
-     210px 的侧栏看起来是「啪」一下没了。这条在 25/50/75% 分别走
-     约 30/66/91%，整个时长里都看得见动作，末段再软着陆。 */
-  --nav-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  /* 展开/收起：侧边栏 left 与内容区 margin-left 共享同一条主线程布局时间线，
+     实时跟随且零裂隙；配合 .l-nav/.l-main/.l-stage 布局隔离与视口外跳过重排，
+     保持 60Hz+ 流畅重排。 */
+  --nav-dur: 320ms;
+  --nav-ease: cubic-bezier(0.32, 0.72, 0, 1);
   /* 单栏是默认态：没有导航栏时，主区拿满整个窗口 */
   grid-template-columns: minmax(0, 1fr);
   /* 行也必须被窗口高度约束，否则隐式行会被内容撑开、滚动容器失效 */
@@ -887,9 +878,8 @@ html[data-shell="host"] .l-app {
 .l-app:has(> .l-nav) > .l-main,
 .l-app:has(> .l-sidebar) > .l-main {
   margin-left: var(--nav-w);
-  /* 展开方向：等导航栏滑到位再变窄。那一跳发生在导航栏已经盖住左缘的瞬间，
-     所以看不见。0s 时长 + 延迟 = 「到点再跳」，不是渐变。 */
-  transition: margin-left 0s linear var(--nav-dur);
+  transition: margin-left var(--nav-dur) var(--nav-ease);
+  will-change: margin-left;
 }
 
 /* 导航栏形态：宽度。写在 :has 规则之后，靠同级特异性 + 后出现取胜 */
@@ -905,26 +895,35 @@ html[data-shell="host"] .l-app {
 .l-app.l-app--nav-float > .l-main {
   margin-left: 0;
   transition: none;
+  will-change: auto;
 }
 .l-app.l-app--nav-float > .l-nav,
 .l-app.l-app--nav-float > .l-sidebar {
   position: absolute;
   inset: 0 auto 0 0;
+  left: 0;
   width: var(--nav-w);
   z-index: 8;
   border-radius: inherit;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+  transform: translateX(0);
+  transition: transform var(--nav-dur) var(--nav-ease), visibility 0s;
+  will-change: transform;
+}
+.l-app.l-app--nav-float.l-app--nav-hidden > .l-nav,
+.l-app.l-app--nav-float.l-app--nav-hidden > .l-sidebar {
+  left: 0;
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--nav-dur) var(--nav-ease), visibility 0s linear var(--nav-dur);
 }
 
-/* 收起：整根导航栏滑出去，不是收成图标轨道，也不是直接 display:none。
-   **内容列在点击的同一帧就变宽**（transition: none），此时导航栏还完整地盖着
-   0..nav-w 那一条，所以「内容变宽」这件事被它遮住了；之后只有 transform 在动。
-   反过来（展开）则是等滑到位再变窄，同样被遮住。 */
+/* 收起：内容列与侧边栏同步实时展开至全宽 */
 .l-app.l-app--nav-hidden > .l-main,
 .l-app.l-app--plain > .l-main {
   margin-left: 0;
-  transition: none;
+  transition: margin-left var(--nav-dur) var(--nav-ease);
 }
 
 /* ==========================================================================
@@ -937,26 +936,25 @@ html[data-shell="host"] .l-app {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  /* 宽度钉死：轨道收缩时不挤压内容，靠 translateX 滑出去 */
+  /* 宽度钉死：收起时不挤压内部条目，整栏平滑移出，零内部重排 */
   width: var(--nav-w);
   min-width: var(--nav-w);
   overflow: hidden;
   z-index: 8;
-  transform: translateX(0);
-  transition: transform var(--nav-dur) var(--nav-ease), visibility 0s;
-  will-change: transform;
+  contain: layout style paint;
+  transition: left var(--nav-dur) var(--nav-ease), visibility 0s;
+  will-change: left;
 }
 
-/* 侧边形态：导航栏是**覆盖层**，不占列。
-   占列的话，收起就必须改列宽，而列宽是布局属性 —— 重排 + 重绘每帧一次，
-   帧率必然掉，而且它和 transform 不在同一条时间线上，中途会裂开。
-   做成覆盖层之后，内容列只认 margin-left，动画期间一次都不重排。
-   z-index 必须高于内容区元素（.l-stage 1 / .c-topveil 2 / .c-wave 4 / .c-resizer 6），
-   同时低于顶栏 .c-topbar（10），展开/收起滑行时才不会被右侧内容区遮挡。 */
+/* 侧边形态：left 与 .l-main 的 margin-left 同处主线程布局管线，
+   右缘与内容列左缘严格处于同一渲染帧，既能实时重排又绝不裂隙。
+   z-index 高于内容区元素（.l-stage 1 / .c-topveil 2 / .c-wave 4 / .c-overlay-scroll 5 / .c-resizer 6），
+   同时低于顶栏 .c-topbar（10）。 */
 .l-app > .l-nav,
 .l-app > .l-sidebar {
   position: absolute;
   inset: 0 auto 0 0;
+  left: 0;
   z-index: 8;
 }
 
@@ -964,10 +962,10 @@ html[data-shell="host"] .l-app {
 .l-app--nav-hidden > .l-sidebar,
 .l-app--plain > .l-nav,
 .l-app--plain > .l-sidebar {
-  transform: translateX(-100%);
+  left: calc(-1 * var(--nav-w));
   /* 滑完再隐藏，键盘不会 Tab 进一块已经看不见的导航栏 */
   visibility: hidden;
-  transition: transform var(--nav-dur) var(--nav-ease), visibility 0s linear var(--nav-dur);
+  transition: left var(--nav-dur) var(--nav-ease), visibility 0s linear var(--nav-dur);
 }
 
 /* 导航栏的三个区。头/脚固定，只有中间那段滚 —— 少了 min-height:0 就永远不滚 */
@@ -1099,13 +1097,14 @@ html[data-shell="host"] .l-app {
   padding-bottom: var(--dock-gutter);
 }
 
-/* 主区：内容铺满，顶栏与渐进模糊浮在它上面 */
+/* 主区：内容铺满，顶栏与渐进模糊浮在它上面；layout/style 隔离保障侧栏展开收起时 60Hz+ 流畅重排 */
 .l-main {
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   background: var(--surface-content);
+  contain: layout style;
 }
 
 /* 滚动舞台 */
@@ -1115,6 +1114,14 @@ html[data-shell="host"] .l-app {
   overflow: hidden auto;
   overscroll-behavior: contain;
   padding-top: var(--toolbar-h);
+  contain: layout style;
+}
+
+/* 视口外常规卡片跳过实时重排，将侧边栏动画期间每帧布局开销压缩到视口内元素 */
+.l-stage .c-card {
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
 }
 
 .l-stage--flush {
@@ -4050,7 +4057,7 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   gap: var(--topbar-gap, var(--s-7));
   flex: 0 1 auto;
   min-width: 0;
-  height: var(--capsule-h, 40px);
+  height: var(--capsule-h, 34px);
   /* 不写左右内边距：首枚胶囊的左缘就是标题组的左缘。
      加了内边距，胶囊到前一个元素的距离就会比胶囊之间多出这几个像素，
      「间距一致」就名存实亡了。 */
@@ -4097,13 +4104,13 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 }
 
 /* 胶囊：一组控件共用一层晶莹液态玻璃。
-   它同时是一个「尺寸容器」：内部控件继承 32 高 / 胶囊圆角 / 16 图标，
-   所以外壳 40（半径 20）与内件 32（半径 16）配合 4px 内边距永远是精确同心的一圈（20 - 4 = 16）。 */
+   它同时是一个「尺寸容器」：内部控件继承 28 高 / 胶囊圆角 / 17 图标，
+   所以外壳 34（半径 17）与内件 28（半径 14）配合 3px 内边距永远是精确同心的一圈（17 - 3 = 14）。 */
 .c-capsule {
-  --ctl-h: 32px;
-  --ctl-ic: 16px;
+  --ctl-h: 28px;
+  --ctl-ic: 17px;
   --ctl-r: var(--r-pill);
-  --ctl-pad: var(--s-6);
+  --ctl-pad: var(--s-5);
   --ctl-gap: var(--s-2);
   --seg-pad: 0;
   position: relative;
@@ -4111,8 +4118,8 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   align-items: center;
   gap: 2px;
   /* 高度就是正圆胶囊的直径：--chrome-btn-w 直接引用它 */
-  height: var(--capsule-h, 40px);
-  padding: 0 4px;
+  height: var(--capsule-h, 34px);
+  padding: 0 3px;
   border-radius: var(--r-pill);
   /* 纯净中性液态玻璃光学：上下对称透镜聚光 + 低涂层基底 + 锐利内壁高光 + 悬浮投影，
      不做假左黄右蓝染色渐变，保持玻璃通透纯粹。 */
@@ -4186,24 +4193,24 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   flex: none;
 }
 
-/* 只装一个按钮时才是正圆（40×40）。多按钮一律回到短胶囊 —— 一排气泡不是"胶囊" */
+/* 只装一个按钮时才是正圆（34×34）。多按钮一律回到短胶囊 —— 一排气泡不是"胶囊" */
 .c-capsule--circle {
-  width: var(--capsule-h, 40px);
+  width: var(--capsule-h, 34px);
   padding: 0;
   justify-content: center;
 }
 
-/* 胶囊里的图标按钮也做成短胶囊（38×32），不做成正圆 */
+/* 胶囊里的图标按钮做成紧凑短胶囊（32×28），不做成正圆 */
 .c-capsule > .c-iconbtn,
 .c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn {
-  width: calc(var(--ctl-h) + 6px);
+  width: calc(var(--ctl-h) + 4px);
 }
 
 /* 必须排在上面那条之后：同特异度，后写的赢 */
 .c-capsule--circle > .c-iconbtn,
 .c-capsule--circle > [data-gd-widget="icon-button"] > .c-iconbtn {
-  width: var(--ctl-h, 32px);
-  height: var(--ctl-h, 32px);
+  width: var(--ctl-h, 28px);
+  height: var(--ctl-h, 28px);
   border-radius: var(--r-pill);
 }
 
@@ -4237,17 +4244,22 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
    没有 hover 底色、没有选中块 —— 只改不透明度。 */
 .c-capsule--nav {
   gap: 0;
-  padding: 0 5px;
+  padding: 0 3px;
 }
 
 .c-navpair__btn {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--r-pill);
   color: var(--text-primary);
   transition: opacity var(--dur-1) var(--ease-out);
+}
+
+.c-navpair__btn > .ic {
+  width: var(--ctl-ic, 17px);
+  height: var(--ctl-ic, 17px);
 }
 
 .c-navpair__btn:hover {
@@ -4266,8 +4278,8 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 .c-navpair__sep {
   flex: none;
   width: 0.5px;
-  height: 15px;
-  margin: 0 3px;
+  height: 14px;
+  margin: 0 2px;
   background: var(--line-strong);
   opacity: 0.85;
 }
@@ -4347,15 +4359,15 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
       单件输入框/下拉剥离内层灰底框，避免「胶囊里套方框 / 间距不等」。
    -------------------------------------------------------------------------- */
 .c-capsule :is(.c-btn, .c-iconbtn, .c-seg, .c-seg__ind, .c-seg__opt, .c-field, .c-search, .c-select__btn, .c-combobox__box, .c-numberfield, .c-chip) {
-  --ctl-h: 32px;
-  --ctl-ic: 16px;
+  --ctl-h: 28px;
+  --ctl-ic: 17px;
   --ctl-r: var(--r-pill);
   border-radius: var(--r-pill);
   corner-shape: var(--corner-round, round);
 }
 
 .c-capsule :is(.c-btn, .c-field, .c-search, .c-select__btn, .c-combobox__box, .c-numberfield) {
-  height: 32px;
+  height: 28px;
 }
 
 .c-capsule :is(.c-field, .c-search, .c-select__btn, .c-combobox__box) {
@@ -11796,22 +11808,22 @@ html[data-resizing] {
 /* 由 scripts/build-glass.mjs 生成，请勿手改。
    静态 SVG filter：位移 + 高光/细黑线贴图在构建期算好，运行时没有 JavaScript。 */
 .c-capsule--round {
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   justify-content: center;
   corner-shape: round;
 }
 
 .c-capsule[data-size="112"] {
-  width: 120px;
-  height: 40px;
+  width: 112px;
+  height: 34px;
   justify-content: center;
   corner-shape: round;
 }
 
 .c-capsule[data-size="180"] {
-  width: 192px;
-  height: 40px;
+  width: 180px;
+  height: 34px;
   justify-content: center;
   corner-shape: round;
 }

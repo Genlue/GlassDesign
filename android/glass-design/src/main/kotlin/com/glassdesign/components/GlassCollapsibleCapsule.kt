@@ -1,0 +1,489 @@
+package com.glassdesign.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.glassdesign.glass.BottomBarSquircleShape
+import com.glassdesign.glass.CrystalBackdrop
+import com.glassdesign.glass.LocalCrystalBackdrop
+import com.glassdesign.glass.SurfaceKind
+import com.glassdesign.glass.interactiveHighlight
+import com.glassdesign.glass.liquidGlass
+import com.glassdesign.glass.liquidGlassSurface
+import com.glassdesign.glass.rememberLiquidPressState
+import com.glassdesign.icons.GlassIcon
+import com.glassdesign.theme.GlassTheme
+import com.glassdesign.tokens.GlassGeneratedTokens
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+/**
+ * State controller for [GlassCollapsibleCapsule] and [GlassCollapsibleSearchBar].
+ *
+ * Automatically collapses the capsule into a compact floating circle when the user scrolls down
+ * through content, and smoothly expands it back into a full pill bar when scrolling up, reaching
+ * the top, or tapping the collapsed circle.
+ */
+@Stable
+class GlassCollapsibleCapsuleState(
+    initialExpanded: Boolean = true,
+    private val collapseThresholdPx: Float = 72f,
+    private val expandThresholdPx: Float = 44f,
+) {
+    var expanded: Boolean by mutableStateOf(initialExpanded)
+        private set
+
+    internal var lockExpanded: Boolean by mutableStateOf(false)
+    private var accumulatedDeltaPx: Float = 0f
+
+    fun expand() {
+        accumulatedDeltaPx = 0f
+        expanded = true
+    }
+
+    fun collapse() {
+        if (lockExpanded) return
+        accumulatedDeltaPx = 0f
+        expanded = false
+    }
+
+    fun toggle() {
+        if (expanded) collapse() else expand()
+    }
+
+    /**
+     * Feeds a signed vertical scroll delta (`> 0` when scrolling down into lower content,
+     * `< 0` when scrolling back up toward the top).
+     */
+    fun onScrollDelta(deltaDownPx: Float, atTop: Boolean = false) {
+        if (atTop) {
+            accumulatedDeltaPx = 0f
+            if (!expanded) expanded = true
+            return
+        }
+        if (lockExpanded) {
+            if (!expanded) expanded = true
+            return
+        }
+        if (deltaDownPx > 0f) {
+            // Scrolling down: accumulate positive delta toward collapse
+            if (accumulatedDeltaPx < 0f) accumulatedDeltaPx = 0f
+            accumulatedDeltaPx += deltaDownPx
+            if (expanded && accumulatedDeltaPx >= collapseThresholdPx) {
+                expanded = false
+                accumulatedDeltaPx = 0f
+            }
+        } else if (deltaDownPx < 0f) {
+            // Scrolling up: accumulate negative delta toward expand
+            if (accumulatedDeltaPx > 0f) accumulatedDeltaPx = 0f
+            accumulatedDeltaPx += deltaDownPx
+            if (!expanded && -accumulatedDeltaPx >= expandThresholdPx) {
+                expanded = true
+                accumulatedDeltaPx = 0f
+            }
+        }
+    }
+
+    /**
+     * Attach to any scrollable container via `Modifier.nestedScroll(state.nestedScrollConnection)`
+     * (works with `LazyColumn`, `LazyVerticalGrid`, `NestedScrollView`, etc.).
+     */
+    val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            // In Compose NestedScroll, available.y < 0 means user is dragging finger up (scrolling down).
+            if (available.y != 0f) {
+                onScrollDelta(deltaDownPx = -available.y)
+            }
+            return Offset.Zero
+        }
+    }
+}
+
+@Composable
+fun rememberGlassCollapsibleCapsuleState(
+    initialExpanded: Boolean = true,
+    collapseThreshold: Dp = 28.dp,
+    expandThreshold: Dp = 18.dp,
+): GlassCollapsibleCapsuleState {
+    val density = LocalDensity.current
+    val collapsePx = with(density) { collapseThreshold.toPx() }
+    val expandPx = with(density) { expandThreshold.toPx() }
+    return remember(collapsePx, expandPx) {
+        GlassCollapsibleCapsuleState(
+            initialExpanded = initialExpanded,
+            collapseThresholdPx = collapsePx,
+            expandThresholdPx = expandPx,
+        )
+    }
+}
+
+/**
+ * Connects a [GlassCollapsibleCapsuleState] to a Compose [ScrollState] (used with `verticalScroll`).
+ */
+@Composable
+fun BindCollapsibleCapsuleToScroll(
+    state: GlassCollapsibleCapsuleState,
+    scrollState: ScrollState,
+) {
+    LaunchedEffect(state, scrollState) {
+        var lastOffset = scrollState.value
+        snapshotFlow { scrollState.value }
+            .distinctUntilChanged()
+            .collect { current ->
+                val delta = (current - lastOffset).toFloat()
+                lastOffset = current
+                state.onScrollDelta(deltaDownPx = delta, atTop = current <= 8)
+            }
+    }
+}
+
+/**
+ * Connects a [GlassCollapsibleCapsuleState] to a [LazyListState].
+ */
+@Composable
+fun BindCollapsibleCapsuleToLazyList(
+    state: GlassCollapsibleCapsuleState,
+    listState: LazyListState,
+) {
+    LaunchedEffect(state, listState) {
+        var lastIndex = listState.firstVisibleItemIndex
+        var lastScrollOffset = listState.firstVisibleItemScrollOffset
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (index, offset) ->
+                val atTop = index == 0 && offset <= 8
+                val delta = when {
+                    index == lastIndex -> (offset - lastScrollOffset).toFloat()
+                    index > lastIndex -> 96f
+                    else -> -96f
+                }
+                lastIndex = index
+                lastScrollOffset = offset
+                state.onScrollDelta(deltaDownPx = delta, atTop = atTop)
+            }
+    }
+}
+
+/**
+ * Smart scroll-driven morphing Liquid Glass capsule inspired by LiquidTab:
+ * - Expanded: floating continuous-squircle pill bar hosting an icon, main content (e.g. search
+ *   input or quick actions), and optional trailing controls.
+ * - Collapsed: smoothly contracts with spring physics into a floating circular glass orb showing
+ *   only the primary icon; tapping the orb immediately expands it back into a pill.
+ */
+@Composable
+fun GlassCollapsibleCapsule(
+    state: GlassCollapsibleCapsuleState,
+    modifier: Modifier = Modifier,
+    collapsedSize: Dp = 48.dp,
+    expandedHeight: Dp = 48.dp,
+    expandedMaxWidth: Dp = 380.dp,
+    collapsedAlignment: Alignment = Alignment.CenterEnd,
+    backdrop: CrystalBackdrop? = LocalCrystalBackdrop.current,
+    onCollapsedClick: (() -> Unit)? = null,
+    icon: @Composable () -> Unit,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    expandedContent: @Composable RowScope.() -> Unit,
+) {
+    val colors = GlassTheme.colors
+    val isDark = colors.isDark
+    val optics = GlassTheme.optics.opticsFor(SurfaceKind.Capsule)
+    val haptics = LocalHapticFeedback.current
+    val pressState = rememberLiquidPressState()
+    val shape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+
+    val tint = if (backdrop != null) {
+        colors.glassRgb.copy(alpha = if (isDark) 0.20f else 0.24f)
+    } else {
+        colors.surfaceControlSolid.copy(alpha = 0.92f)
+    }
+
+    val morphSpring = remember {
+        spring<Dp>(dampingRatio = 0.72f, stiffness = 360f)
+    }
+    val alphaSpring = remember {
+        spring<Float>(dampingRatio = 0.82f, stiffness = 420f)
+    }
+
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (state.expanded) 1f else 0f,
+        animationSpec = alphaSpring,
+        label = "collapsibleCapsuleContentAlpha",
+    )
+
+    val glassMod = if (backdrop != null) {
+        Modifier.liquidGlass(
+            backdrop = backdrop,
+            shape = shape,
+            blurRadius = 3.dp,
+            refractionHeight = maxOf(14f, optics.band.toFloat()).dp,
+            refractionAmount = maxOf(14f, optics.amount.toFloat()).dp,
+            tint = tint,
+            vibrancySaturation = 1.65f,
+            highlightAlpha = if (isDark) 0.98f else 1.04f,
+            drawShadow = false,
+            depthEffect = 0.30f,
+            chromaticAberration = optics.dispersion.toFloat().coerceIn(0.24f, 0.44f),
+            innerGlowAlpha = 1f,
+        )
+    } else {
+        Modifier.liquidGlassSurface(
+            shape = shape,
+            tint = tint,
+            highlightAlpha = if (isDark) 0.88f else 0.98f,
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = collapsedAlignment,
+    ) {
+        val targetExpandedWidth = maxWidth.coerceAtMost(expandedMaxWidth).coerceAtLeast(collapsedSize)
+        val animatedWidth by animateDpAsState(
+            targetValue = if (state.expanded) targetExpandedWidth else collapsedSize,
+            animationSpec = morphSpring,
+            label = "collapsibleCapsuleWidth",
+        )
+        val animatedHeight by animateDpAsState(
+            targetValue = if (state.expanded) expandedHeight else collapsedSize,
+            animationSpec = morphSpring,
+            label = "collapsibleCapsuleHeight",
+        )
+
+        val collapsedClickMod = if (!state.expanded) {
+            Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    state.expand()
+                    onCollapsedClick?.invoke()
+                },
+            )
+        } else {
+            Modifier
+        }
+
+        Box(
+            modifier = Modifier
+                .width(animatedWidth)
+                .height(animatedHeight)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.22f else 0.14f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.18f),
+                )
+                .then(glassMod)
+                .interactiveHighlight(
+                    state = pressState,
+                    shape = shape,
+                    enableJelly = true,
+                )
+                .clip(shape)
+                .then(collapsedClickMod),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(horizontal = if (state.expanded) 14.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (state.expanded) {
+                    Arrangement.spacedBy(10.dp)
+                } else {
+                    Arrangement.Center
+                },
+            ) {
+                Box(
+                    modifier = Modifier.size(if (state.expanded) 22.dp else collapsedSize),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    icon()
+                }
+
+                if (contentAlpha > 0.04f) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer {
+                                alpha = contentAlpha
+                                translationX = (1f - contentAlpha) * 10f
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        expandedContent()
+                        if (trailing != null) {
+                            trailing()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Ready-to-use scroll-adaptive Liquid Glass search capsule:
+ * expands into a full floating search pill when scrolling up or at the top, and morphs into a
+ * compact floating circular search orb when scrolling down through content.
+ */
+@Composable
+fun GlassCollapsibleSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    state: GlassCollapsibleCapsuleState = rememberGlassCollapsibleCapsuleState(),
+    placeholder: String = GlassTheme.strings.raw.searchPlaceholder,
+    collapsedSize: Dp = 48.dp,
+    expandedHeight: Dp = 48.dp,
+    expandedMaxWidth: Dp = 380.dp,
+    collapsedAlignment: Alignment = Alignment.CenterEnd,
+    backdrop: CrystalBackdrop? = LocalCrystalBackdrop.current,
+    onSearch: (() -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val colors = GlassTheme.colors
+    val focusRequester = remember { FocusRequester() }
+    var isFocused by remember { mutableStateOf(false) }
+
+    // Keep expanded while user is actively typing or has an active search query
+    LaunchedEffect(isFocused, query) {
+        state.lockExpanded = isFocused || query.isNotEmpty()
+    }
+
+    GlassCollapsibleCapsule(
+        state = state,
+        modifier = modifier,
+        collapsedSize = collapsedSize,
+        expandedHeight = expandedHeight,
+        expandedMaxWidth = expandedMaxWidth,
+        collapsedAlignment = collapsedAlignment,
+        backdrop = backdrop,
+        icon = {
+            GlassIcon(
+                key = GlassGeneratedTokens.IconKey.SEARCH,
+                contentDescription = placeholder,
+                size = 18.dp,
+                tint = if (state.expanded) colors.textGlass2 else colors.textGlass1,
+            )
+        },
+        trailing = {
+            AnimatedVisibility(
+                visible = query.isNotEmpty(),
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = { onQueryChange("") },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlassIcon(
+                        key = GlassGeneratedTokens.IconKey.X_CIRCLE,
+                        contentDescription = GlassTheme.strings.raw.clear,
+                        size = 16.dp,
+                        tint = colors.textGlass3,
+                    )
+                }
+            }
+            if (trailing != null) {
+                trailing()
+            }
+        },
+        expandedContent = {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        color = colors.textGlass3,
+                        fontSize = GlassGeneratedTokens.Typography.fs13,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = colors.textGlass1,
+                        fontSize = GlassGeneratedTokens.Typography.fs13,
+                    ),
+                    cursorBrush = SolidColor(colors.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { isFocused = it.isFocused },
+                )
+            }
+        },
+    )
+}

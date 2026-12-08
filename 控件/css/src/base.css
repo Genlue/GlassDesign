@@ -165,18 +165,13 @@ img {
   max-width: 100%;
 }
 
-/* 图标统一线宽：不随图标尺寸缩放 —— 14px 与 28px 画出来是一样粗的一条线。
-   线宽由 --ic-stroke 控制（设置里可调），默认 1.8px。 */
+/* 图标线宽基于 24×24 视框等比绘制，避免小尺寸图标在粗体线宽下笔画粘连。
+   线宽由 --ic-stroke 控制（设置里可调），默认 1.8。 */
 .ic {
   display: block;
   flex: none;
   pointer-events: none;
   stroke-width: var(--ic-stroke, 1.8);
-  vector-effect: non-scaling-stroke;
-}
-
-.ic * {
-  vector-effect: non-scaling-stroke;
 }
 
 /* —— 可选中文本 —— */
@@ -220,12 +215,14 @@ img {
 
 .c-overlay-scroll {
   /* 轨道与拇指必须是同一条竖列：同宽 + 同一个 pill 半径。
-     这样拇指滑到顶/底时，两个圆头正好重合，不会露出一截比拇指更宽的底色。 */
+     这样拇指滑到顶/底时，两个圆头正好重合，不会露出一截比拇指更宽的底色。
+     z-index: 5 必须高于 .c-topveil（2）与 .c-wave（4），避免顶部滚动条被模糊栏截断，
+     同时低于 .l-nav（8）与 .c-topbar（10）。 */
   --sb-track: rgb(0 0 0 / 0.07);
   position: absolute;
   right: 4px;
   width: 8px;
-  z-index: 1;
+  z-index: 5;
   pointer-events: none;
   opacity: 0;
   transition: opacity 170ms var(--ease-out);
