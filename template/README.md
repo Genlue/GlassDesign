@@ -71,10 +71,8 @@ cargo run -p {{project-name}}
 
 真实项目里不必维护这份副本：`glass_design_host::WALLPAPER_JS` 是个 `&str` 常量，可以在构建期落盘到 `ui/wallpaper.js`（如加进 build-dependencies 由 `build.rs` 写出，和仓库里 `scripts/sync-host-assets.mjs` 一个思路）。改了 `host/assets/wallpaper.js` 记得同步这份副本。
 
-## 打包
+## 打包与图标
 
-`tauri.conf.json` 里 `bundle.active` 是 `false`，先能跑再谈发布。要出安装包：把 `bundle.active` 改 `true`，再换一套正式图标（`cargo tauri icon path/to/icon.png`）。
-
-`src-tauri/icons/icon.ico` 不是「打包才要」的东西：tauri-build 会无条件为 Windows 生成资源文件（`.res`），缺了这个 ico 连 `cargo check` 都过不去。模板里带了一份占位图标，别删；`bundle.icon` 保持空数组即可，Tauri 会回落到默认的 `icons/` 查找。
+`tauri.conf.json` 里 `bundle.active` 是 `false`。本仓库是控件库，**不内置任何应用图标**；在 Windows 下构建或打包宿主应用前，请自行准备项目图标并放到 `src-tauri/icons/icon.ico`（或运行 `cargo tauri icon path/to/your-icon.png` 生成）。
 
 `tauri.conf.json` 的 `frontendDist` 指向 `../ui`（不是 `../ui/dist`），这是个有意的取舍：新克隆下来直接 `cargo check` 就能过，不必先跑一次 wasm 构建。代价是 `ui/src/*.rs`、`ui/Cargo.toml` 也会被嵌进二进制——功能无碍，但如果你介意把源码打进产物，就在构建流程里把 `index.html` / `wallpaper.js` / `pkg/` 拷到 `ui/dist/`，再把 `frontendDist` 改指过去（仓库里的 `应用/` 就是这么做的）。
