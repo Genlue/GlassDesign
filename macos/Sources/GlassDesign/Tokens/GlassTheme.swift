@@ -1,12 +1,15 @@
 import GlassCore
 import Observation
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// Observable theme and localization store backed by Rust `glass-core` FFI.
 @Observable
 public final class GlassTheme {
     public var themeMode: FfiThemeMode = .system
-    public var systemIsDark: Bool = false
+    public var systemIsDark: Bool = GlassTheme.detectSystemIsDark()
     public var accentHex: String = GlassGeneratedTokens.defaultAccentHex
     public var locale: FfiLocale = .zhCn
     public var cornerSmooth: Bool = true
@@ -31,6 +34,15 @@ public final class GlassTheme {
         self.cornerSmooth = cornerSmooth
     }
 
+    /// Reads the actual macOS system appearance independent of any app/window override.
+    public static func detectSystemIsDark() -> Bool {
+        #if os(macOS)
+        return UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+        #else
+        return false
+        #endif
+    }
+
     /// Resolved appearance taking explicit mode and system appearance into account.
     public var isDark: Bool {
         switch themeMode {
@@ -40,12 +52,20 @@ public final class GlassTheme {
         }
     }
 
+    /// Explicit preferred scheme (`nil` when `.system`).
     public var preferredColorScheme: ColorScheme? {
         switch themeMode {
         case .light: return .light
         case .dark: return .dark
         case .system: return nil
         }
+    }
+
+    /// Concrete resolved color scheme (`.light` or `.dark`), avoiding macOS SwiftUI's
+    /// bug where transitioning `.preferredColorScheme(.dark)` → `.preferredColorScheme(nil)`
+    /// leaves AppKit-backed sidebar/toolbar/inspector chrome stuck in dark appearance.
+    public var resolvedColorScheme: ColorScheme {
+        isDark ? .dark : .light
     }
 
     public var colors: GlassResolvedColors {
@@ -142,10 +162,15 @@ public struct GlassThemeRoot<Content: View>: View {
     public var body: some View {
         content
             .environment(\.glassTheme, theme)
-            .preferredColorScheme(theme.preferredColorScheme)
+            .preferredColorScheme(theme.resolvedColorScheme)
             .tint(theme.colors.accent)
             .onAppear {
                 syncEnvironment()
+                applyPlatformAppearance()
+            }
+            .onChange(of: theme.themeMode) { _, _ in
+                syncSystemAppearance()
+                applyPlatformAppearance()
             }
             .onChange(of: colorScheme) { _, _ in
                 syncEnvironment()
@@ -153,17 +178,60 @@ public struct GlassThemeRoot<Content: View>: View {
             .onChange(of: colorSchemeContrast) { _, _ in
                 syncEnvironment()
             }
+            #if os(macOS)
+            .onReceive(
+                DistributedNotificationCenter.default().publisher(
+                    for: Notification.Name("AppleInterfaceThemeChangedNotification")
+                )
+            ) { _ in
+                syncSystemAppearance()
+                applyPlatformAppearance()
+            }
+            #endif
     }
 
-    private func syncEnvironment() {
+    private func syncSystemAppearance() {
+        #if os(macOS)
+        let isDarkNow = GlassTheme.detectSystemIsDark()
+        #else
         let isDarkNow = (colorScheme == .dark)
+        #endif
         if theme.systemIsDark != isDarkNow {
             theme.systemIsDark = isDarkNow
         }
+    }
+
+    private func syncEnvironment() {
+        #if os(macOS)
+        syncSystemAppearance()
+        #else
+        if theme.themeMode == .system {
+            let isDarkNow = (colorScheme == .dark)
+            if theme.systemIsDark != isDarkNow {
+                theme.systemIsDark = isDarkNow
+            }
+        }
+        #endif
         let highContrast = (colorSchemeContrast == .increased)
         if theme.increasedContrast != highContrast {
             theme.increasedContrast = highContrast
         }
+    }
+
+    private func applyPlatformAppearance() {
+        #if os(macOS)
+        let target: NSAppearance? = switch theme.themeMode {
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        case .system: nil
+        }
+        if let app = NSApp {
+            app.appearance = target
+            for window in app.windows {
+                window.appearance = target
+            }
+        }
+        #endif
     }
 }
 

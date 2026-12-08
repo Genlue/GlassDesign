@@ -424,7 +424,9 @@ fun GlassFloatingCapsule(
         remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
     }
     val tint = if (crystalBackdrop != null) {
-        colors.glassRgb.copy(alpha = if (isDark) 0.22f else 0.28f)
+        // Subtle contrast veil so floating topbar capsules separate crisply from GlassTopVeil:
+        // gently cool-gray in light mode, gently lifted/lighter in dark mode.
+        if (isDark) Color(0xFF3E424E).copy(alpha = 0.36f) else Color(0xFFE3E6EE).copy(alpha = 0.44f)
     } else {
         colors.surfaceControlSolid.copy(alpha = 0.90f)
     }
@@ -798,18 +800,30 @@ fun rememberGlassWidthSizeClass(): WindowWidthSizeClass {
     }
 }
 
+enum class GlassTabletNavStyle {
+    /** Floating vertical Liquid Glass dock pinned to the left edge (Windows-style). */
+    FloatingLeft,
+    /** Floating horizontal Liquid Glass dock pinned to the bottom-left corner. */
+    FloatingBottomLeft,
+    /** Classic persistent collapsible sidebar rail. */
+    Sidebar,
+}
+
 /**
  * Adaptive edge-to-edge GlassDesign application shell:
  * - Compact screens (phones): floating top glass [toolbar], edge-to-edge scrolling [content],
  *   and floating bottom glass [GlassNavDock] (via [bottomDock]).
- * - Medium / Expanded screens (tablets & foldables): persistent side [navigationRail] (or optional
- *   floating dock) beside the scrolling canvas + top glass [toolbar].
+ * - Medium / Expanded screens (tablets & foldables): supports floating Windows-style Liquid Glass
+ *   dock on the left ([GlassTabletNavStyle.FloatingLeft]) or bottom-left
+ *   ([GlassTabletNavStyle.FloatingBottomLeft]), or classic collapsible [navigationRail]
+ *   ([GlassTabletNavStyle.Sidebar]).
  */
 @Composable
 fun GlassAppShell(
     modifier: Modifier = Modifier,
     widthSizeClass: WindowWidthSizeClass = rememberGlassWidthSizeClass(),
     showSideNav: Boolean = widthSizeClass != WindowWidthSizeClass.Compact,
+    tabletNavStyle: GlassTabletNavStyle = GlassTabletNavStyle.FloatingLeft,
     sideNavExpanded: Boolean = true,
     sideNavWidth: Dp = GlassGeneratedTokens.Metrics.navWidth,
     toolbar: @Composable () -> Unit,
@@ -818,22 +832,28 @@ fun GlassAppShell(
     overlayHost: @Composable BoxScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val usePersistentSidebar = showSideNav && tabletNavStyle == GlassTabletNavStyle.Sidebar
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topInsetPadding = statusTop + GlassGeneratedTokens.Metrics.toolbarHeight + 16.dp
-    val bottomInsetPadding = if (showSideNav) {
-        navBottom + 24.dp
+    val bottomInsetPadding = when {
+        !showSideNav -> navBottom + 136.dp
+        tabletNavStyle == GlassTabletNavStyle.FloatingBottomLeft -> navBottom + 96.dp
+        else -> navBottom + 24.dp
+    }
+    val startInsetPadding = if (showSideNav && tabletNavStyle == GlassTabletNavStyle.FloatingLeft) {
+        GlassGeneratedTokens.Spacing.s7 + 72.dp
     } else {
-        navBottom + 88.dp
+        GlassGeneratedTokens.Spacing.s7
     }
     val contentPadding = PaddingValues(
         top = topInsetPadding,
         bottom = bottomInsetPadding,
-        start = GlassGeneratedTokens.Spacing.s7,
+        start = startInsetPadding,
         end = GlassGeneratedTokens.Spacing.s7,
     )
     val detailStartOffset by animateDpAsState(
-        targetValue = if (showSideNav && sideNavExpanded) sideNavWidth else 0.dp,
+        targetValue = if (usePersistentSidebar && sideNavExpanded) sideNavWidth else 0.dp,
         animationSpec = tween(GlassGeneratedTokens.Motion.DUR_2_MS),
         label = "detailStartOffset",
     )
@@ -842,7 +862,7 @@ fun GlassAppShell(
         modifier = modifier,
         backgroundContent = {
             Row(modifier = Modifier.fillMaxSize()) {
-                if (showSideNav) {
+                if (usePersistentSidebar) {
                     AnimatedVisibility(
                         visible = sideNavExpanded,
                         enter = expandHorizontally(tween(GlassGeneratedTokens.Motion.DUR_2_MS)) + fadeIn(),
@@ -881,7 +901,7 @@ fun GlassAppShell(
                         toolbar()
                     }
                 }
-                if (!showSideNav) {
+                if (!usePersistentSidebar) {
                     bottomDock()
                 }
                 overlayHost()

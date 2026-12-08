@@ -94,6 +94,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -867,6 +868,10 @@ fun Modifier.liquidGlass(
         null
     }
     var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Value-typed root position state: NodeCoordinator references stay identical across
+    // animated translations, so reading positionInRoot inside drawWithContent forces live
+    // per-frame backdrop re-sampling whenever a drawer/capsule/dock moves.
+    var positionInRoot by remember { mutableStateOf(Offset.Zero) }
     val outlineCache = remember { CachedCrystalOutline() }
 
     val useDispersion = chromaticAberration > 0f
@@ -920,9 +925,14 @@ fun Modifier.liquidGlass(
     this
         .then(shadowModifier)
         .onGloballyPositioned { coords ->
-            if (coords.isAttached) selfCoords = coords
+            if (coords.isAttached) {
+                selfCoords = coords
+                positionInRoot = coords.positionInRoot()
+            }
         }
         .drawWithContent {
+            @Suppress("UNUSED_EXPRESSION")
+            positionInRoot
             if (size.width <= 1f || size.height <= 1f) {
                 drawContent()
                 return@drawWithContent

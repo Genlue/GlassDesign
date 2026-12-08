@@ -2,12 +2,12 @@ package com.glassdesign.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,10 +29,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -62,10 +65,13 @@ import androidx.compose.ui.zIndex
 import com.glassdesign.ffi.FfiOverlayKind
 import com.glassdesign.ffi.FfiOverlayStack
 import com.glassdesign.ffi.GlassCoreBridge
+import com.glassdesign.glass.LocalCrystalBackdrop
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassAsymmetricShape
 import com.glassdesign.glass.glassShape
 import com.glassdesign.glass.glassSurface
+import com.glassdesign.glass.liquidGlass
+import com.glassdesign.theme.ResolvedGlassTier
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.tokens.GlassGeneratedTokens
@@ -238,62 +244,100 @@ fun GlassDrawer(
     val z = rememberOverlayRegistration(open, FfiOverlayKind.DRAWER)
     BackHandler(enabled = open, onBack = onDismiss)
 
-    AnimatedVisibility(
-        visible = open,
-        enter = fadeIn(),
-        exit = fadeOut(),
-        modifier = Modifier.fillMaxSize().zIndex(z),
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.scrim)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
+    // Animate placement via layout IntOffset (instead of cached AnimatedVisibility layers)
+    // so the drawer's liquidGlass re-samples live backdrop coordinates on every slide frame.
+    val progress by animateFloatAsState(
+        targetValue = if (open) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
+        label = "glassDrawerProgress",
+    )
+    if (!open && progress <= 0.004f) return
+
+    val drawerShape = remember(side) {
+        if (side == DrawerSide.Left) {
+            glassAsymmetricShape(
+                topStart = 0.dp,
+                topEnd = GlassGeneratedTokens.Radii.xl,
+                bottomEnd = GlassGeneratedTokens.Radii.xl,
+                bottomStart = 0.dp,
             )
-            AnimatedVisibility(
-                visible = open,
-                enter = slideInHorizontally { if (side == DrawerSide.Right) it else -it },
-                exit = slideOutHorizontally { if (side == DrawerSide.Right) it else -it },
-                modifier = Modifier.align(if (side == DrawerSide.Right) Alignment.CenterEnd else Alignment.CenterStart),
-            ) {
-                val drawerShape = if (side == DrawerSide.Left) {
-                    glassAsymmetricShape(
-                        topStart = 0.dp,
-                        topEnd = GlassGeneratedTokens.Radii.xl,
-                        bottomEnd = GlassGeneratedTokens.Radii.xl,
-                        bottomStart = 0.dp,
-                    )
-                } else {
-                    glassAsymmetricShape(
-                        topStart = GlassGeneratedTokens.Radii.xl,
-                        topEnd = 0.dp,
-                        bottomEnd = 0.dp,
-                        bottomStart = GlassGeneratedTokens.Radii.xl,
-                    )
-                }
-                Column(
-                    modifier = modifier
-                        .width(width)
-                        .fillMaxHeight()
-                        .glassSurface(
-                            surface = SurfaceKind.Sheet,
-                            shape = drawerShape,
-                            cornerRadius = GlassGeneratedTokens.Radii.xl,
-                        )
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(GlassGeneratedTokens.Spacing.s7)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s4),
-                    content = content,
-                )
-            }
+        } else {
+            glassAsymmetricShape(
+                topStart = GlassGeneratedTokens.Radii.xl,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = GlassGeneratedTokens.Radii.xl,
+            )
         }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().zIndex(z)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.scrim.copy(alpha = colors.scrim.alpha * progress))
+                .then(
+                    if (open) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+        Column(
+            modifier = modifier
+                .align(if (side == DrawerSide.Right) Alignment.CenterEnd else Alignment.CenterStart)
+                .width(width)
+                .fillMaxHeight()
+                .offset {
+                    val wPx = width.toPx()
+                    val dx = if (side == DrawerSide.Right) {
+                        ((1f - progress) * wPx).roundToInt()
+                    } else {
+                        (-(1f - progress) * wPx).roundToInt()
+                    }
+                    IntOffset(dx, 0)
+                }
+                .then(
+                    run {
+                        val crystalBackdrop = LocalCrystalBackdrop.current
+                        val tier = GlassTheme.resolvedTier
+                        if (crystalBackdrop != null && tier != ResolvedGlassTier.SolidFallback) {
+                            val optics = GlassTheme.optics.opticsFor(SurfaceKind.Sheet)
+                            Modifier.liquidGlass(
+                                backdrop = crystalBackdrop,
+                                shape = drawerShape,
+                                blurRadius = 18.dp,
+                                refractionHeight = optics.band.toFloat().coerceIn(8f, 28f).dp,
+                                refractionAmount = optics.amount.toFloat().coerceIn(8f, 24f).dp,
+                                tint = colors.glassRgb.copy(alpha = if (colors.isDark) 0.42f else 0.48f),
+                                vibrancySaturation = 1.45f,
+                                highlightAlpha = if (colors.isDark) 0.78f else 0.96f,
+                                drawShadow = true,
+                                depthEffect = 0.28f,
+                                chromaticAberration = optics.dispersion.toFloat().coerceIn(0f, 0.35f),
+                                innerGlowAlpha = 0.85f,
+                            )
+                        } else {
+                            Modifier.glassSurface(
+                                surface = SurfaceKind.Sheet,
+                                shape = drawerShape,
+                                cornerRadius = GlassGeneratedTokens.Radii.xl,
+                            )
+                        }
+                    },
+                )
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(GlassGeneratedTokens.Spacing.s7)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s4),
+            content = content,
+        )
     }
 }
 

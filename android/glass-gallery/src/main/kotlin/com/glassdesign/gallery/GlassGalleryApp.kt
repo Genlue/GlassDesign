@@ -40,6 +40,7 @@ import com.glassdesign.components.GlassCollapsibleSearchBar
 import com.glassdesign.components.GlassDivider
 import com.glassdesign.components.GlassDrawer
 import com.glassdesign.components.GlassHeadline
+import com.glassdesign.components.GlassTabletNavStyle
 import com.glassdesign.components.rememberGlassCollapsibleCapsuleState
 import com.glassdesign.components.GlassIconButton
 import com.glassdesign.components.GlassNavColumn
@@ -83,6 +84,7 @@ fun GlassGalleryApp() {
     var currentPage by remember { mutableStateOf(GalleryPage.Basics) }
     var drawerOpen by remember { mutableStateOf(false) }
     var sideNavExpanded by remember { mutableStateOf(true) }
+    var tabletNavStyle by remember { mutableStateOf(GlassTabletNavStyle.FloatingLeft) }
     var smartSearchQuery by remember { mutableStateOf("") }
     val smartCapsuleState = rememberGlassCollapsibleCapsuleState(initialExpanded = true)
 
@@ -116,6 +118,7 @@ fun GlassGalleryApp() {
                 GlassAppShell(
                     widthSizeClass = widthSizeClass,
                     showSideNav = showSideNav,
+                    tabletNavStyle = tabletNavStyle,
                     sideNavExpanded = sideNavExpanded,
                     toolbar = {
                         GlassToolbar(
@@ -123,19 +126,19 @@ fun GlassGalleryApp() {
                             subtitle = "GlassDesign v${GlassCoreBridge.version()} · ${if (GlassCoreBridge.isNativeAvailable) "UniFFI" else "Preview Fallback"}",
                             navigationAction = {
                                 GlassIconButton(
-                                    icon = if (showSideNav && !sideNavExpanded) {
+                                    icon = if (showSideNav && tabletNavStyle == GlassTabletNavStyle.Sidebar && !sideNavExpanded) {
                                         GlassGeneratedTokens.IconKey.PANEL_RIGHT
                                     } else {
                                         GlassGeneratedTokens.IconKey.PANEL_LEFT
                                     },
-                                    label = if (showSideNav) {
+                                    label = if (showSideNav && tabletNavStyle == GlassTabletNavStyle.Sidebar) {
                                         tr("切换侧边栏", "Toggle Sidebar", locale)
                                     } else {
                                         tr("打开导航抽屉", "Open Navigation", locale)
                                     },
                                     variant = IconButtonVariant.Plain,
                                     onClick = {
-                                        if (showSideNav) {
+                                        if (showSideNav && tabletNavStyle == GlassTabletNavStyle.Sidebar) {
                                             sideNavExpanded = !sideNavExpanded
                                         } else {
                                             drawerOpen = true
@@ -144,6 +147,33 @@ fun GlassGalleryApp() {
                                 )
                             },
                             actions = {
+                                if (showSideNav) {
+                                    GlassIconButton(
+                                        icon = GlassGeneratedTokens.IconKey.LAYOUT_GRID,
+                                        label = tr("切换平板导航形态", "Cycle Tablet Dock", locale),
+                                        variant = IconButtonVariant.Plain,
+                                        onClick = {
+                                            tabletNavStyle = when (tabletNavStyle) {
+                                                GlassTabletNavStyle.FloatingLeft -> GlassTabletNavStyle.FloatingBottomLeft
+                                                GlassTabletNavStyle.FloatingBottomLeft -> GlassTabletNavStyle.Sidebar
+                                                GlassTabletNavStyle.Sidebar -> GlassTabletNavStyle.FloatingLeft
+                                            }
+                                            toastState.show(
+                                                when (tabletNavStyle) {
+                                                    GlassTabletNavStyle.FloatingLeft -> tr("平板导航：左侧悬浮", "Tablet Nav: Floating Left", locale)
+                                                    GlassTabletNavStyle.FloatingBottomLeft -> tr("平板导航：左下悬浮", "Tablet Nav: Bottom-Left", locale)
+                                                    GlassTabletNavStyle.Sidebar -> tr("平板导航：侧边栏", "Tablet Nav: Sidebar", locale)
+                                                },
+                                            )
+                                        },
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(0.5.dp)
+                                            .height(16.dp)
+                                            .background(colors.lineSoft),
+                                    )
+                                }
                                 GlassIconButton(
                                     icon = GlassGeneratedTokens.IconKey.GLOBE,
                                     label = tr("切换语言", "Toggle Locale", locale),
@@ -228,31 +258,81 @@ fun GlassGalleryApp() {
                                 )
                             }
                         }
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
+                        if (showSideNav && tabletNavStyle == GlassTabletNavStyle.FloatingLeft) {
+                            GlassNavDock(
+                                items = dockItems,
+                                selectedId = currentPage.id,
+                                onSelect = { selected -> currentPage = GalleryPage.fromId(selected) },
+                                orientation = DockOrientation.Left,
+                                modifier = Modifier.align(Alignment.CenterStart),
+                            )
                             GlassCollapsibleSearchBar(
                                 query = smartSearchQuery,
                                 onQueryChange = { smartSearchQuery = it },
                                 state = smartCapsuleState,
                                 placeholder = tr("搜索组件或参数…", "Search components…", locale),
                                 collapsedAlignment = Alignment.CenterEnd,
+                                expandedMaxWidth = 320.dp,
                                 onSearch = {
                                     if (smartSearchQuery.isNotBlank()) {
                                         toastState.show("Search: $smartSearchQuery")
                                     }
                                 },
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(horizontal = 20.dp, vertical = 18.dp),
                             )
+                        } else if (showSideNav && tabletNavStyle == GlassTabletNavStyle.FloatingBottomLeft) {
                             GlassNavDock(
                                 items = dockItems,
                                 selectedId = currentPage.id,
                                 onSelect = { selected -> currentPage = GalleryPage.fromId(selected) },
                                 orientation = DockOrientation.Bottom,
+                                modifier = Modifier.align(Alignment.BottomStart),
                             )
+                            GlassCollapsibleSearchBar(
+                                query = smartSearchQuery,
+                                onQueryChange = { smartSearchQuery = it },
+                                state = smartCapsuleState,
+                                placeholder = tr("搜索组件或参数…", "Search components…", locale),
+                                collapsedAlignment = Alignment.CenterEnd,
+                                expandedMaxWidth = 280.dp,
+                                onSearch = {
+                                    if (smartSearchQuery.isNotBlank()) {
+                                        toastState.show("Search: $smartSearchQuery")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                GlassCollapsibleSearchBar(
+                                    query = smartSearchQuery,
+                                    onQueryChange = { smartSearchQuery = it },
+                                    state = smartCapsuleState,
+                                    placeholder = tr("搜索组件或参数…", "Search components…", locale),
+                                    collapsedAlignment = Alignment.CenterEnd,
+                                    onSearch = {
+                                        if (smartSearchQuery.isNotBlank()) {
+                                            toastState.show("Search: $smartSearchQuery")
+                                        }
+                                    },
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                                GlassNavDock(
+                                    items = dockItems,
+                                    selectedId = currentPage.id,
+                                    onSelect = { selected -> currentPage = GalleryPage.fromId(selected) },
+                                    orientation = DockOrientation.Bottom,
+                                )
+                            }
                         }
                     },
                     overlayHost = {
