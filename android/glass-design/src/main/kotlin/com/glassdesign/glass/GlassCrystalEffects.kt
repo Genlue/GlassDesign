@@ -654,10 +654,10 @@ half4 main(float2 coord) {
     half4 green = content.eval(refractedCoord);
     half4 blue = content.eval(refractedCoord - dispersedCoord);
     return half4(
-        red.r * 0.72h + green.r * 0.28h,
-        green.g * 0.76h + (red.g + blue.g) * 0.12h,
-        blue.b * 0.72h + green.b * 0.28h,
-        (red.a + green.a + blue.a) * 0.3333h
+        red.r * 0.72 + green.r * 0.28,
+        green.g * 0.76 + (red.g + blue.g) * 0.12,
+        blue.b * 0.72 + green.b * 0.28,
+        (red.a + green.a + blue.a) * 0.3333
     );
 }
 """
@@ -693,7 +693,9 @@ half4 main(float2 fragCoord) {
 internal class CrystalLensEffectCache(
     private val useDispersion: Boolean,
 ) {
-    private val shader = RuntimeShader(if (useDispersion) DISPERSION_LENS_AGSL else LENS_AGSL)
+    private val shader: RuntimeShader? = runCatching {
+        RuntimeShader(if (useDispersion) DISPERSION_LENS_AGSL else LENS_AGSL)
+    }.getOrNull()
     private var lastW = -1f
     private var lastH = -1f
     private var lastPad = -1f
@@ -746,22 +748,23 @@ internal class CrystalLensEffectCache(
         lastSat = saturation
 
         val baseEffect = NativeBackdropBlur.effect(blurPx, saturation)
-        if (refractionHeightPx <= 0.5f || abs(refractionAmountPx) <= 0.5f) {
+        val activeShader = shader
+        if (activeShader == null || refractionHeightPx <= 0.5f || abs(refractionAmountPx) <= 0.5f) {
             return baseEffect.asComposeRenderEffect().also { cached = it }
         }
 
         val clampedRadius = min(cornerPx, min(width, height) * 0.5f)
-        shader.setFloatUniform("size", width, height)
-        shader.setFloatUniform("offset", -paddingPx, -paddingPx)
-        shader.setFloatUniform("cornerRadii", clampedRadius, clampedRadius, clampedRadius, clampedRadius)
-        shader.setFloatUniform("refractionHeight", refractionHeightPx)
-        shader.setFloatUniform("refractionAmount", -abs(refractionAmountPx))
-        shader.setFloatUniform("depthEffect", depthEffect)
+        activeShader.setFloatUniform("size", width, height)
+        activeShader.setFloatUniform("offset", -paddingPx, -paddingPx)
+        activeShader.setFloatUniform("cornerRadii", clampedRadius, clampedRadius, clampedRadius, clampedRadius)
+        activeShader.setFloatUniform("refractionHeight", refractionHeightPx)
+        activeShader.setFloatUniform("refractionAmount", -abs(refractionAmountPx))
+        activeShader.setFloatUniform("depthEffect", depthEffect)
         if (useDispersion) {
-            shader.setFloatUniform("chromaticAberration", chromaticAberration)
+            activeShader.setFloatUniform("chromaticAberration", chromaticAberration)
         }
 
-        val lensEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
+        val lensEffect = RenderEffect.createRuntimeShaderEffect(activeShader, "content")
         val chained = RenderEffect.createChainEffect(lensEffect, baseEffect)
         return chained.asComposeRenderEffect().also { cached = it }
     }
