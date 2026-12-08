@@ -46,7 +46,6 @@ import com.glassdesign.theme.GlassLocale
 import com.glassdesign.theme.GlassOpticsRegistry
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.tokens.GlassGeneratedTokens
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -83,8 +82,7 @@ fun TunerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .crystalBackdropSource(stageCrystalBackdrop)
-                    .layerBackdrop(stageBackdrop),
+                    .crystalBackdropSource(stageCrystalBackdrop),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     drawRect(

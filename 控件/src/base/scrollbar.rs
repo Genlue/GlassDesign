@@ -87,6 +87,8 @@ pub fn attach(scroller: &Element, host: &Element) -> ScrollbarHandle {
     }
 
     let visible = Rc::new(Cell::new(false));
+    let scrolled_state = Rc::new(Cell::new(false));
+    let _ = host.set_attribute("data-scrolled", "0");
     let last_active = Rc::new(Cell::new(0.0f64));
     // reflow 算出来的两个数，paint 直接拿去用（避免滚动时反复量布局）
     let travel = Rc::new(Cell::new(0.0f64));
@@ -135,11 +137,19 @@ pub fn attach(scroller: &Element, host: &Element) -> ScrollbarHandle {
 
     let paint: Rc<dyn Fn()> = {
         let scroller = scroller.clone();
+        let host = host.clone();
+        let scrolled_state = scrolled_state.clone();
         let thumb = thumb.clone();
         let travel = travel.clone();
         let max_scroll = max_scroll.clone();
         Rc::new(move || {
-            let y = (scroller.scroll_top() as f64 / max_scroll.get()) * travel.get();
+            let st = scroller.scroll_top();
+            let is_scrolled = st > 0;
+            if scrolled_state.get() != is_scrolled {
+                scrolled_state.set(is_scrolled);
+                let _ = host.set_attribute("data-scrolled", if is_scrolled { "1" } else { "0" });
+            }
+            let y = (st as f64 / max_scroll.get()) * travel.get();
             if let Some(h) = thumb.dyn_ref::<HtmlElement>() {
                 let _ = h
                     .style()

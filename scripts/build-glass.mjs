@@ -65,9 +65,9 @@ function encodePng(w, h, rgba) {
 
 // 形状固定：每个面取一个代表尺寸。正圆与药丸胶囊保持纯圆角 cornerK: 1.0，矩形面板/菜单/模态使用连续圆角 cornerK: 1.15。
 const SHAPES = [
-  { id: 'capsule-34', surface: 'capsule', w: 34, h: 34, r: 17, cornerK: 1.0, css: '.c-capsule--round', blur: 'var(--m-popover-blur)' },
-  { id: 'capsule-112', surface: 'capsule', w: 112, h: 34, r: 17, cornerK: 1.0, css: '.c-capsule[data-size="112"]', blur: 'var(--m-popover-blur)' },
-  { id: 'capsule-180', surface: 'capsule', w: 180, h: 34, r: 17, cornerK: 1.0, css: '.c-capsule[data-size="180"]', blur: 'var(--m-popover-blur)' },
+  { id: 'capsule-34', surface: 'capsule', w: 40, h: 40, r: 20, cornerK: 1.0, css: '.c-capsule--round', blur: 'var(--m-popover-blur)' },
+  { id: 'capsule-112', surface: 'capsule', w: 120, h: 40, r: 20, cornerK: 1.0, css: '.c-capsule[data-size="112"]', blur: 'var(--m-popover-blur)' },
+  { id: 'capsule-180', surface: 'capsule', w: 192, h: 40, r: 20, cornerK: 1.0, css: '.c-capsule[data-size="180"]', blur: 'var(--m-popover-blur)' },
   { id: 'thumb', surface: 'thumb', w: 24, h: 16, r: 8, cornerK: 1.0, css: '.c-slider__thumb', blur: 'var(--thumb-blur-px)' },
   { id: 'rthumb', surface: 'thumb', w: 20, h: 20, r: 10, cornerK: 1.0, css: '.c-rangeslider__thumb', blur: 'var(--thumb-blur-px)' },
 

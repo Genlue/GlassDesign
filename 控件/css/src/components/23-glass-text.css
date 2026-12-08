@@ -41,4 +41,55 @@
   color: var(--text-glass-4);
 }
 
+/* --------------------------------------------------------------------------
+   SwiftUI 风格自动反色文字（基于实际背景亮度，而非仅靠深浅模式切换）
+   —— 借助 mix-blend-mode: difference + 白色前景：
+      实际背景为浅色/白色时自动呈深黑色，背景为深色/暗图时自动呈亮白色；
+      即使滚动内容半明半暗穿过顶栏与胶囊，也能实时逐像素自适应反色。
+      彩色语义控件（--primary / --danger / 红绿灯 / 角标）不参与差值反色。
+   -------------------------------------------------------------------------- */
+
+/* 为 .c-topbar 内的标题组创建无损背景采样层，使其差值混合可读取真实的下方画布像素 */
+.c-topbar__lead > .l-row {
+  backdrop-filter: brightness(1);
+  -webkit-backdrop-filter: brightness(1);
+}
+
+.c-topbar__lead > .l-row > .c-title,
+.c-capsule--text,
+.c-capsule > .c-iconbtn,
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn,
+.c-capsule > .c-iconbtn--on,
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--on,
+.c-capsule > .c-iconbtn[aria-pressed="true"],
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn[aria-pressed="true"],
+.c-capsule .c-navpair__btn,
+.c-capsule > .c-seg .c-seg__opt,
+.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt,
+.c-capsule > .c-btn:not(.c-btn--primary):not(.c-btn--danger),
+.c-capsule > [data-gd-widget="button"] > .c-btn:not(.c-btn--primary):not(.c-btn--danger),
+.c-glass-panel > .c-title,
+.c-toast .c-toast__msg {
+  color: #ffffff;
+  mix-blend-mode: difference;
+}
+
+.c-topbar__lead > .l-row > .c-subtitle,
+.c-capsule .c-subtitle,
+.c-capsule .c-caption,
+.c-capsule > .c-seg .c-seg__opt:not([aria-selected="true"]):not([aria-checked="true"]),
+.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt:not([aria-selected="true"]):not([aria-checked="true"]) {
+  color: rgb(255 255 255 / 0.68);
+  mix-blend-mode: difference;
+}
+
+.c-capsule > .c-seg .c-seg__opt[aria-selected="true"],
+.c-capsule > .c-seg .c-seg__opt[aria-checked="true"],
+.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt[aria-selected="true"],
+.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt[aria-checked="true"] {
+  color: #ffffff;
+  mix-blend-mode: difference;
+}
+
+
 

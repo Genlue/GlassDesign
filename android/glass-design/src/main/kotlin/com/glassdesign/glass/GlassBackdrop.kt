@@ -18,16 +18,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.FfiGlassOptics
-import com.glassdesign.ffi.FfiGlassTierSpec
 import com.glassdesign.ffi.FfiSurfaceKind
 import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.theme.GlassColors
@@ -38,23 +32,12 @@ import com.glassdesign.theme.ResolvedGlassTier
 import com.glassdesign.theme.resolveGlassTier
 import com.glassdesign.tokens.GlassGeneratedTokens
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.highlight.HighlightStyle
-import com.kyant.backdrop.shadow.Shadow
 import com.kyant.capsule.Continuity
 import com.kyant.capsule.continuities.G2Continuity
 import com.kyant.capsule.continuities.G2ContinuityProfile
 import com.kyant.capsule.continuities.lerp
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * The 8 standardized liquid glass surface kinds defined by GlassDesign (`spec/design-tokens.json`).
@@ -175,46 +158,50 @@ fun GlassBackdropStage(
     backgroundContent: @Composable BoxScope.() -> Unit,
 ) {
     val colors = GlassTheme.colors
+    val needsBackdrop = GlassTheme.resolvedTier != ResolvedGlassTier.SolidFallback
+    // Keep a single shared gravity tilt listener for the entire stage rather than one per glass node.
+    val sharedTilt = rememberStandaloneDeviceTilt(enabled = needsBackdrop)
+    // Non-null sentinel for LocalGlassBackdrop (without attaching redundant `.layerBackdrop()` recorders
+    // that would double-record the full screen every scroll frame).
+    val backdropSentinel = rememberLayerBackdrop()
     // Layer 0 (leaf wallpaper only): safe for in-page elements inside `backgroundContent`
-    // so they can refract ambient orbs without forming cyclic RenderNode graphs.
-    val wallpaperBackdrop = rememberLayerBackdrop()
+    // so they can refract ambient canvas without forming cyclic RenderNode graphs.
     val wallpaperCrystalBackdrop = rememberCrystalLayerBackdrop()
     // Layer 1 (wallpaper + scrolling page content): sampled only by `overlayContent`
-    // (floating toolbar, Aria bottom dock, drawer, toasts).
-    val stageBackdrop = rememberLayerBackdrop()
+    // (floating toolbar, uniform top bar, bottom dock, drawer, toasts).
     val stageCrystalBackdrop = rememberCrystalLayerBackdrop()
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .crystalBackdropSource(stageCrystalBackdrop)
-                .layerBackdrop(stageBackdrop),
-        ) {
+    CompositionLocalProvider(LocalDeviceTilt provides sharedTilt) {
+        Box(modifier = modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .crystalBackdropSource(wallpaperCrystalBackdrop)
-                    .layerBackdrop(wallpaperBackdrop),
+                    .crystalBackdropSource(stageCrystalBackdrop, enabled = needsBackdrop),
             ) {
-                GlassWallpaperBackground(
-                    colors = colors,
-                    showAmbientOrbs = showAmbientOrbs,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .crystalBackdropSource(wallpaperCrystalBackdrop, enabled = needsBackdrop),
+                ) {
+                    GlassWallpaperBackground(
+                        colors = colors,
+                        showAmbientOrbs = showAmbientOrbs,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                CompositionLocalProvider(
+                    LocalGlassBackdrop provides backdropSentinel,
+                    LocalCrystalBackdrop provides wallpaperCrystalBackdrop,
+                ) {
+                    backgroundContent()
+                }
             }
             CompositionLocalProvider(
-                LocalGlassBackdrop provides wallpaperBackdrop,
-                LocalCrystalBackdrop provides wallpaperCrystalBackdrop,
+                LocalGlassBackdrop provides backdropSentinel,
+                LocalCrystalBackdrop provides stageCrystalBackdrop,
             ) {
-                backgroundContent()
+                overlayContent()
             }
-        }
-        CompositionLocalProvider(
-            LocalGlassBackdrop provides stageBackdrop,
-            LocalCrystalBackdrop provides stageCrystalBackdrop,
-        ) {
-            overlayContent()
         }
     }
 }
@@ -421,108 +408,4 @@ fun Modifier.glassSurface(
     )
 }
 
-private fun DrawScope.drawGlassCoatingAndRim(
-    shape: Shape,
-    colors: GlassColors,
-    isDark: Boolean,
-    optics: FfiGlassOptics,
-    tierSpec: FfiGlassTierSpec,
-    intensity: Float,
-    globalWeight: Float,
-    isFullRefraction: Boolean,
-) {
-    val tierAlpha = GlassCoreBridge.computeTierAlpha(
-        tier = tierSpec,
-        isDark = isDark,
-        intensity = intensity.toDouble(),
-    ).toFloat()
-    // Keep surface coating ultra-clear in FullRefraction mode so AGSL lens bending & chromatic
-    // dispersion shine through cleanly instead of getting buried under milky paint.
-    val coatingScale = if (isFullRefraction) {
-        if (isDark) 0.72f else 0.66f
-    } else {
-        if (isDark) 0.92f else 0.88f
-    }
-    val coatingAlpha = (optics.coating.toFloat() * coatingScale * (0.55f + 0.45f * tierAlpha))
-        .coerceIn(0f, if (isFullRefraction) 0.42f else 0.68f)
-    if (coatingAlpha > 0.005f) {
-        drawRect(color = colors.glassRgb.copy(alpha = coatingAlpha))
-    }
 
-    val sheenStrength = optics.sheen.toFloat().coerceIn(0f, 1f) * globalWeight
-    val topSheenAlpha = (sheenStrength * (if (isDark) 0.38f else 0.78f)).coerceIn(0f, 0.36f)
-    val bottomSheenAlpha = (optics.hlBottom.toFloat() * sheenStrength * (if (isDark) 0.22f else 0.48f))
-        .coerceIn(0f, 0.22f)
-
-    if (topSheenAlpha > 0.005f || bottomSheenAlpha > 0.005f) {
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.White.copy(alpha = topSheenAlpha),
-                0.26f to Color.Transparent,
-                0.76f to Color.Transparent,
-                1f to Color.White.copy(alpha = bottomSheenAlpha),
-            ),
-        )
-    }
-
-    val rimAlpha = (optics.strokeAlpha * globalWeight).toFloat().coerceIn(0f, 1f)
-    if (size.width > 1f && size.height > 1f) {
-        val outline = shape.createOutline(size, layoutDirection, this)
-
-        // Inner curved bevel thickness sheen
-        if (sheenStrength > 0.01f) {
-            drawOutline(
-                outline = outline,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = (if (isDark) 0.24f else 0.56f) * sheenStrength.coerceIn(0f, 1.2f)),
-                        Color.Transparent,
-                        Color.Black.copy(alpha = (if (isDark) 0.22f else 0.08f) * sheenStrength.coerceIn(0f, 1.2f)),
-                    ),
-                    startY = 0f,
-                    endY = size.height,
-                ),
-                style = Stroke(width = 2.dp.toPx()),
-            )
-        }
-
-        // Crisp directional specular glass rim
-        if (rimAlpha > 0.01f) {
-            val strokePx = if (isFullRefraction) {
-                (optics.strokeHalf * 1.45).toFloat().coerceIn(0.9f, 2.0f).dp.toPx()
-            } else {
-                0.9.dp.toPx()
-            }
-            val angleRad = Math.toRadians((45.0 + optics.light))
-            val dirX = cos(angleRad).toFloat()
-            val dirY = sin(angleRad).toFloat()
-            val reach = size.maxDimension * 0.58f
-            val center = Offset(size.width * 0.5f, size.height * 0.5f)
-            val peakAlpha = (if (isDark) 0.68f else 0.94f) * rimAlpha * if (isFullRefraction) 1f else 0.78f
-            val secondaryAlpha = peakAlpha * 0.36f * optics.hlBottom.toFloat().coerceIn(0.4f, 1.2f)
-            drawOutline(
-                outline = outline,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = secondaryAlpha),
-                        Color.White.copy(alpha = peakAlpha),
-                        Color.White.copy(alpha = secondaryAlpha),
-                        Color.Transparent,
-                    ),
-                    start = center - Offset(dirX * reach, dirY * reach),
-                    end = center + Offset(dirX * reach, dirY * reach),
-                ),
-                style = Stroke(width = strokePx),
-            )
-        }
-
-        // Subtle outer hairline contrast so ultra-clear glass stays crisp on bright surfaces
-        val hairlineAlpha = (optics.darkAlpha.toFloat() * (if (isDark) 0.65f else 0.42f)).coerceIn(0.05f, 0.26f)
-        drawOutline(
-            outline = outline,
-            color = Color.Black.copy(alpha = hairlineAlpha),
-            style = Stroke(width = 0.5.dp.toPx()),
-        )
-    }
-}

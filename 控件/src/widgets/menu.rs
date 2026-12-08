@@ -33,9 +33,10 @@ const HOVER_DELAY_MS: i32 = 300;
 const TYPEAHEAD_WINDOW_MS: f64 = 800.0;
 
 /// 根菜单的定位规格：贴触发器下方、按内容宽、越界翻上与夹取全交给共享层。
-fn root_spec() -> AnchorSpec {
+/// 带指向小三角的非右键菜单多留 3px 间距给箭头呼吸。
+fn root_spec(with_arrow: bool) -> AnchorSpec {
     AnchorSpec {
-        gap: TRIGGER_GAP,
+        gap: if with_arrow { TRIGGER_GAP + 3.0 } else { TRIGGER_GAP },
         match_width: false,
         min_width: MENU_MIN_WIDTH,
         max_height: MENU_MAX_HEIGHT,
@@ -143,10 +144,20 @@ fn target_html(ev: &web_sys::Event) -> Option<web_sys::HtmlElement> {
     ev.current_target()?.dyn_into::<web_sys::HtmlElement>().ok()
 }
 
+/// 菜单项所在直接容器：带小三角的菜单会把条目包在 `.c-menu__scroll` 里，其余菜单直接挂在面板上。
+fn items_host(panel: &web_sys::HtmlElement) -> web_sys::Element {
+    panel
+        .query_selector(":scope > .c-menu__scroll")
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| panel.clone().into())
+}
+
 /// 面板的**直接子节点**里找到 `node` 对应的元素。
 /// 不用 `query_selector_all`：那会把并列渲染的子菜单项也算进来。
 fn direct_child(panel: &web_sys::HtmlElement, node: &web_sys::Node) -> Option<web_sys::HtmlElement> {
-    let children = panel.children();
+    let host = items_host(panel);
+    let children = host.children();
     for i in 0..children.length() {
         let Some(el) = children.item(i) else { continue };
         if el.is_same_node(Some(node)) {
@@ -161,7 +172,8 @@ fn direct_child(panel: &web_sys::HtmlElement, node: &web_sys::Node) -> Option<we
 /// 必须只看直接子项：子菜单是 body 下的兄弟节点，本来就不会混进来；但一旦有人把
 /// 子菜单嵌回面板，`query_selector_all` 会把孙项也捞出来，所以在源头就按 children 过滤。
 pub(crate) fn enabled_items(panel: &web_sys::HtmlElement) -> Vec<web_sys::HtmlElement> {
-    let children = panel.children();
+    let host = items_host(panel);
+    let children = host.children();
     let mut out = Vec::new();
     for i in 0..children.length() {
         let Some(el) = children.item(i) else { continue };
@@ -457,6 +469,7 @@ fn build_panel(
     glass: Option<&'static str>,
     label: String,
     parent_layer: Option<RwSignal<Option<OverlayId>>>,
+    show_arrow: bool,
 ) -> AnyView {
     let layer = RwSignal::new(None::<OverlayId>);
     let host = ctx.host;
@@ -792,6 +805,7 @@ fn build_panel(
                 tabindex="-1"
                 data-menu-owner=owner_attr.clone()
                 data-glass=glass
+                data-arrow=show_arrow.then_some("1")
                 // 退场态给 CSS 用（真正收起看栈句柄）。
                 data-state=move || {
                     if closing.get() {
@@ -810,7 +824,13 @@ fn build_panel(
                     ev.stop_propagation();
                 }
             >
-                {body_store.try_update_value(|b| b.take()).flatten()}
+                {show_arrow.then(|| view! { <span class="c-menu__arrow" aria-hidden="true"></span> })}
+                {if show_arrow {
+                    let inner = body_store.try_update_value(|b| b.take()).flatten();
+                    view! { <div class="c-menu__scroll">{inner}</div> }.into_any()
+                } else {
+                    body_store.try_update_value(|b| b.take()).flatten().into_any()
+                }}
             </div>
         </Portal>
     }
@@ -848,6 +868,7 @@ fn build_panel(
             item.label.clone(),
             // 下一层挂在**本层**下面：这样它入栈时不会把本层请出。
             Some(layer),
+            false,
         );
         parts.push(child);
 
@@ -1019,6 +1040,8 @@ fn menu_core(
         label,
         // 根菜单是独立浮层：入栈时会请出别的菜单（同 rank 仲裁）。
         None,
+        // 非右键的按钮触发菜单带 SwiftUI 指向小三角；右键上下文菜单（focus_first = false）不带。
+        matches!(trigger, TriggerSource::Element(_)) || focus_first,
     );
 
     Effect::new(move |_| {
@@ -1114,7 +1137,8 @@ fn menu_core(
                 if !anchor_el.is_connected() || !panel.is_connected() {
                     return;
                 }
-                let spec = root_spec();
+                let with_arrow = matches!(trigger, TriggerSource::Element(_)) || focus_first;
+                let spec = root_spec(with_arrow);
                 anchor::place_and_apply(&anchor_el, &panel, spec);
                 if focus_first {
                     focus_first_item(&panel);

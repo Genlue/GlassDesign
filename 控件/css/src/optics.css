@@ -53,29 +53,29 @@
 }
 
 .c-capsule {
-  --lg-band: 20;
-  --lg-amount: 18;
+  --lg-band: 22;
+  --lg-amount: 20;
   --lg-amount-k: 1.000;
-  --lg-depth: 0.72;
-  --lg-dispersion: 0.3;
-  --lg-vibrancy: 1.85;
-  --lg-coating: 0.18;
+  --lg-depth: 0.76;
+  --lg-dispersion: 0.42;
+  --lg-vibrancy: 2;
+  --lg-coating: 0.14;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.85;
+  --lg-stroke-half: 0.95;
   --lg-stroke-feather: 0.3;
-  --lg-stroke-alpha: 0.58;
+  --lg-stroke-alpha: 0.72;
   /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0.12;
+  --lg-bloom: 0.58;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.18;
-  --lg-sheen-depth: 5.5;
+  --lg-sheen: 0.24;
+  --lg-sheen-depth: 6.5;
   --lg-corner-gap: 0.45;
-  --lg-dark-width: 0.55;
-  --lg-dark-alpha: 0.22;
+  --lg-dark-width: 0.45;
+  --lg-dark-alpha: 0.16;
   --lg-corner-k: 1;
   --hl-bottom: 0.88;
-  --glass-blur-k: 0.35;
+  --glass-blur-k: 0.42;
 }
 
 .c-dock__pill {

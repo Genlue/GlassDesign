@@ -13,6 +13,7 @@ import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.glass.BottomBarSquircleShape
 import com.glassdesign.glass.DeviceTiltState
 import com.glassdesign.glass.computeGravityLightDirection
+import com.glassdesign.glass.computeVerticalHighlightDirection
 import com.glassdesign.icons.SvgIconParser
 import com.glassdesign.icons.SvgPrimitive
 import com.glassdesign.theme.GlassEffectsTier
@@ -129,5 +130,12 @@ class GlassDesignTokensTest {
         val rotated = computeGravityLightDirection(DeviceTiltState(0f, -1f), extraDegrees = 90f)
         assertEquals(1f, rotated.x, 0.001f)
         assertEquals(0f, rotated.y, 0.001f)
+
+        val verticalNeutral = computeVerticalHighlightDirection(DeviceTiltState(0f, -1f))
+        assertEquals(0f, verticalNeutral.x, 0.001f)
+        assertEquals(-1f, verticalNeutral.y, 0.001f)
+
+        val verticalTilted = computeVerticalHighlightDirection(DeviceTiltState(1f, 0f))
+        assertTrue(verticalTilted.y < -0.95f)
     }
 }

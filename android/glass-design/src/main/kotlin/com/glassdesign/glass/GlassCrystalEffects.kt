@@ -171,45 +171,56 @@ fun rememberCrystalLayerBackdrop(): CrystalLayerBackdrop {
 }
 
 val LocalCrystalBackdrop = compositionLocalOf<CrystalLayerBackdrop?> { null }
+val LocalDeviceTilt = compositionLocalOf<State<DeviceTiltState>?> { null }
 
 /**
  * Records this subtree into [backdrop] while also drawing it normally.
+ * When [enabled] is false (e.g., `SolidFallback` tier), skips offscreen layer recording.
  */
-fun Modifier.crystalBackdropSource(backdrop: CrystalLayerBackdrop): Modifier =
-    this
-        .onGloballyPositioned { coords ->
-            if (coords.isAttached) {
-                backdrop.layerCoordinates = coords
-            }
-        }
-        .drawWithContent {
-            val intSize = IntSize(
-                width = size.width.roundToInt().coerceAtLeast(1),
-                height = size.height.roundToInt().coerceAtLeast(1),
-            )
-            val density = this
-            backdrop.isRecording = true
-            try {
-                backdrop.graphicsLayer.record(intSize) {
-                    val prevDensity = drawContext.density
-                    drawContext.density = density
-                    try {
-                        this@drawWithContent.drawContent()
-                    } finally {
-                        drawContext.density = prevDensity
-                    }
+fun Modifier.crystalBackdropSource(
+    backdrop: CrystalLayerBackdrop,
+    enabled: Boolean = true,
+): Modifier =
+    if (!enabled) {
+        this
+    } else {
+        this
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    backdrop.layerCoordinates = coords
                 }
-            } finally {
-                backdrop.isRecording = false
             }
-            drawLayer(backdrop.graphicsLayer)
-        }
+            .drawWithContent {
+                val intSize = IntSize(
+                    width = size.width.roundToInt().coerceAtLeast(1),
+                    height = size.height.roundToInt().coerceAtLeast(1),
+                )
+                val density = this
+                backdrop.isRecording = true
+                try {
+                    backdrop.graphicsLayer.record(intSize) {
+                        val prevDensity = drawContext.density
+                        drawContext.density = density
+                        try {
+                            this@drawWithContent.drawContent()
+                        } finally {
+                            drawContext.density = prevDensity
+                        }
+                    }
+                } finally {
+                    backdrop.isRecording = false
+                }
+                drawLayer(backdrop.graphicsLayer)
+            }
+    }
 
 /**
  * Records this subtree into [backdrop] without drawing it directly on screen.
+ * Skips offscreen recording when [enabled] returns false (e.g., resting state).
  */
 fun Modifier.recordCrystalBackdropOnly(
     backdrop: CrystalLayerBackdrop,
+    enabled: () -> Boolean = { true },
     onRecordRead: DrawScope.() -> Unit = {},
 ): Modifier =
     this
@@ -220,6 +231,7 @@ fun Modifier.recordCrystalBackdropOnly(
         }
         .drawWithContent {
             onRecordRead()
+            if (!enabled()) return@drawWithContent
             val intSize = IntSize(
                 width = size.width.roundToInt().coerceAtLeast(1),
                 height = size.height.roundToInt().coerceAtLeast(1),
@@ -412,6 +424,15 @@ private const val GRAVITY_DIR_THRESHOLD_SQ = 0.0025f
 
 @Composable
 fun rememberDeviceTilt(enabled: Boolean = true): State<DeviceTiltState> {
+    // Reuse the single stage-level sensor listener when available so N glass surfaces
+    // do not register N separate SensorEventListeners.
+    val shared = LocalDeviceTilt.current
+    if (shared != null) return shared
+    return rememberStandaloneDeviceTilt(enabled = enabled)
+}
+
+@Composable
+internal fun rememberStandaloneDeviceTilt(enabled: Boolean = true): State<DeviceTiltState> {
     val context = LocalContext.current
     val state = remember { mutableStateOf(DeviceTiltState()) }
 
@@ -429,26 +450,23 @@ fun rememberDeviceTilt(enabled: Boolean = true): State<DeviceTiltState> {
                 onDispose { }
             } else {
                 var fx = 0f
-                var fy = 0f
+                var fy = -1f
                 var initialized = false
                 val listener = object : SensorEventListener {
                     override fun onSensorChanged(event: SensorEvent) {
                         val rawX = -event.values[0] / 9.81f
                         val rawY = event.values[1] / 9.81f
-                        if (activeSensor.type == Sensor.TYPE_GRAVITY) {
-                            fx = rawX
-                            fy = rawY
-                        } else if (!initialized) {
+                        if (!initialized) {
                             fx = rawX
                             fy = rawY
                             initialized = true
                         } else {
-                            fx = fx * 0.82f + rawX * 0.18f
-                            fy = fy * 0.82f + rawY * 0.18f
+                            fx = fx * 0.88f + rawX * 0.12f
+                            fy = fy * 0.88f + rawY * 0.12f
                         }
                         val next = DeviceTiltState(fx.coerceIn(-1.5f, 1.5f), fy.coerceIn(-1.5f, 1.5f))
-                        if (abs(next.gravityX - state.value.gravityX) > 0.012f ||
-                            abs(next.gravityY - state.value.gravityY) > 0.012f
+                        if (abs(next.gravityX - state.value.gravityX) > 0.028f ||
+                            abs(next.gravityY - state.value.gravityY) > 0.028f
                         ) {
                             state.value = next
                         }
@@ -488,6 +506,18 @@ internal fun computeGravityLightDirection(
     )
 }
 
+/**
+ * Returns a top-anchored vertical highlight unit vector `(tx, -ty)` with subtle horizontal sway
+ * from device tilt so specular highlights always sit cleanly on the top and bottom edges
+ * rather than slanting diagonally.
+ */
+internal fun computeVerticalHighlightDirection(tilt: DeviceTiltState): Offset {
+    val swayX = (tilt.gravityX * 0.18f).coerceIn(-0.22f, 0.22f)
+    val baseY = -1f
+    val invLen = 1f / sqrt(swayX * swayX + baseY * baseY)
+    return Offset(swayX * invLen, baseY * invLen)
+}
+
 @RequiresApi(Build.VERSION_CODES.S)
 internal object NativeBackdropBlur {
     private data class Key(val radiusTenths: Int, val satHundredths: Int)
@@ -517,8 +547,11 @@ internal object NativeBackdropBlur {
         return result
     }
 
-    fun padding(radiusPx: Float, minimumPx: Float): Float =
-        max(minimumPx, ceil(radiusPx.coerceAtLeast(0f) * 3f))
+    fun padding(radiusPx: Float, minimumPx: Float): Float {
+        val safeRadius = radiusPx.coerceAtLeast(0f)
+        val blurPad = if (safeRadius <= 8f) ceil(safeRadius * 2f) else ceil(safeRadius * 2.5f)
+        return max(minimumPx, blurPad)
+    }
 }
 
 private const val ROUNDED_RECT_SDF_AGSL = """
@@ -611,35 +644,21 @@ half4 main(float2 coord) {
     float2 grad = gradLen > 0.001 ? (gradDir / gradLen) : float2(0.0);
     float2 refractedCoord = coord + d * grad;
     float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / max(halfSize.x * halfSize.y, 1.0));
+    if (abs(dispersionIntensity) < 0.004) {
+        return content.eval(refractedCoord);
+    }
     float2 dispersedCoord = d * grad * dispersionIntensity;
 
-    half4 color = half4(0.0);
+    // 3-tap prismatic RGB dispersion (57% fewer texture fetches than 7-tap while preserving crisp rim fringing)
     half4 red = content.eval(refractedCoord + dispersedCoord);
-    color.r += red.r / 3.5;
-    color.a += red.a / 7.0;
-    half4 orange = content.eval(refractedCoord + dispersedCoord * 0.6666667);
-    color.r += orange.r / 3.5;
-    color.g += orange.g / 7.0;
-    color.a += orange.a / 7.0;
-    half4 yellow = content.eval(refractedCoord + dispersedCoord * 0.3333333);
-    color.r += yellow.r / 3.5;
-    color.g += yellow.g / 3.5;
-    color.a += yellow.a / 7.0;
     half4 green = content.eval(refractedCoord);
-    color.g += green.g / 3.5;
-    color.a += green.a / 7.0;
-    half4 cyan = content.eval(refractedCoord - dispersedCoord * 0.3333333);
-    color.g += cyan.g / 3.5;
-    color.b += cyan.b / 3.0;
-    color.a += cyan.a / 7.0;
-    half4 blue = content.eval(refractedCoord - dispersedCoord * 0.6666667);
-    color.b += blue.b / 3.0;
-    color.a += blue.a / 7.0;
-    half4 purple = content.eval(refractedCoord - dispersedCoord);
-    color.r += purple.r / 7.0;
-    color.b += purple.b / 3.0;
-    color.a += purple.a / 7.0;
-    return color;
+    half4 blue = content.eval(refractedCoord - dispersedCoord);
+    return half4(
+        red.r * 0.72h + green.r * 0.28h,
+        green.g * 0.76h + (red.g + blue.g) * 0.12h,
+        blue.b * 0.72h + green.b * 0.28h,
+        (red.a + green.a + blue.a) * 0.3333h
+    );
 }
 """
 
@@ -658,12 +677,15 @@ uniform float lightIntensity2;
 half4 main(float2 fragCoord) {
     float2 delta = fragCoord - halfView;
     float2 n = delta / max(length(delta), 0.001);
-    half3 rgb = strokeColor.rgb * half(strokeAlphaMul);
-    float l1 = dot(n, normalize(lightDir1.xy));
-    rgb += half(l1 * l1 * lightIntensity1) * lightColor1.rgb;
-    float l2 = dot(n, normalize(lightDir2.xy));
-    rgb += half(l2 * l2 * lightIntensity2) * lightColor2.rgb;
-    return half4(rgb * half(highlightAlpha), half(highlightAlpha));
+    float l1 = max(0.0, dot(n, normalize(lightDir1.xy)));
+    float l2 = max(0.0, dot(n, normalize(lightDir2.xy)));
+    float topSpec = l1 * l1 * lightIntensity1;
+    float botSpec = l2 * l2 * lightIntensity2;
+    half3 rgb = strokeColor.rgb * half(strokeAlphaMul)
+        + half(topSpec) * lightColor1.rgb
+        + half(botSpec) * lightColor2.rgb;
+    float alpha = clamp(strokeAlphaMul + topSpec + botSpec, 0.0, 1.0) * highlightAlpha;
+    return half4(rgb * half(highlightAlpha), half(alpha));
 }
 """
 
@@ -780,9 +802,35 @@ internal fun buildCrystalOutlinePath(outline: Outline): Path = Path().apply {
 }
 
 /**
- * Restrained crystal Liquid Glass modifier matching Aria's AGSL refraction, gravity-rotated
- * 5-stop specular rim, and inner bevel depth, while honoring GlassDesign's [ResolvedGlassTier]
- * degradation and semantic [GlassColors].
+ * Caches [Outline], Compose [Path], and [android.graphics.Path] per `(size, layoutDirection, shape)`
+ * to avoid per-frame Path allocations during scroll and animation.
+ */
+internal class CachedCrystalOutline {
+    private var lastSize: Size = Size.Unspecified
+    private var lastDirection: LayoutDirection? = null
+    private var lastShape: Shape? = null
+    lateinit var outline: Outline
+        private set
+    lateinit var path: Path
+        private set
+    lateinit var androidPath: android.graphics.Path
+        private set
+
+    fun ensure(shape: Shape, size: Size, layoutDirection: LayoutDirection, density: Density) {
+        if (lastSize == size && lastDirection == layoutDirection && lastShape == shape) return
+        lastSize = size
+        lastDirection = layoutDirection
+        lastShape = shape
+        outline = shape.createOutline(size, layoutDirection, density)
+        path = buildCrystalOutlinePath(outline)
+        androidPath = path.asAndroidPath()
+    }
+}
+
+/**
+ * Restrained crystal Liquid Glass modifier with AGSL refraction, vertical top/bottom
+ * specular rim highlights, delicate side hairlines, and inner bevel depth, while honoring
+ * GlassDesign's [ResolvedGlassTier] degradation and semantic [GlassColors].
  */
 fun Modifier.liquidGlass(
     backdrop: CrystalBackdrop? = null,
@@ -803,7 +851,8 @@ fun Modifier.liquidGlass(
     val isDark = colors.isDark
     val resolvedTier = GlassTheme.resolvedTier
     val density = LocalDensity.current
-    val tilt by rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
+    // Keep as State<DeviceTiltState> and read only inside drawWithContent to avoid recomposition.
+    val tiltState = rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
 
     val blurPx = with(density) { blurRadius.toPx() }
     val refractionHPx = with(density) { refractionHeight.toPx() }
@@ -815,6 +864,7 @@ fun Modifier.liquidGlass(
         null
     }
     var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val outlineCache = remember { CachedCrystalOutline() }
 
     val useDispersion = chromaticAberration > 0f
     val effectCache33 = remember(useDispersion, resolvedTier) {
@@ -851,8 +901,6 @@ fun Modifier.liquidGlass(
         else -> colors.surfaceControlSolid.copy(alpha = 0.94f)
     }
 
-    val lightDir = computeGravityLightDirection(tilt, extraDegrees = -45f)
-
     val shadowModifier = if (drawShadow) {
         val shadowTint = if (isDark) Color.Black else Color(0xFF1E293B)
         Modifier.shadow(
@@ -877,8 +925,9 @@ fun Modifier.liquidGlass(
                 return@drawWithContent
             }
 
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val outlinePath = buildCrystalOutlinePath(outline)
+            outlineCache.ensure(shape, size, layoutDirection, this)
+            val outline = outlineCache.outline
+            val outlinePath = outlineCache.path
 
             if (activeBackdrop != null && glassLayer != null) {
                 val dstCoords = selfCoords
@@ -952,14 +1001,13 @@ fun Modifier.liquidGlass(
             clipPath(outlinePath) {
                 drawRect(surfaceTint)
                 if (innerGlowAlpha > 0.005f) {
-                    val glow = innerGlowAlpha.coerceIn(0f, 2f)
+                    val glow = innerGlowAlpha.coerceIn(0f, 1.5f)
                     drawRect(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = (if (isDark) 0.08f else 0.28f) * glow),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = (if (isDark) 0.10f else 0.03f) * glow),
-                            ),
+                            0.0f to Color.White.copy(alpha = (if (isDark) 0.07f else 0.24f) * glow),
+                            0.36f to Color.Transparent,
+                            0.74f to Color.Transparent,
+                            1.0f to Color.White.copy(alpha = (if (isDark) 0.035f else 0.12f) * glow),
                             startY = 0f,
                             endY = size.height,
                         ),
@@ -967,54 +1015,51 @@ fun Modifier.liquidGlass(
                     drawOutline(
                         outline = outline,
                         brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = (if (isDark) 0.16f else 0.44f) * glow),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = (if (isDark) 0.22f else 0.09f) * glow),
-                            ),
+                            0.0f to Color.White.copy(alpha = (if (isDark) 0.14f else 0.36f) * glow),
+                            0.28f to Color.Transparent,
+                            0.74f to Color.Transparent,
+                            1.0f to Color.White.copy(alpha = (if (isDark) 0.08f else 0.22f) * glow),
                             startY = 0f,
                             endY = size.height,
                         ),
-                        style = Stroke(width = 2.dp.toPx()),
+                        style = Stroke(width = 1.dp.toPx()),
                     )
                 }
             }
 
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
-            val strokePx = 1.1.dp.toPx()
+            val strokePx = 1.0.dp.toPx()
+            val topDir = computeVerticalHighlightDirection(tiltState.value)
+            val bottomDir = Offset(-topDir.x, -topDir.y)
             if (resolvedTier == ResolvedGlassTier.FullRefraction &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 rimBloomShader != null &&
                 highlightAlpha > 0.01f
             ) {
-                val rimAlpha = ((if (isDark) 0.58f else 0.92f) * highlightAlpha).coerceIn(0f, 1f)
+                val rimAlpha = ((if (isDark) 0.54f else 0.88f) * highlightAlpha).coerceIn(0f, 1f)
                 rimBloomShader.setFloatUniform("halfView", center.x, center.y)
                 rimBloomShader.setFloatUniform("highlightAlpha", rimAlpha)
                 rimBloomShader.setColorUniform("strokeColor", android.graphics.Color.WHITE)
-                rimBloomShader.setFloatUniform("strokeAlphaMul", if (isDark) 0.14f else 0.22f)
-                rimBloomShader.setFloatUniform("lightDir1", lightDir.x, lightDir.y, -0.05f)
+                rimBloomShader.setFloatUniform("strokeAlphaMul", if (isDark) 0.08f else 0.14f)
+                rimBloomShader.setFloatUniform("lightDir1", topDir.x, topDir.y, -0.05f)
                 rimBloomShader.setColorUniform("lightColor1", android.graphics.Color.WHITE)
-                rimBloomShader.setFloatUniform("lightIntensity1", if (isDark) 0.85f else 1.0f)
-                rimBloomShader.setFloatUniform("lightDir2", 0f, 1f, -0.5f)
+                rimBloomShader.setFloatUniform("lightIntensity1", if (isDark) 0.80f else 0.96f)
+                rimBloomShader.setFloatUniform("lightDir2", bottomDir.x, bottomDir.y, -0.05f)
                 rimBloomShader.setColorUniform("lightColor2", android.graphics.Color.WHITE)
-                rimBloomShader.setFloatUniform("lightIntensity2", 0.45f)
+                rimBloomShader.setFloatUniform("lightIntensity2", if (isDark) 0.48f else 0.62f)
                 rimBloomPaint.strokeWidth = strokePx
                 rimBloomPaint.shader = rimBloomShader
                 drawIntoCanvas { canvas ->
-                    canvas.nativeCanvas.drawPath(outlinePath.asAndroidPath(), rimBloomPaint)
+                    canvas.nativeCanvas.drawPath(outlineCache.androidPath, rimBloomPaint)
                 }
             } else if (highlightAlpha > 0.01f) {
-                val reach = size.maxDimension * 0.58f
-                val rimBrush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = (if (isDark) 0.10f else 0.22f) * highlightAlpha),
-                        Color.White.copy(alpha = (if (isDark) 0.56f else 0.88f) * highlightAlpha),
-                        Color.White.copy(alpha = (if (isDark) 0.14f else 0.28f) * highlightAlpha),
-                        Color.Transparent,
-                    ),
-                    start = center - Offset(lightDir.x * reach, lightDir.y * reach),
-                    end = center + Offset(lightDir.x * reach, lightDir.y * reach),
+                val rimBrush = Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = (if (isDark) 0.52f else 0.86f) * highlightAlpha),
+                    0.26f to Color.White.copy(alpha = (if (isDark) 0.06f else 0.12f) * highlightAlpha),
+                    0.74f to Color.White.copy(alpha = (if (isDark) 0.05f else 0.10f) * highlightAlpha),
+                    1.0f to Color.White.copy(alpha = (if (isDark) 0.32f else 0.56f) * highlightAlpha),
+                    startY = 0f,
+                    endY = size.height,
                 )
                 drawOutline(
                     outline = outline,
@@ -1022,10 +1067,19 @@ fun Modifier.liquidGlass(
                     style = Stroke(width = strokePx),
                 )
             }
+            // Delicate, thin outer side hairline opposite the top/bottom specular highlights
+            val sideDarkAlpha = if (isDark) 0.085f else 0.042f
             drawOutline(
                 outline = outline,
-                color = Color.Black.copy(alpha = if (isDark) 0.20f else 0.08f),
-                style = Stroke(width = 0.5.dp.toPx()),
+                brush = Brush.horizontalGradient(
+                    0.0f to Color.Black.copy(alpha = sideDarkAlpha),
+                    0.22f to Color.Transparent,
+                    0.78f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = sideDarkAlpha),
+                    startX = 0f,
+                    endX = size.width,
+                ),
+                style = Stroke(width = 0.35.dp.toPx()),
             )
 
             drawContent()
@@ -1033,40 +1087,42 @@ fun Modifier.liquidGlass(
 }
 
 /**
- * Lightweight zero-offscreen-blur frosted surface matching Aria's `liquidGlassSurface` bezel polish
- * for controls, buttons, chips, switches, and slider thumbs.
+ * Lightweight zero-offscreen-blur frosted surface with vertical top/bottom specular highlights
+ * and delicate side hairlines for controls, buttons, chips, switches, and slider thumbs.
  */
 fun Modifier.liquidGlassSurface(
     shape: Shape = RoundedCornerShape(18.dp),
     tint: Color = Color.Unspecified,
     highlightAlpha: Float = 1f,
-    borderWidth: Dp = 0.85.dp,
+    borderWidth: Dp = 0.8.dp,
     innerGlow: Boolean = true,
 ): Modifier = composed {
     val colors = GlassTheme.colors
     val isDark = colors.isDark
     val fill = when {
         tint != Color.Unspecified -> tint
-        isDark -> colors.surfaceControl
         else -> colors.surfaceControl
     }
-    val topSpecular = if (isDark) Color.White.copy(alpha = 0.20f * highlightAlpha) else Color.White.copy(alpha = 0.88f * highlightAlpha)
-    val midSpecular = if (isDark) Color.White.copy(alpha = 0.06f * highlightAlpha) else Color.White.copy(alpha = 0.28f * highlightAlpha)
-    val bottomSpecular = if (isDark) Color.White.copy(alpha = 0.09f * highlightAlpha) else Color(0xFF0F172A).copy(alpha = 0.08f * highlightAlpha)
+    val outlineCache = remember { CachedCrystalOutline() }
+    val topSpecular = if (isDark) Color.White.copy(alpha = 0.22f * highlightAlpha) else Color.White.copy(alpha = 0.86f * highlightAlpha)
+    val midSpecular = if (isDark) Color.White.copy(alpha = 0.04f * highlightAlpha) else Color.White.copy(alpha = 0.14f * highlightAlpha)
+    val bottomSpecular = if (isDark) Color.White.copy(alpha = 0.13f * highlightAlpha) else Color.White.copy(alpha = 0.52f * highlightAlpha)
+    val sideDarkAlpha = if (isDark) 0.07f else 0.035f
 
     this.drawWithContent {
         if (size.width > 1f && size.height > 1f) {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val path = buildCrystalOutlinePath(outline)
+            outlineCache.ensure(shape, size, layoutDirection, this)
+            val outline = outlineCache.outline
+            val path = outlineCache.path
             clipPath(path) {
                 drawRect(fill)
                 if (innerGlow) {
                     drawRect(
                         Brush.verticalGradient(
-                            0.0f to (if (isDark) Color.White.copy(alpha = 0.065f * highlightAlpha) else Color.White.copy(alpha = 0.34f * highlightAlpha)),
-                            0.48f to Color.Transparent,
-                            0.72f to Color.Transparent,
-                            1.0f to (if (isDark) Color.Black.copy(alpha = 0.11f) else Color(0xFF0F172A).copy(alpha = 0.03f)),
+                            0.0f to (if (isDark) Color.White.copy(alpha = 0.06f * highlightAlpha) else Color.White.copy(alpha = 0.28f * highlightAlpha)),
+                            0.45f to Color.Transparent,
+                            0.75f to Color.Transparent,
+                            1.0f to (if (isDark) Color.White.copy(alpha = 0.025f * highlightAlpha) else Color.White.copy(alpha = 0.10f * highlightAlpha)),
                             startY = 0f,
                             endY = size.height,
                         ),
@@ -1074,26 +1130,40 @@ fun Modifier.liquidGlassSurface(
                     drawOutline(
                         outline = outline,
                         brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = (if (isDark) 0.10f else 0.36f) * highlightAlpha),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = if (isDark) 0.14f else 0.04f),
-                            ),
+                            0.0f to Color.White.copy(alpha = (if (isDark) 0.10f else 0.30f) * highlightAlpha),
+                            0.30f to Color.Transparent,
+                            0.74f to Color.Transparent,
+                            1.0f to Color.White.copy(alpha = (if (isDark) 0.06f else 0.18f) * highlightAlpha),
                             startY = 0f,
                             endY = size.height,
                         ),
-                        style = Stroke(width = 1.6.dp.toPx()),
+                        style = Stroke(width = 1.dp.toPx()),
                     )
                 }
             }
             drawOutline(
                 outline = outline,
-                brush = Brush.linearGradient(
-                    colors = listOf(topSpecular, midSpecular, bottomSpecular),
-                    start = Offset.Zero,
-                    end = Offset(size.width, size.height),
+                brush = Brush.verticalGradient(
+                    0.0f to topSpecular,
+                    0.28f to midSpecular,
+                    0.72f to midSpecular,
+                    1.0f to bottomSpecular,
+                    startY = 0f,
+                    endY = size.height,
                 ),
                 style = Stroke(width = borderWidth.toPx()),
+            )
+            drawOutline(
+                outline = outline,
+                brush = Brush.horizontalGradient(
+                    0.0f to Color.Black.copy(alpha = sideDarkAlpha),
+                    0.24f to Color.Transparent,
+                    0.76f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = sideDarkAlpha),
+                    startX = 0f,
+                    endX = size.width,
+                ),
+                style = Stroke(width = 0.35.dp.toPx()),
             )
         }
         drawContent()
@@ -1370,37 +1440,34 @@ internal fun DrawScope.drawCrystalLensPill(
     }
 
     if (curPress > 0.01f) {
-        val rimAlpha = curPress * (if (isDark) 0.62f else 0.96f)
+        val rimAlpha = curPress * (if (isDark) 0.58f else 0.92f)
+        val bottomDir = Offset(-pillLightDir.x, -pillLightDir.y)
         if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pillBloomShader != null) {
             pillBloomShader.setFloatUniform("halfView", pillCenter.x, pillCenter.y)
             pillBloomShader.setFloatUniform("highlightAlpha", rimAlpha)
             pillBloomShader.setColorUniform("strokeColor", android.graphics.Color.WHITE)
-            pillBloomShader.setFloatUniform("strokeAlphaMul", 0.14f)
+            pillBloomShader.setFloatUniform("strokeAlphaMul", 0.10f)
             pillBloomShader.setFloatUniform("lightDir1", pillLightDir.x, pillLightDir.y, -0.05f)
             pillBloomShader.setColorUniform("lightColor1", android.graphics.Color.WHITE)
-            pillBloomShader.setFloatUniform("lightIntensity1", 1f)
-            pillBloomShader.setFloatUniform("lightDir2", 0f, 1f, -0.5f)
+            pillBloomShader.setFloatUniform("lightIntensity1", 0.95f)
+            pillBloomShader.setFloatUniform("lightDir2", bottomDir.x, bottomDir.y, -0.05f)
             pillBloomShader.setColorUniform("lightColor2", android.graphics.Color.WHITE)
-            pillBloomShader.setFloatUniform("lightIntensity2", 0.45f)
+            pillBloomShader.setFloatUniform("lightIntensity2", 0.58f)
             pillBloomPaint.strokeWidth = strokePx
             pillBloomPaint.shader = pillBloomShader
             drawIntoCanvas { canvas ->
                 canvas.nativeCanvas.drawPath(pillPath.asAndroidPath(), pillBloomPaint)
             }
         } else {
-            val reach = maxOf(drawW, drawH) * 0.6f
             drawPath(
                 path = pillPath,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.18f * rimAlpha),
-                        Color.White.copy(alpha = 0.85f * rimAlpha),
-                        Color.White.copy(alpha = 0.18f * rimAlpha),
-                        Color.Transparent,
-                    ),
-                    start = pillCenter - Offset(pillLightDir.x * reach, pillLightDir.y * reach),
-                    end = pillCenter + Offset(pillLightDir.x * reach, pillLightDir.y * reach),
+                brush = Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = 0.82f * rimAlpha),
+                    0.28f to Color.White.copy(alpha = 0.10f * rimAlpha),
+                    0.72f to Color.White.copy(alpha = 0.08f * rimAlpha),
+                    1.0f to Color.White.copy(alpha = 0.52f * rimAlpha),
+                    startY = dy,
+                    endY = dy + drawH,
                 ),
                 style = Stroke(width = strokePx),
             )
@@ -1409,14 +1476,14 @@ internal fun DrawScope.drawCrystalLensPill(
         drawPath(
             path = pillPath,
             brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = if (isDark) 0.14f else 0.55f),
-                    Color.Transparent,
-                ),
+                0.0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.52f),
+                0.35f to Color.Transparent,
+                0.70f to Color.Transparent,
+                1.0f to Color.White.copy(alpha = if (isDark) 0.08f else 0.30f),
                 startY = dy,
                 endY = dy + drawH,
             ),
-            style = Stroke(width = 0.75.dp.toPx()),
+            style = Stroke(width = 0.7.dp.toPx()),
         )
     }
 }
@@ -1505,8 +1572,7 @@ fun GlassLiquidBottomTabs(
         label = "liquidTabSelection",
     )
 
-    val tilt by rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
-    val pillLightDir = computeGravityLightDirection(tilt, extraDegrees = 90f)
+    val tiltState = rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
 
     val pillGlassLayer = rememberGraphicsLayer()
     var pillCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -1634,12 +1700,15 @@ fun GlassLiquidBottomTabs(
             )
         }
 
-        // Magnified accent layer sampled by the lifted crystal lens pill
+        // Magnified accent layer sampled by the lifted crystal lens pill (only recorded while pressed/dragging)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(indicatorHeightDp)
-                .recordCrystalBackdropOnly(tabsBackdrop) {
+                .recordCrystalBackdropOnly(
+                    backdrop = tabsBackdrop,
+                    enabled = { pressProgress > 0.005f },
+                ) {
                     @Suppress("UNUSED_EXPRESSION")
                     pressProgress
                     @Suppress("UNUSED_EXPRESSION")
@@ -1686,6 +1755,7 @@ fun GlassLiquidBottomTabs(
                         val curIndex = settledIndex
                         val curPress = pressProgress
                         val jellyStretch = abs(dragVelocity.value)
+                        val pillLightDir = computeVerticalHighlightDirection(tiltState.value)
 
                         val pillBaseW = slotWidthPx
                         val pillBaseH = size.height

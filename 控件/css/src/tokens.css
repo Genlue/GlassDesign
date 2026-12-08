@@ -30,9 +30,9 @@
        深色  0 0 0 的内容上       → 玻璃读成一块略浅的灰，同理
      高光因此可以收得很轻，只留「光从上方来」的一点点提示。 */
   --glass-rgb: 242 245 252;
-  /* 顶部模糊条栏（.c-topveil / .c-toolbar）专用基色，独立于胶囊 --glass-rgb：
-     浅色模式下只比纯白背景微微偏灰一点，深色模式下只比深黑背景微微偏浅一点。 */
-  --topveil-rgb: 248 249 251;
+  /* 顶部横向均匀模糊顶栏（.c-topveil / .c-toolbar）专用基色：
+     与页面背景保持一致（浅色纯白 255 255 255，深色同 --surface-content），非顶端滚动时底部现浅黑发丝线。 */
+  --topveil-rgb: 255 255 255;
   --topveil-a: 0.72;
 
   /* 下面这组 calc 在 --lg: 1 时展开成晶莹液态玻璃基准值：
@@ -301,7 +301,7 @@
      改这三个数，圆点、圆点间距、胶囊、开关的落点一起动。 */
   --tl-dot: 12px;
   --tl-gap: 8px;
-  --capsule-h: 34px;
+  --capsule-h: 40px;
 
   --nav-w: 224px;
   --nav-w-min: 190px;
@@ -320,7 +320,7 @@
   --sidebar-w-min: var(--nav-w-min);
   --sidebar-w-max: var(--nav-w-max);
 
-  --toolbar-h: 52px;
+  --toolbar-h: 56px;
   --row-h: 28px;
   --grid-gap: 4px;
 
@@ -342,8 +342,8 @@
 
   /* 深色玻璃基色 */
   --glass-rgb: 34 38 48;
-  /* 深色顶部模糊条栏基色：仅比 #1c1c1e 窗口背景微微偏浅一点 */
-  --topveil-rgb: 34 34 38;
+  /* 深色顶部均匀模糊顶栏基色：与深色页面背景（#1e1e20）保持一致 */
+  --topveil-rgb: 30 30 32;
   --topveil-a: 0.72;
 
   --m-chrome-a: calc(0.16 + 0.16 * var(--lg));

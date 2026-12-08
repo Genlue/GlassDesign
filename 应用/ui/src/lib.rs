@@ -162,17 +162,12 @@ fn App() -> impl IntoView {
                                 (false, true) => (IconName::PANEL_LEFT, "收起悬浮导航"),
                                 (true, true) => (IconName::PANEL_RIGHT, "展开悬浮导航"),
                             };
-                            // 展开时填充强调色（On），收起时无填充（Plain），分两态。
-                            let variant = if hidden {
-                                IconButtonVariant::Plain
-                            } else {
-                                IconButtonVariant::On
-                            };
+                            // SwiftUI 风格：胶囊内按钮无实心选中填充底色，统一保持 Plain
                             view! {
                                 <IconButton
                                     icon=icon
                                     label=label
-                                    variant=variant
+                                    variant=IconButtonVariant::Plain
                                     on_click=Callback::new(move |_| nav_hidden.update(|h| *h = !*h))
                                 />
                             }

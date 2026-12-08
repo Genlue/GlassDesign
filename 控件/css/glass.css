@@ -35,9 +35,9 @@
        深色  0 0 0 的内容上       → 玻璃读成一块略浅的灰，同理
      高光因此可以收得很轻，只留「光从上方来」的一点点提示。 */
   --glass-rgb: 242 245 252;
-  /* 顶部模糊条栏（.c-topveil / .c-toolbar）专用基色，独立于胶囊 --glass-rgb：
-     浅色模式下只比纯白背景微微偏灰一点，深色模式下只比深黑背景微微偏浅一点。 */
-  --topveil-rgb: 248 249 251;
+  /* 顶部横向均匀模糊顶栏（.c-topveil / .c-toolbar）专用基色：
+     与页面背景保持一致（浅色纯白 255 255 255，深色同 --surface-content），非顶端滚动时底部现浅黑发丝线。 */
+  --topveil-rgb: 255 255 255;
   --topveil-a: 0.72;
 
   /* 下面这组 calc 在 --lg: 1 时展开成晶莹液态玻璃基准值：
@@ -306,7 +306,7 @@
      改这三个数，圆点、圆点间距、胶囊、开关的落点一起动。 */
   --tl-dot: 12px;
   --tl-gap: 8px;
-  --capsule-h: 34px;
+  --capsule-h: 40px;
 
   --nav-w: 224px;
   --nav-w-min: 190px;
@@ -325,7 +325,7 @@
   --sidebar-w-min: var(--nav-w-min);
   --sidebar-w-max: var(--nav-w-max);
 
-  --toolbar-h: 52px;
+  --toolbar-h: 56px;
   --row-h: 28px;
   --grid-gap: 4px;
 
@@ -347,8 +347,8 @@
 
   /* 深色玻璃基色 */
   --glass-rgb: 34 38 48;
-  /* 深色顶部模糊条栏基色：仅比 #1c1c1e 窗口背景微微偏浅一点 */
-  --topveil-rgb: 34 34 38;
+  /* 深色顶部均匀模糊顶栏基色：与深色页面背景（#1e1e20）保持一致 */
+  --topveil-rgb: 30 30 32;
   --topveil-a: 0.72;
 
   --m-chrome-a: calc(0.16 + 0.16 * var(--lg));
@@ -2653,6 +2653,41 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   top: 0.06em;
 }
 
+/* --------------------------------------------------------------------------
+   macOS 27 / SwiftUI 焦点联动侧栏选中态（First Responder）
+   —— 点击侧栏项时，侧栏成为活跃焦点区（:focus-within），当前选中项以强调色实心块包裹
+      （文字与图标反白）；当焦点移至右侧内容区（如搜索条、按钮或空白画布）或窗口失焦时，
+      侧栏选中项自动退回中性浅灰块（--surface-nav-selected），保持选中语义而不抢焦点。
+   -------------------------------------------------------------------------- */
+.c-nav__item {
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"],
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"]:hover {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"]:focus-visible {
+  outline: none;
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"] .c-nav__icon,
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"]:hover .c-nav__icon {
+  color: var(--text-on-accent);
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"] .c-nav__count {
+  color: color-mix(in srgb, var(--text-on-accent) 82%, transparent);
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"] .c-nav__badge {
+  background: rgb(255 255 255 / 0.24);
+  color: var(--text-on-accent);
+}
+
+
 
 
 /* ===== components/09-section-wave.css ===== */
@@ -3193,6 +3228,72 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
 .c-menu:focus-visible {
   outline: none;
 }
+
+/* --------------------------------------------------------------------------
+   SwiftUI 风格：非右键菜单指向小三角（Caret）+ Select 上下双箭头
+   —— 带小三角的菜单外框保持 overflow: visible，由内层 .c-menu__scroll 负责滚动，
+      小三角水平位置由 anchor::place_and_apply 写入的 --menu-arrow-x 实时对齐触发器中心。
+   -------------------------------------------------------------------------- */
+.c-menu[data-arrow="1"] {
+  overflow: visible !important;
+}
+
+.c-menu[data-arrow="1"] > .c-menu__scroll {
+  max-height: inherit;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: calc(var(--r-md) - var(--s-1));
+}
+
+.c-menu__arrow {
+  position: absolute;
+  left: var(--menu-arrow-x, 24px);
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 2px 0 0 0;
+  background: color-mix(in srgb, rgb(var(--glass-rgb)) 88%, var(--surface-elevated));
+  border-top: 0.5px solid var(--line-strong);
+  border-left: 0.5px solid var(--line-strong);
+  box-shadow: inset 0.5px 0.5px 0 var(--line-highlight);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.c-menu[data-arrow="1"][data-side="below"] > .c-menu__arrow {
+  top: -5.5px;
+  transform: rotate(45deg);
+}
+
+.c-menu[data-arrow="1"][data-side="above"] > .c-menu__arrow {
+  bottom: -5.5px;
+  transform: rotate(225deg);
+}
+
+/* Select 触发器右侧 SwiftUI 风格上下双箭头 */
+.c-select__chevrons {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  gap: 0;
+  opacity: 0.72;
+}
+
+.c-select__chevrons > .ic:first-child {
+  margin-bottom: -2px;
+}
+
+.c-select__chevrons > .ic:last-child {
+  margin-top: -2px;
+}
+
+/* SwiftUI 滚动选择弹出菜单：从原位选中项向两侧弹性展开 */
+.c-menu--popup[data-state="open"] {
+  transform-origin: var(--origin, center);
+}
+
 
 
 /* ===== components/14-toast.css ===== */
@@ -3949,7 +4050,7 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   gap: var(--topbar-gap, var(--s-7));
   flex: 0 1 auto;
   min-width: 0;
-  height: var(--capsule-h, 34px);
+  height: var(--capsule-h, 40px);
   /* 不写左右内边距：首枚胶囊的左缘就是标题组的左缘。
      加了内边距，胶囊到前一个元素的距离就会比胶囊之间多出这几个像素，
      「间距一致」就名存实亡了。 */
@@ -3995,14 +4096,14 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   }
 }
 
-/* 胶囊：一组控件共用一层玻璃。
-   它同时是一个「尺寸容器」：内部控件继承 28 高 / 胶囊圆角 / 14 图标，
-   所以外壳 34（半径 17）与内件 28（半径 14）永远是同心的一圈。 */
+/* 胶囊：一组控件共用一层晶莹液态玻璃。
+   它同时是一个「尺寸容器」：内部控件继承 32 高 / 胶囊圆角 / 16 图标，
+   所以外壳 40（半径 20）与内件 32（半径 16）配合 4px 内边距永远是精确同心的一圈（20 - 4 = 16）。 */
 .c-capsule {
-  --ctl-h: 28px;
-  --ctl-ic: 14px;
+  --ctl-h: 32px;
+  --ctl-ic: 16px;
   --ctl-r: var(--r-pill);
-  --ctl-pad: var(--s-5);
+  --ctl-pad: var(--s-6);
   --ctl-gap: var(--s-2);
   --seg-pad: 0;
   position: relative;
@@ -4010,32 +4111,32 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   align-items: center;
   gap: 2px;
   /* 高度就是正圆胶囊的直径：--chrome-btn-w 直接引用它 */
-  height: var(--capsule-h, 34px);
-  padding: 0 3px;
+  height: var(--capsule-h, 40px);
+  padding: 0 4px;
   border-radius: var(--r-pill);
-  /* 大面积玻璃的四层光学：
-     ① 顶部聚光（光从上方打进玻璃，中上部最亮）
-     ② 涂层（上亮下暗）
-     ③ 左右边缘的折射色散（暖进冷出）
-     ④ 玻璃本体 —— 偏灰的基底，形状由它和背景的明度差读出来 */
+  /* 晶莹液态玻璃四层光学：
+     ① 上下对称透镜聚光（光从上下弧面折射进玻璃腔体）
+     ② 柔和内部光泽与低涂层基底
+     ③ 左右边缘的棱镜折射色散（暖进冷出）
+     ④ 双层高光内壁与悬浮投影 */
   background-image:
     radial-gradient(
-      140% 54% at 50% -18%,
-      rgb(255 255 255 / calc(0.20 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-      rgb(255 255 255 / 0) 68%
+      145% 62% at 50% -16%,
+      rgb(255 255 255 / calc(0.42 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
+      rgb(255 255 255 / 0) 70%
     ),
     /* 底部聚光：顶部的镜像，强度乘 --hl-bottom */
     radial-gradient(
-      140% 54% at 50% 118%,
-      rgb(255 255 255 / calc(0.20 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 68%
+      145% 62% at 50% 116%,
+      rgb(255 255 255 / calc(0.32 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
+      rgb(255 255 255 / 0) 70%
     ),
     linear-gradient(
       90deg,
-      rgb(255 226 190 / calc(0.5 * var(--lg-css-dispersion, var(--lg-dispersion)))) 0%,
+      rgb(255 224 186 / calc(0.62 * var(--lg-css-dispersion, var(--lg-dispersion)))) 0%,
       rgb(255 255 255 / 0) 18%,
       rgb(255 255 255 / 0) 82%,
-      rgb(186 220 255 / calc(0.5 * var(--lg-css-dispersion, var(--lg-dispersion)))) 100%
+      rgb(182 220 255 / calc(0.62 * var(--lg-css-dispersion, var(--lg-dispersion)))) 100%
     );
   /* 拆用 background-color：防止 shorthand 中 color-mix() 整条静默失效，且允许 SVG 仅清渐变保留涂层 */
   background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
@@ -4044,50 +4145,49 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    /* 色散：透镜两侧的暖/冷偏移，色散为 0 时整层消失 */
-    inset 0.9px 0 0 rgb(255 214 168 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
-    inset -0.9px 0 0 rgb(168 216 255 / calc(0.75 * var(--lg-css-dispersion, var(--lg-dispersion)))),
-    /* 内壁：上边一条低强度锐利内高光，下边一条等价的镜像（弱 --hl-bottom）。
-       强度只由 --lg-stroke-alpha 给（胶囊档 0.26），刻意压低：
-       高光越重，低像素密度屏幕上越是一圈颗粒。形状交给偏灰的基底。 */
-    inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
-    /* 外影：贴着玻璃落下去的环境影 */
-    0 2px 10px -3px rgb(0 0 0 / calc(0.18 * var(--shadow-k))),
-    0 0.5px 1.5px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
+    /* 色散：透镜两侧的暖/冷棱镜折射边缘 */
+    inset 1.2px 0 0 rgb(255 218 176 / calc(0.82 * var(--lg-css-dispersion, var(--lg-dispersion)))),
+    inset -1.2px 0 0 rgb(172 218 255 / calc(0.82 * var(--lg-css-dispersion, var(--lg-dispersion)))),
+    /* 内壁锐利主高光 + 透镜内折射体积柔光 */
+    inset 0 1px 0 rgb(255 255 255 / calc(0.96 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
+    inset 0 2px 6px rgb(255 255 255 / calc(0.28 * var(--lg-bloom, var(--lg-stroke-alpha)))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(0.82 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
+    /* 晶莹悬浮投影 */
+    0 6px 20px -6px rgb(0 0 0 / calc(0.20 * var(--shadow-k))),
+    0 1.5px 4px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
 }
 
-/* 外轮廓细黑线：严格画在胶囊盒外（inset: -0.6px），不侵占内部面积；
-   从上下直边进入圆角切点（--lg-rim-fade: 17px）起渐变，过圆角到左右两侧达到设定黑度 */
+/* 外轮廓细黑线：严格画在胶囊盒外（inset: -0.45px），不侵占内部面积；
+   从上下直边进入圆角切点（--lg-rim-fade: 20px）起渐变，过圆角到左右两侧达到设定黑度 */
 .c-capsule::before {
   content: "";
   position: absolute;
-  inset: -0.6px;
+  inset: -0.45px;
   border-radius: inherit;
-  padding: 0.6px;
+  padding: 0.45px;
   background: linear-gradient(
     90deg,
     rgb(0 0 0 / 1) 0px,
-    rgb(0 0 0 / 0) var(--lg-rim-fade, 17px),
-    rgb(0 0 0 / 0) calc(100% - var(--lg-rim-fade, 17px)),
+    rgb(0 0 0 / 0) var(--lg-rim-fade, 20px),
+    rgb(0 0 0 / 0) calc(100% - var(--lg-rim-fade, 20px)),
     rgb(0 0 0 / 1) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  opacity: var(--lg-dark-alpha, 0.20);
+  opacity: var(--lg-dark-alpha, 0.16);
   pointer-events: none;
   z-index: 2;
 }
 
 .c-capsule--round::before,
 .c-capsule--circle::before {
-  --lg-rim-fade: 14px;
+  --lg-rim-fade: 16px;
 }
 
 .c-capsule--text {
-  padding: 0 var(--s-5);
+  padding: 0 var(--s-6);
   font-size: var(--fs-13);
   font-weight: 500;
 }
@@ -4099,14 +4199,14 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   flex: none;
 }
 
-/* 只装一个按钮时才是正圆（34×34）。多按钮一律回到短胶囊 —— 一排气泡不是"胶囊" */
+/* 只装一个按钮时才是正圆（40×40）。多按钮一律回到短胶囊 —— 一排气泡不是"胶囊" */
 .c-capsule--circle {
-  width: var(--capsule-h, 34px);
+  width: var(--capsule-h, 40px);
   padding: 0;
   justify-content: center;
 }
 
-/* 胶囊里的图标按钮也做成短胶囊（34×28），不做成正圆 */
+/* 胶囊里的图标按钮也做成短胶囊（38×32），不做成正圆 */
 .c-capsule > .c-iconbtn,
 .c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn {
   width: calc(var(--ctl-h) + 6px);
@@ -4115,28 +4215,35 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
 /* 必须排在上面那条之后：同特异度，后写的赢 */
 .c-capsule--circle > .c-iconbtn,
 .c-capsule--circle > [data-gd-widget="icon-button"] > .c-iconbtn {
-  width: var(--ctl-h, 28px);
-  height: var(--ctl-h, 28px);
+  width: var(--ctl-h, 32px);
+  height: var(--ctl-h, 32px);
   border-radius: var(--r-pill);
 }
 
-/* 只留「色调」这一层语义，尺寸交给上面的变量，不再重复声明 */
+/* SwiftUI 风格胶囊：胶囊内按钮不加实心或色调填充底框，保持纯粹液态玻璃通透感 */
 .c-capsule > .c-iconbtn--tonal,
 .c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--tonal {
-  background: var(--surface-control-hover);
+  background: transparent;
 }
 
 .c-capsule > .c-iconbtn--tonal:hover,
 .c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--tonal:hover {
-  background: var(--surface-control-active);
+  background: var(--surface-hover);
 }
 
-
-/* 胶囊里的分段控件不再自带一层底色，避免轻材质叠轻材质。
+/* 胶囊里的分段控件不再自带一层底色，并解除 isolation 以支持文字自动反色混合。
    尺寸已经由上面的 --ctl-* 继承，这里只管「别再画一层轨道」。 */
 .c-capsule > .c-seg,
 .c-capsule > [data-gd-widget="segmented"] > .c-seg {
   background: transparent;
+  isolation: auto;
+}
+
+/* 胶囊内分段控件指示器改用极轻中性半透膜，不再使用实心强调色填充 */
+.c-capsule > .c-seg .c-seg__ind,
+.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__ind {
+  background: rgb(128 128 128 / 0.16);
+  box-shadow: 0 0.5px 1.5px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
 }
 
 /* 前进 / 后退：同一枚胶囊里的两个按钮，中间一条细分隔线。
@@ -4149,8 +4256,8 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
 .c-navpair__btn {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 28px;
+  width: 34px;
+  height: 32px;
   border-radius: var(--r-pill);
   color: var(--text-primary);
   transition: opacity var(--dur-1) var(--ease-out);
@@ -4178,7 +4285,8 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   opacity: 0.85;
 }
 
-/* 顶栏均匀模糊栏：与 SwiftUI / macOS 工具栏对齐，单层均匀磨砂 + 底部发丝分隔 */
+/* 顶栏均匀模糊栏：与 SwiftUI 工具栏对齐，颜色与背景一致；
+   位于页面顶端时不显示底线，下滑离开顶端（data-scrolled="1"）后下方浮现浅浅黑色发丝线。 */
 .c-topveil {
   position: absolute;
   top: 0;
@@ -4192,8 +4300,19 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   background: rgb(var(--topveil-rgb) / var(--veil-tint, var(--topveil-a, 0.72)));
   backdrop-filter: blur(var(--veil-blur, 10px)) saturate(175%);
   -webkit-backdrop-filter: blur(var(--veil-blur, 10px)) saturate(175%);
-  box-shadow: inset 0 -0.5px 0 var(--line);
-  transition: opacity var(--dur-2) var(--ease-out);
+  box-shadow: none;
+  transition: opacity var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+
+/* 页面非顶端（已下滑）：顶栏下方浮现浅浅黑色发丝分隔线 */
+.c-topveil[data-scrolled="1"],
+.l-main[data-scrolled="1"] > .c-topveil {
+  box-shadow: inset 0 -0.5px 0 rgb(0 0 0 / 0.10);
+}
+
+[data-theme="dark"] .c-topveil[data-scrolled="1"],
+[data-theme="dark"] .l-main[data-scrolled="1"] > .c-topveil {
+  box-shadow: inset 0 -0.5px 0 rgb(0 0 0 / 0.28);
 }
 
 /* 可开关的顶栏模糊：内容没滚动时不遮挡第一行 */
@@ -4210,32 +4329,28 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   background: color-mix(in srgb, var(--surface-sunken) 78%, transparent);
   backdrop-filter: blur(var(--veil-blur, 12px)) saturate(140%);
   -webkit-backdrop-filter: blur(var(--veil-blur, 12px)) saturate(140%);
-  box-shadow: inset 0 -0.5px 0 var(--line-soft);
+  box-shadow: none;
 }
 
-/* 胶囊内的激活图标按钮（例如导航展开态开关）：与 .c-capsule > .c-seg .c-seg__ind
-   采用同源渐变与贴地阴影，保持工具栏胶囊内填充质感一致。 */
+.l-nav[data-scrolled="1"] > .c-topveil--nav {
+  box-shadow: inset 0 -0.5px 0 rgb(0 0 0 / 0.08);
+}
+
+/* SwiftUI 风格：胶囊内没有选中态实心填充背景，保持无底色仅保留清晰前景色 */
 .c-capsule > .c-iconbtn--on,
-.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--on {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent) 88%, #fff),
-    var(--accent)
-  );
-  color: var(--text-on-accent);
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
-    0 0.5px 1.5px rgb(0 0 0 / calc(0.18 * var(--shadow-k)));
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--on,
+.c-capsule > .c-iconbtn[aria-pressed="true"],
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
 }
 
 .c-capsule > .c-iconbtn--on:hover,
-.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--on:hover {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent-hover) 88%, #fff),
-    var(--accent-hover)
-  );
-  color: var(--text-on-accent);
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--on:hover,
+.c-capsule > .c-iconbtn[aria-pressed="true"]:hover,
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn[aria-pressed="true"]:hover {
+  background: var(--surface-hover);
+  box-shadow: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -4245,15 +4360,15 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
       单件输入框/下拉剥离内层灰底框，避免「胶囊里套方框 / 间距不等」。
    -------------------------------------------------------------------------- */
 .c-capsule :is(.c-btn, .c-iconbtn, .c-seg, .c-seg__ind, .c-seg__opt, .c-field, .c-search, .c-select__btn, .c-combobox__box, .c-numberfield, .c-chip) {
-  --ctl-h: 28px;
-  --ctl-ic: 14px;
+  --ctl-h: 32px;
+  --ctl-ic: 16px;
   --ctl-r: var(--r-pill);
   border-radius: var(--r-pill);
   corner-shape: var(--corner-round, round);
 }
 
 .c-capsule :is(.c-btn, .c-field, .c-search, .c-select__btn, .c-combobox__box, .c-numberfield) {
-  height: 28px;
+  height: 32px;
 }
 
 .c-capsule :is(.c-field, .c-search, .c-select__btn, .c-combobox__box) {
@@ -4474,6 +4589,57 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
 .c-menu__key {
   color: var(--text-glass-4);
 }
+
+/* --------------------------------------------------------------------------
+   SwiftUI 风格自动反色文字（基于实际背景亮度，而非仅靠深浅模式切换）
+   —— 借助 mix-blend-mode: difference + 白色前景：
+      实际背景为浅色/白色时自动呈深黑色，背景为深色/暗图时自动呈亮白色；
+      即使滚动内容半明半暗穿过顶栏与胶囊，也能实时逐像素自适应反色。
+      彩色语义控件（--primary / --danger / 红绿灯 / 角标）不参与差值反色。
+   -------------------------------------------------------------------------- */
+
+/* 为 .c-topbar 内的标题组创建无损背景采样层，使其差值混合可读取真实的下方画布像素 */
+.c-topbar__lead > .l-row {
+  backdrop-filter: brightness(1);
+  -webkit-backdrop-filter: brightness(1);
+}
+
+.c-topbar__lead > .l-row > .c-title,
+.c-capsule--text,
+.c-capsule > .c-iconbtn,
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn,
+.c-capsule > .c-iconbtn--on,
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn--on,
+.c-capsule > .c-iconbtn[aria-pressed="true"],
+.c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn[aria-pressed="true"],
+.c-capsule .c-navpair__btn,
+.c-capsule > .c-seg .c-seg__opt,
+.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt,
+.c-capsule > .c-btn:not(.c-btn--primary):not(.c-btn--danger),
+.c-capsule > [data-gd-widget="button"] > .c-btn:not(.c-btn--primary):not(.c-btn--danger),
+.c-glass-panel > .c-title,
+.c-toast .c-toast__msg {
+  color: #ffffff;
+  mix-blend-mode: difference;
+}
+
+.c-topbar__lead > .l-row > .c-subtitle,
+.c-capsule .c-subtitle,
+.c-capsule .c-caption,
+.c-capsule > .c-seg .c-seg__opt:not([aria-selected="true"]):not([aria-checked="true"]),
+.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt:not([aria-selected="true"]):not([aria-checked="true"]) {
+  color: rgb(255 255 255 / 0.68);
+  mix-blend-mode: difference;
+}
+
+.c-capsule > .c-seg .c-seg__opt[aria-selected="true"],
+.c-capsule > .c-seg .c-seg__opt[aria-checked="true"],
+.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt[aria-selected="true"],
+.c-capsule > [data-gd-widget="segmented"] > .c-seg .c-seg__opt[aria-checked="true"] {
+  color: #ffffff;
+  mix-blend-mode: difference;
+}
+
 
 
 
@@ -11680,22 +11846,22 @@ html[data-resizing] {
 /* 由 scripts/build-glass.mjs 生成，请勿手改。
    静态 SVG filter：位移 + 高光/细黑线贴图在构建期算好，运行时没有 JavaScript。 */
 .c-capsule--round {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   justify-content: center;
   corner-shape: round;
 }
 
 .c-capsule[data-size="112"] {
-  width: 112px;
-  height: 34px;
+  width: 120px;
+  height: 40px;
   justify-content: center;
   corner-shape: round;
 }
 
 .c-capsule[data-size="180"] {
-  width: 180px;
-  height: 34px;
+  width: 192px;
+  height: 40px;
   justify-content: center;
   corner-shape: round;
 }
@@ -13316,29 +13482,29 @@ html[data-resizing] {
 }
 
 .c-capsule {
-  --lg-band: 20;
-  --lg-amount: 18;
+  --lg-band: 22;
+  --lg-amount: 20;
   --lg-amount-k: 1.000;
-  --lg-depth: 0.72;
-  --lg-dispersion: 0.3;
-  --lg-vibrancy: 1.85;
-  --lg-coating: 0.18;
+  --lg-depth: 0.76;
+  --lg-dispersion: 0.42;
+  --lg-vibrancy: 2;
+  --lg-coating: 0.14;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.85;
+  --lg-stroke-half: 0.95;
   --lg-stroke-feather: 0.3;
-  --lg-stroke-alpha: 0.58;
+  --lg-stroke-alpha: 0.72;
   /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0.12;
+  --lg-bloom: 0.58;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.18;
-  --lg-sheen-depth: 5.5;
+  --lg-sheen: 0.24;
+  --lg-sheen-depth: 6.5;
   --lg-corner-gap: 0.45;
-  --lg-dark-width: 0.55;
-  --lg-dark-alpha: 0.22;
+  --lg-dark-width: 0.45;
+  --lg-dark-alpha: 0.16;
   --lg-corner-k: 1;
   --hl-bottom: 0.88;
-  --glass-blur-k: 0.35;
+  --glass-blur-k: 0.42;
 }
 
 .c-dock__pill {

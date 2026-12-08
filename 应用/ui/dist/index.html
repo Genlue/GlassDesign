@@ -39,9 +39,8 @@
      画廊让它保留，点一下收/放 dock（`nav_hidden` 同时喂给 NavDock）。 */
   /* 多带一个 .c-capsule：库里的规则在后面注入，同权重会被它盖掉。 */
   .l-app:has(> .c-dock[data-hidden="0"]) .l-chrome__toggle.c-capsule {
-    /* 必须写回它自己的 34：库里的隐藏规则把宽度收成 0，
-       而 `width:auto` 会让它按 padding 撑到 42，和圆钮的材质对不上。 */
-    width: 34px;
+    /* 与 --capsule-h 保持一致，避免展开后撑出非正圆尺寸 */
+    width: var(--capsule-h, 40px);
     margin-right: 0;
     opacity: 1;
     pointer-events: auto;

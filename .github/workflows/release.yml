@@ -179,6 +179,54 @@ jobs:
             echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: 安装 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 生成令牌、光学贴图与合并样式
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/build-tokens.mjs
+          node scripts/build-optics.mjs
+          node scripts/build-glass.mjs
+          node scripts/build-css.mjs
+
+      - name: 安装 Rust 与 WASM 目标
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: 读取 Cargo.lock 中的 wasm-bindgen 版本
+        id: wb
+        shell: bash
+        run: |
+          VER="$(awk '
+            $0 == "name = \"wasm-bindgen\"" { found=1; next }
+            found && /^version = / { gsub(/"/, "", $3); print $3; exit }
+          ' Cargo.lock)"
+          if [[ -z "$VER" ]]; then
+            echo "::error::无法从 Cargo.lock 解析 wasm-bindgen 版本"
+            exit 1
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: 安装匹配版本的 wasm-bindgen-cli
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wb.outputs.version }}
+
+      - name: 编译画廊 WASM 并打包最新单文件 index.html
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build -p glass-design-gallery --target wasm32-unknown-unknown --release
+          wasm-bindgen --target no-modules --no-typescript --remove-name-section --remove-producers-section \
+            --out-name gd --out-dir 应用/ui/dist/nm \
+            target/wasm32-unknown-unknown/release/glass_design_gallery.wasm
+          node scripts/build-standalone.mjs
+
       - name: 归档单文件 Web 展示页
         shell: bash
         run: |

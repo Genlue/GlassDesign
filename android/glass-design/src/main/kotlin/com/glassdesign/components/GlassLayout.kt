@@ -1,7 +1,5 @@
 package com.glassdesign.components
 
-import android.graphics.RenderEffect as AndroidRenderEffect
-import android.graphics.Shader as AndroidShader
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -58,13 +56,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,6 +73,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassdesign.glass.BottomBarSquircleShape
+import com.glassdesign.glass.CrystalBlurEffectCache
 import com.glassdesign.glass.GlassBackdropStage
 import com.glassdesign.glass.LocalCrystalBackdrop
 import com.glassdesign.glass.SurfaceKind
@@ -303,6 +298,11 @@ private fun RowLabelBlock(
     }
 }
 
+/**
+ * Uniform frosted top bar (`GlassTopVeil` / CSS `.c-topveil`): single-layer uniform blur with a
+ * neutral tint slightly grayer than background in light mode (`#F8F9FB`) and slightly lighter than
+ * background in dark mode (`#222226`), finished with a crisp 0.5dp bottom hairline.
+ */
 @Composable
 fun GlassTopVeil(
     modifier: Modifier = Modifier,
@@ -313,19 +313,28 @@ fun GlassTopVeil(
     val tier = GlassTheme.resolvedTier
     val crystalBackdrop = LocalCrystalBackdrop.current
     val base = if (colors.isDark) Color(0xFF222226) else Color(0xFFF8F9FB)
-    val topAlpha = if (colors.isDark) 0.62f else 0.66f
-    val midAlpha = if (colors.isDark) 0.30f else 0.34f
-    val lowAlpha = if (colors.isDark) 0.08f else 0.08f
-
     val canBlur = crystalBackdrop != null &&
         tier != ResolvedGlassTier.SolidFallback &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val tintAlpha = if (canBlur) {
+        if (colors.isDark) 0.72f else 0.74f
+    } else {
+        0.94f
+    }
     val veilLayer = if (canBlur) rememberGraphicsLayer() else null
+    val blurCache = remember(canBlur) {
+        if (canBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            CrystalBlurEffectCache()
+        } else {
+            null
+        }
+    }
     var selfCoords by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf<LayoutCoordinates?>(null)
     }
     val density = LocalDensity.current
     val blurPx = with(density) { 10.dp.toPx() }
+    val hairlineColor = colors.lineSoft
 
     Box(
         modifier = modifier
@@ -334,11 +343,9 @@ fun GlassTopVeil(
             .onGloballyPositioned { coords ->
                 if (coords.isAttached) selfCoords = coords
             }
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
             .drawWithContent {
-                if (canBlur && veilLayer != null && size.width > 1f && size.height > 1f) {
+                if (size.width <= 1f || size.height <= 1f) return@drawWithContent
+                if (canBlur && veilLayer != null && blurCache != null) {
                     val dstCoords = selfCoords
                     if (dstCoords != null && dstCoords.isAttached) {
                         val intSize = IntSize(
@@ -359,31 +366,23 @@ fun GlassTopVeil(
                             }
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            veilLayer.renderEffect = AndroidRenderEffect.createBlurEffect(
-                                blurPx,
-                                blurPx,
-                                AndroidShader.TileMode.CLAMP,
-                            ).asComposeRenderEffect()
+                            veilLayer.renderEffect = blurCache.obtain(
+                                blurPx = blurPx,
+                                saturation = 1.45f,
+                            )
                         }
-                        drawLayer(veilLayer)
+                        clipRect {
+                            drawLayer(veilLayer)
+                        }
                     }
                 }
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to base.copy(alpha = topAlpha),
-                        0.48f to base.copy(alpha = midAlpha),
-                        0.76f to base.copy(alpha = lowAlpha),
-                        1f to Color.Transparent,
-                    ),
-                )
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.White,
-                        0.58f to Color.White.copy(alpha = 0.92f),
-                        0.82f to Color.White.copy(alpha = 0.45f),
-                        1f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
+                drawRect(color = base.copy(alpha = tintAlpha))
+                val lineH = 0.5.dp.toPx()
+                drawLine(
+                    color = hairlineColor,
+                    start = Offset(0f, size.height - lineH * 0.5f),
+                    end = Offset(size.width, size.height - lineH * 0.5f),
+                    strokeWidth = lineH,
                 )
             },
     )
@@ -856,7 +855,7 @@ fun GlassAppShell(
             ) {
                 GlassTopVeil(
                     modifier = Modifier.align(Alignment.TopCenter),
-                    height = statusTop + GlassGeneratedTokens.Metrics.toolbarHeight + 28.dp,
+                    height = statusTop + GlassGeneratedTokens.Metrics.toolbarHeight + 8.dp,
                 )
                 Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
                     toolbar()

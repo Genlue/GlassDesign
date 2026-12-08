@@ -86,7 +86,7 @@ import com.glassdesign.glass.BottomBarSquircleShape
 import com.glassdesign.glass.CombinedCrystalBackdrop
 import com.glassdesign.glass.CrystalLensEffectCache
 import com.glassdesign.glass.LocalCrystalBackdrop
-import com.glassdesign.glass.computeGravityLightDirection
+import com.glassdesign.glass.computeVerticalHighlightDirection
 import com.glassdesign.glass.drawCrystalLensPill
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
@@ -624,8 +624,7 @@ fun GlassSegmented(
         label = "segmentSelection",
     )
 
-    val tilt by rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
-    val pillLightDir = computeGravityLightDirection(tilt, extraDegrees = 90f)
+    val tiltState = rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
     val pillGlassLayer = rememberGraphicsLayer()
     var pillCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val pillLensCache33 = remember(resolvedTier) {
@@ -725,11 +724,14 @@ fun GlassSegmented(
                 },
         )
 
-        // Magnified segment label/icon layer sampled into crystal pill
+        // Magnified segment label/icon layer sampled into crystal pill (only recorded while pressed/dragging)
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .recordCrystalBackdropOnly(segmentsBackdrop) {
+                .recordCrystalBackdropOnly(
+                    backdrop = segmentsBackdrop,
+                    enabled = { pressProgress > 0.005f },
+                ) {
                     @Suppress("UNUSED_EXPRESSION")
                     pressProgress
                     @Suppress("UNUSED_EXPRESSION")
@@ -791,6 +793,7 @@ fun GlassSegmented(
                         val curIndex = settledIndex
                         val curPress = pressProgress
                         val jellyStretch = abs(dragVelocity.value)
+                        val pillLightDir = computeVerticalHighlightDirection(tiltState.value)
 
                         val pillBaseW = slotWidthPx
                         val pillBaseH = size.height

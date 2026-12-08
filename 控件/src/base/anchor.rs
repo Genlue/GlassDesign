@@ -56,6 +56,11 @@ fn viewport() -> (f64, f64) {
     (w, h)
 }
 
+/// 对外暴露当前视口客户区宽高（不含滚动条），供弹窗类自定义定位复用。
+pub fn viewport_size() -> (f64, f64) {
+    viewport()
+}
+
 /// 算出面板该摆在哪。**不写样式**，方便调用方先决定要不要显示。
 pub fn place(
     anchor: &web_sys::Element,
@@ -94,7 +99,7 @@ pub fn apply(panel: &web_sys::HtmlElement, p: Placement, spec: AnchorSpec) {
     let _ = panel.set_attribute("data-side", if p.side == Side::Below { "below" } else { "above" });
 }
 
-/// 一次「量了再摆」。
+/// 一次「量了再摆」，同时写入 `--menu-arrow-x` 供带指向小三角的菜单对齐触发器中心。
 pub fn place_and_apply(
     anchor: &web_sys::Element,
     panel: &web_sys::HtmlElement,
@@ -102,6 +107,11 @@ pub fn place_and_apply(
 ) -> Placement {
     let p = place(anchor, panel, spec);
     apply(panel, p, spec);
+    let a = anchor.get_bounding_client_rect();
+    let arrow_x = ((a.left() + a.width() * 0.5) - p.left).clamp(16.0, (p.width - 16.0).max(16.0));
+    let _ = panel
+        .style()
+        .set_property("--menu-arrow-x", &format!("{arrow_x:.1}px"));
     p
 }
 

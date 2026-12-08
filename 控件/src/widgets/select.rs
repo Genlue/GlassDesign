@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::rc::Rc;
 
 use leptos::html;
@@ -5,13 +6,121 @@ use leptos::portal::Portal;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-use crate::base::anchor::{self, AnchorSpec, AnchorWatch};
+use crate::base::anchor;
 use crate::base::i18n::t;
 use crate::base::icon::{Icon, IconName};
 use crate::base::overlay::{
-    active_element, focus_is_free, schedule, OverlayHost, OverlayId, OverlayKind,
+    active_element, focus_is_free, listen_window, schedule, GlobalListener, OverlayHost,
+    OverlayId, OverlayKind,
 };
 use crate::widgets::menu::{focus_edge, focus_first_item, move_focus, typeahead};
+
+/// SwiftUI / macOS Pop-Up 滚动选择菜单定位：
+/// 将当前选中项（`[aria-checked="true"]`，无则首项）的垂直中心严格对齐到触发按钮原位，
+/// 菜单向上下两侧自然展开；超出视口时夹取边距并自动调整 `scroll_top` 保持选中项落在原位。
+fn place_popup(anchor_el: &web_sys::Element, panel: &web_sys::HtmlElement) {
+    let (vw, vh) = anchor::viewport_size();
+    let a = anchor_el.get_bounding_client_rect();
+    let margin = 8.0;
+
+    let style = panel.style();
+    let _ = style.set_property("max-height", "none");
+    let content_h = panel.scroll_height() as f64;
+    let width = a.width().max(panel.offset_width() as f64).min((vw - margin * 2.0).max(80.0));
+    let max_h = (vh - margin * 2.0).min(420.0).max(80.0);
+    let panel_h = content_h.min(max_h);
+
+    let selected_el = panel
+        .query_selector("[aria-checked='true']")
+        .ok()
+        .flatten()
+        .or_else(|| panel.query_selector(".c-menu__item").ok().flatten())
+        .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok());
+    let (item_top, item_h) = selected_el
+        .map(|el| (el.offset_top() as f64, (el.offset_height() as f64).max(26.0)))
+        .unwrap_or((4.0, 26.0));
+
+    // 理想 top：让选中项垂直居中覆盖在触发器原位上
+    let ideal_top = a.top() + (a.height() - item_h) * 0.5 - item_top;
+    let min_top = margin;
+    let max_top = (vh - panel_h - margin).max(margin);
+    let top = ideal_top.clamp(min_top, max_top);
+    let left = a.left().clamp(margin, (vw - width - margin).max(margin));
+
+    let _ = style.set_property("position", "fixed");
+    let _ = style.set_property("left", &format!("{left:.2}px"));
+    let _ = style.set_property("top", &format!("{top:.2}px"));
+    let _ = style.set_property("width", &format!("{width:.2}px"));
+    let _ = style.set_property("max-height", &format!("{max_h:.2}px"));
+    let _ = style.set_property("overflow-y", "auto");
+    let origin_y = ((a.top() + a.height() * 0.5) - top).clamp(12.0, (panel_h - 12.0).max(12.0));
+    let _ = style.set_property("--origin", &format!("50% {origin_y:.1}px"));
+    let _ = style.set_property("visibility", "visible");
+    let _ = panel.set_attribute("data-side", "popup");
+
+    if content_h > panel_h + 1.0 {
+        let scroll_needed = (top - ideal_top).clamp(0.0, (content_h - panel_h).max(0.0));
+        panel.set_scroll_top(scroll_needed as i32);
+    } else {
+        panel.set_scroll_top(0);
+    }
+}
+
+struct PopupFollow {
+    _scroll: Option<GlobalListener>,
+    _resize: Option<GlobalListener>,
+}
+
+fn watch_popup(
+    anchor_el: web_sys::Element,
+    panel: web_sys::HtmlElement,
+    on_gone: Rc<dyn Fn()>,
+) -> PopupFollow {
+    let queued = Rc::new(Cell::new(false));
+    let pump: Rc<dyn Fn()> = {
+        let anchor_el = anchor_el.clone();
+        let panel = panel.clone();
+        let queued = Rc::clone(&queued);
+        Rc::new(move || {
+            if queued.replace(true) {
+                return;
+            }
+            let anchor_el = anchor_el.clone();
+            let panel = panel.clone();
+            let queued = Rc::clone(&queued);
+            let on_gone = Rc::clone(&on_gone);
+            schedule(move || {
+                queued.set(false);
+                if !anchor_el.is_connected() || !panel.is_connected() {
+                    return;
+                }
+                let (_, vh) = anchor::viewport_size();
+                let a = anchor_el.get_bounding_client_rect();
+                if a.bottom() <= 0.0 || a.top() >= vh {
+                    on_gone();
+                    return;
+                }
+                place_popup(&anchor_el, &panel);
+            });
+        })
+    };
+    let panel_for_scroll = panel.clone();
+    PopupFollow {
+        _scroll: listen_window("scroll", true, {
+            let pump = Rc::clone(&pump);
+            move |ev| {
+                // 面板自身内部滚动选项时不要重算面板坐标，否则会把用户刚滚的位置重置回来。
+                if let Some(target) = ev.target().and_then(|t| t.dyn_into::<web_sys::Node>().ok()) {
+                    if panel_for_scroll.contains(Some(&target)) {
+                        return;
+                    }
+                }
+                pump();
+            }
+        }),
+        _resize: listen_window("resize", false, move |_| pump()),
+    }
+}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SelectOption {
@@ -46,8 +155,8 @@ pub fn Select(
     // 栈句柄与打开状态同步：z-index / Esc 由 host 决定，定位交给 base::anchor。
     let host = OverlayHost::use_or_provide();
     let layer = RwSignal::new(None::<OverlayId>);
-    // 跟随句柄：关闭时 take 掉，Drop 自动解绑滚动 / resize / 尺寸监听。
-    let watch = StoredValue::new_local(None::<AnchorWatch>);
+    // 跟随句柄：关闭时 take 掉，Drop 自动解绑滚动 / resize 监听。
+    let watch = StoredValue::new_local(None::<PopupFollow>);
     // 连打字母定位。与 Menu 共用实现：面板项带 data-label，按前缀找下一项。
     let typeahead_buf = StoredValue::new_local((String::new(), 0.0f64));
     // Portal 的 children 必须是 `Fn`：捕获的句柄必须 Copy，否则内层闭包每次
@@ -144,14 +253,12 @@ pub fn Select(
             if !anchor_el.is_connected() || !panel.is_connected() {
                 return;
             }
-            let spec = AnchorSpec::dropdown();
-            anchor::place_and_apply(&anchor_el, &panel, spec);
-            // 键盘流：打开后焦点落到已勾选项（没有就第一项）。停在容器上读屏
-            // 不会念出任何一项，停在触发器上方向键也不会有反应。
+            // SwiftUI Pop-Up 定位：选中项直接对齐触发器原位，面板上下展开并可滚动。
+            place_popup(&anchor_el, &panel);
+            // 键盘流：打开后焦点落到已勾选项（没有就第一项）。
             focus_first_item(panel.unchecked_ref());
-            // 锚点被滚出视口就收起：留一个挂在屏幕外的面板没有意义。
             let on_gone: Rc<dyn Fn()> = Rc::new(move || close());
-            watch.set_value(Some(anchor::watch(anchor_el, panel.into(), spec, Some(on_gone))));
+            watch.set_value(Some(watch_popup(anchor_el, panel.into(), on_gone)));
         });
     });
 
@@ -196,8 +303,9 @@ pub fn Select(
                 <span class="l-fill" style="text-align:left">
                     {move || if has_value() { current_label() } else { t().select_placeholder.to_string() }}
                 </span>
-                <span style="display:grid" style:transform=move || format!("rotate({}deg)", if open.get() { 180 } else { 0 })>
-                    <Icon name=IconName::CHEVRON_DOWN size=12 />
+                <span class="c-select__chevrons" aria-hidden="true">
+                    <Icon name=IconName::CHEVRON_UP size=9 />
+                    <Icon name=IconName::CHEVRON_DOWN size=9 />
                 </span>
             </button>
         </div>
@@ -262,7 +370,7 @@ pub fn Select(
 
                 view! {
                     <div
-                        class="c-menu"
+                        class="c-menu c-menu--popup"
                         role="menu"
                         tabindex="-1"
                         // 下拉面板不是 Menu 组件，得自己给这个钩子：

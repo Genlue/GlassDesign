@@ -393,3 +393,38 @@ html[data-focused="0"] .c-nav__item:hover .c-nav__icon {
   top: 0.06em;
 }
 
+/* --------------------------------------------------------------------------
+   macOS 27 / SwiftUI 焦点联动侧栏选中态（First Responder）
+   —— 点击侧栏项时，侧栏成为活跃焦点区（:focus-within），当前选中项以强调色实心块包裹
+      （文字与图标反白）；当焦点移至右侧内容区（如搜索条、按钮或空白画布）或窗口失焦时，
+      侧栏选中项自动退回中性浅灰块（--surface-nav-selected），保持选中语义而不抢焦点。
+   -------------------------------------------------------------------------- */
+.c-nav__item {
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"],
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"]:hover {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"]:focus-visible {
+  outline: none;
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"] .c-nav__icon,
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"]:hover .c-nav__icon {
+  color: var(--text-on-accent);
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"] .c-nav__count {
+  color: color-mix(in srgb, var(--text-on-accent) 82%, transparent);
+}
+
+html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="true"] .c-nav__badge {
+  background: rgb(255 255 255 / 0.24);
+  color: var(--text-on-accent);
+}
+
+
