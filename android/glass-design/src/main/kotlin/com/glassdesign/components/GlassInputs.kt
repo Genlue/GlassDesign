@@ -6,8 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -317,30 +317,34 @@ fun GlassSlider(
         contentAlignment = Alignment.CenterStart,
     ) {
         val density = LocalDensity.current
+        val restThumbWidthPx = with(density) { 20.dp.toPx() }
         val trackWidthPx = with(density) { (maxWidth - thumbWidth).coerceAtLeast(1.dp).toPx() }
         val thumbXPx = (fraction * trackWidthPx).roundToInt()
+        val currentOnValueChange by rememberUpdatedState(onValueChange)
 
         fun updateFromPx(xPx: Float) {
             val frac = (xPx / trackWidthPx).coerceIn(0f, 1f)
             val raw = min + frac * span
-            onValueChange(GlassCoreBridge.quantize(raw, min, max, step))
+            currentOnValueChange(GlassCoreBridge.quantize(raw, min, max, step))
         }
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(GlassGeneratedTokens.Metrics.minTouchTarget)
+                // Only horizontal drags past touch slop engage the slider so vertical page scrolling
+                // and accidental scroll-stopping taps never jump the slider value.
                 .pointerInput(min, max, step, trackWidthPx) {
-                    detectTapGestures { offset -> updateFromPx(offset.x - with(density) { thumbWidth.toPx() * 0.5f }) }
-                }
-                .pointerInput(min, max, step, trackWidthPx) {
-                    detectDragGestures(
-                        onDragStart = { isDragging = true },
+                    detectHorizontalDragGestures(
+                        onDragStart = { start ->
+                            isDragging = true
+                            updateFromPx(start.x - restThumbWidthPx * 0.5f)
+                        },
                         onDragEnd = { isDragging = false },
                         onDragCancel = { isDragging = false },
                     ) { change, _ ->
                         change.consume()
-                        updateFromPx(change.position.x - with(density) { thumbWidth.toPx() * 0.5f })
+                        updateFromPx(change.position.x - restThumbWidthPx * 0.5f)
                     }
                 },
             contentAlignment = Alignment.CenterStart,
@@ -441,34 +445,40 @@ fun GlassRangeSlider(
         contentAlignment = Alignment.CenterStart,
     ) {
         val density = LocalDensity.current
+        val restThumbWidthPx = with(density) { 20.dp.toPx() }
         val trackWidthPx = with(density) { (maxWidth - thumbW).coerceAtLeast(1.dp).toPx() }
         val loX = (loFrac * trackWidthPx).roundToInt()
         val hiX = (hiFrac * trackWidthPx).roundToInt()
+        val currentValues by rememberUpdatedState(values)
+        val currentOnValuesChange by rememberUpdatedState(onValuesChange)
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(GlassGeneratedTokens.Metrics.minTouchTarget)
-                .pointerInput(values, min, max, step, trackWidthPx) {
-                    detectDragGestures(
+                // Horizontal-only drag avoids stealing vertical scroll gestures from parent containers.
+                .pointerInput(min, max, step, trackWidthPx) {
+                    detectHorizontalDragGestures(
                         onDragStart = { start ->
                             isDragging = true
-                            val x = (start.x - with(density) { thumbW.toPx() * 0.5f }) / trackWidthPx
+                            val x = (start.x - restThumbWidthPx * 0.5f) / trackWidthPx
                             val raw = min + x.coerceIn(0f, 1f) * span
-                            draggingLow = abs(raw - values.first) <= abs(raw - values.second)
+                            val cur = currentValues
+                            draggingLow = abs(raw - cur.first) <= abs(raw - cur.second)
                         },
                         onDragEnd = { isDragging = false },
                         onDragCancel = { isDragging = false },
                     ) { change, _ ->
                         change.consume()
-                        val x = ((change.position.x - with(density) { thumbW.toPx() * 0.5f }) / trackWidthPx).coerceIn(0f, 1f)
+                        val x = ((change.position.x - restThumbWidthPx * 0.5f) / trackWidthPx).coerceIn(0f, 1f)
                         val target = min + x * span
+                        val cur = currentValues
                         val pair = if (draggingLow) {
-                            GlassCoreBridge.normalizeRange(target, values.second, min, max, step)
+                            GlassCoreBridge.normalizeRange(target, cur.second, min, max, step)
                         } else {
-                            GlassCoreBridge.normalizeRange(values.first, target, min, max, step)
+                            GlassCoreBridge.normalizeRange(cur.first, target, min, max, step)
                         }
-                        onValuesChange(pair.lo to pair.hi)
+                        currentOnValuesChange(pair.lo to pair.hi)
                     }
                 },
             contentAlignment = Alignment.CenterStart,
