@@ -321,6 +321,7 @@ fun GlassDrawer(
                                 depthEffect = 0.28f,
                                 chromaticAberration = optics.dispersion.toFloat().coerceIn(0f, 0.35f),
                                 innerGlowAlpha = 0.85f,
+                                livePositionTracking = true,
                             )
                         } else {
                             Modifier.glassSurface(

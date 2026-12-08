@@ -355,7 +355,7 @@ fun GlassGalleryApp() {
                                 modifier = Modifier
                                     .weight(1f)
                                     .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
                             ) {
                                 GalleryPageGroup.entries.forEach { group ->
                                     GlassNavSection(label = group.title(locale))

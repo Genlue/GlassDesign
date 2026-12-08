@@ -44,6 +44,7 @@ import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.glass.BottomBarSquircleShape
 import com.glassdesign.glass.GlassCrystalTabItem
 import com.glassdesign.glass.GlassLiquidBottomTabs
+import com.glassdesign.glass.GlassLiquidVerticalDock
 import com.glassdesign.glass.LocalCrystalBackdrop
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
@@ -240,7 +241,7 @@ fun GlassNavDock(
     applyNavBarInsets: Boolean = true,
 ) {
     val isHorizontal = orientation == DockOrientation.Bottom
-    if (isHorizontal && items.size in 1..5) {
+    if (items.size in 1..6) {
         val crystalTabs = remember(items) {
             items.map {
                 GlassCrystalTabItem(
@@ -252,16 +253,28 @@ fun GlassNavDock(
             }
         }
         val selectedIndex = items.indexOfFirst { it.id == selectedId }
-        GlassLiquidBottomTabs(
-            tabs = crystalTabs,
-            selectedIndex = selectedIndex,
-            onSelect = { idx ->
-                items.getOrNull(idx)?.let { onSelect(it.id) }
-            },
-            modifier = modifier,
-            backdrop = LocalCrystalBackdrop.current,
-            applyNavBarInsets = applyNavBarInsets,
-        )
+        if (isHorizontal) {
+            GlassLiquidBottomTabs(
+                tabs = crystalTabs,
+                selectedIndex = selectedIndex,
+                onSelect = { idx ->
+                    items.getOrNull(idx)?.let { onSelect(it.id) }
+                },
+                modifier = modifier,
+                backdrop = LocalCrystalBackdrop.current,
+                applyNavBarInsets = applyNavBarInsets,
+            )
+        } else {
+            GlassLiquidVerticalDock(
+                tabs = crystalTabs,
+                selectedIndex = selectedIndex,
+                onSelect = { idx ->
+                    items.getOrNull(idx)?.let { onSelect(it.id) }
+                },
+                modifier = modifier,
+                backdrop = LocalCrystalBackdrop.current,
+            )
+        }
         return
     }
 

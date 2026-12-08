@@ -2166,8 +2166,8 @@ html[data-shell="host"] .l-app {
   display: flex;
   align-items: center;
   gap: var(--s-7);
-  min-height: 38px;
-  padding: var(--s-2) var(--s-7);
+  min-height: 40px;
+  padding: var(--s-3) var(--s-7);
   transition: background-color var(--dur-1) var(--ease-out);
 }
 
@@ -2204,6 +2204,7 @@ html[data-shell="host"] .l-app {
 
 .c-row__control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
   flex: none;
@@ -2277,7 +2278,7 @@ html[data-shell="host"] .l-app {
   --nav-indent: 8px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--s-1);
   /* 选中块与导航栏边缘要留出呼吸位，不能贴边 */
   padding: 0 var(--s-5);
 }
@@ -2296,7 +2297,7 @@ html[data-shell="host"] .l-app {
   margin: 0 var(--s-5);
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--s-1);
   padding: var(--s-2);
   border-radius: var(--r-lg);
   background: var(--surface-nav-card);

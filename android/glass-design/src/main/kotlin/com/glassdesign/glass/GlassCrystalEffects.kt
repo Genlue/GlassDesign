@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -181,9 +183,47 @@ val LocalDeviceTilt = compositionLocalOf<State<DeviceTiltState>?> { null }
 fun Modifier.crystalBackdropSource(
     backdrop: CrystalLayerBackdrop,
     enabled: Boolean = true,
+    staticKey: Any? = null,
 ): Modifier =
     if (!enabled) {
         this
+    } else if (staticKey != null) {
+        composed {
+            var lastRecordedSize by remember(backdrop) { mutableStateOf(IntSize.Zero) }
+            var lastRecordedKey by remember(backdrop) { mutableStateOf<Any?>(null) }
+            this
+                .onGloballyPositioned { coords ->
+                    if (coords.isAttached) {
+                        backdrop.layerCoordinates = coords
+                    }
+                }
+                .drawWithContent {
+                    val intSize = IntSize(
+                        width = size.width.roundToInt().coerceAtLeast(1),
+                        height = size.height.roundToInt().coerceAtLeast(1),
+                    )
+                    if (lastRecordedSize != intSize || lastRecordedKey != staticKey) {
+                        val density = this
+                        backdrop.isRecording = true
+                        try {
+                            backdrop.graphicsLayer.record(intSize) {
+                                val prevDensity = drawContext.density
+                                drawContext.density = density
+                                try {
+                                    this@drawWithContent.drawContent()
+                                } finally {
+                                    drawContext.density = prevDensity
+                                }
+                            }
+                            lastRecordedSize = intSize
+                            lastRecordedKey = staticKey
+                        } finally {
+                            backdrop.isRecording = false
+                        }
+                    }
+                    drawLayer(backdrop.graphicsLayer)
+                }
+        }
     } else {
         this
             .onGloballyPositioned { coords ->
@@ -550,7 +590,7 @@ internal object NativeBackdropBlur {
 
     fun padding(radiusPx: Float, minimumPx: Float): Float {
         val safeRadius = radiusPx.coerceAtLeast(0f)
-        val blurPad = if (safeRadius <= 8f) ceil(safeRadius * 2f) else ceil(safeRadius * 2.5f)
+        val blurPad = if (safeRadius <= 8f) ceil(safeRadius * 1.5f) else ceil(safeRadius * 1.6f)
         return max(minimumPx, blurPad)
     }
 }
@@ -690,13 +730,33 @@ half4 main(float2 fragCoord) {
 }
 """
 
+/**
+ * Process-wide compiled AGSL shader pool so page switches and scrolling never trigger
+ * synchronous `RuntimeShader` compilation on the UI thread.
+ */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal object CrystalShaderPool {
+    private val lensShader: RuntimeShader? by lazy {
+        runCatching { RuntimeShader(LENS_AGSL) }.getOrNull()
+    }
+    private val dispersionLensShader: RuntimeShader? by lazy {
+        runCatching { RuntimeShader(DISPERSION_LENS_AGSL) }.getOrNull()
+    }
+    private val bloomStroke: RuntimeShader? by lazy {
+        runCatching { RuntimeShader(BLOOM_STROKE_DUAL_AGSL) }.getOrNull()
+    }
+
+    fun lens(useDispersion: Boolean): RuntimeShader? =
+        if (useDispersion) dispersionLensShader else lensShader
+
+    fun bloomStrokeShader(): RuntimeShader? = bloomStroke
+}
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class CrystalLensEffectCache(
     private val useDispersion: Boolean,
 ) {
-    private val shader: RuntimeShader? = runCatching {
-        RuntimeShader(if (useDispersion) DISPERSION_LENS_AGSL else LENS_AGSL)
-    }.getOrNull()
+    private val shader: RuntimeShader? = CrystalShaderPool.lens(useDispersion)
     private var lastW = -1f
     private var lastH = -1f
     private var lastPad = -1f
@@ -849,6 +909,7 @@ fun Modifier.liquidGlass(
     depthEffect: Float = 0.32f,
     chromaticAberration: Float = 0.32f,
     innerGlowAlpha: Float = 1f,
+    livePositionTracking: Boolean = false,
 ): Modifier = composed {
     val activeBackdrop = backdrop ?: LocalCrystalBackdrop.current
     val colors = GlassTheme.colors
@@ -868,9 +929,8 @@ fun Modifier.liquidGlass(
         null
     }
     var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    // Value-typed root position state: NodeCoordinator references stay identical across
-    // animated translations, so reading positionInRoot inside drawWithContent forces live
-    // per-frame backdrop re-sampling whenever a drawer/capsule/dock moves.
+    // Value-typed root position state (opt-in for sliding overlays like GlassDrawer so
+    // scrolling in-page cards do not trigger redundant per-frame draw invalidations).
     var positionInRoot by remember { mutableStateOf(Offset.Zero) }
     val outlineCache = remember { CachedCrystalOutline() }
 
@@ -891,7 +951,7 @@ fun Modifier.liquidGlass(
     }
     val rimBloomShader = remember(resolvedTier) {
         if (resolvedTier == ResolvedGlassTier.FullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(BLOOM_STROKE_DUAL_AGSL) }.getOrNull()
+            CrystalShaderPool.bloomStrokeShader()
         } else {
             null
         }
@@ -927,12 +987,16 @@ fun Modifier.liquidGlass(
         .onGloballyPositioned { coords ->
             if (coords.isAttached) {
                 selfCoords = coords
-                positionInRoot = coords.positionInRoot()
+                if (livePositionTracking) {
+                    positionInRoot = coords.positionInRoot()
+                }
             }
         }
         .drawWithContent {
-            @Suppress("UNUSED_EXPRESSION")
-            positionInRoot
+            if (livePositionTracking) {
+                @Suppress("UNUSED_EXPRESSION")
+                positionInRoot
+            }
             if (size.width <= 1f || size.height <= 1f) {
                 drawContent()
                 return@drawWithContent
@@ -1598,7 +1662,7 @@ fun GlassLiquidBottomTabs(
     }
     val pillBloomShader = remember(resolvedTier) {
         if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(BLOOM_STROKE_DUAL_AGSL) }.getOrNull()
+            CrystalShaderPool.bloomStrokeShader()
         } else {
             null
         }
@@ -1878,6 +1942,341 @@ private fun RowScope.LiquidTabRowContent(
                 color = tint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Vertical floating Liquid Glass navigation pill (`DockOrientation.Left` / `Right`),
+ * sharing the exact same crystal optical material, continuous squircle, gravity specular rim,
+ * and sliding lifted crystal lens indicator as [GlassLiquidBottomTabs].
+ */
+@Composable
+fun GlassLiquidVerticalDock(
+    tabs: List<GlassCrystalTabItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    backdrop: CrystalBackdrop? = LocalCrystalBackdrop.current,
+) {
+    if (tabs.isEmpty()) return
+    val count = tabs.size
+    val colors = GlassTheme.colors
+    val isDark = colors.isDark
+    val resolvedTier = GlassTheme.resolvedTier
+    val fullRefraction = resolvedTier == ResolvedGlassTier.FullRefraction
+    val dockOptics = GlassTheme.optics.opticsFor(SurfaceKind.Dock)
+    val dockTier = GlassTheme.optics.tierFor(SurfaceKind.Dock)
+    val accent = colors.accent
+    val unselectedColor = colors.textPrimary.copy(alpha = if (isDark) 0.72f else 0.68f)
+    val haptics = LocalHapticFeedback.current
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val dockWidthDp = 62.dp
+    val slotHeightDp = 54.dp
+    val barHeightDp = slotHeightDp * count + 8.dp
+    val barShape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+
+    val configuredTint = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
+        val alpha = GlassCoreBridge.computeTierAlpha(
+            tier = dockTier,
+            isDark = isDark,
+            intensity = GlassTheme.optics.glassIntensity.toDouble(),
+        ).toFloat().coerceIn(0.14f, 0.34f)
+        colors.glassRgb.copy(alpha = (alpha * 0.78f).coerceIn(0.14f, 0.26f))
+    } else {
+        colors.surfaceControlSolid.copy(alpha = 0.90f)
+    }
+
+    val tabsBackdrop = rememberCrystalLayerBackdrop()
+    val combinedBackdrop = remember(backdrop, tabsBackdrop) {
+        if (backdrop != null) CombinedCrystalBackdrop(backdrop, tabsBackdrop) else tabsBackdrop
+    }
+    val barHighlightState = rememberLiquidPressState()
+
+    val slotHeightPx = with(density) { slotHeightDp.toPx() }
+    val hasValidSelection = selectedIndex in tabs.indices
+    val clampedInitial = selectedIndex.coerceIn(0, count - 1)
+    var dragIndex by remember { mutableFloatStateOf(clampedInitial.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    var pressedIndex by remember { mutableStateOf<Int?>(null) }
+    val dragVelocity = remember { Animatable(0f) }
+
+    LaunchedEffect(selectedIndex) {
+        if (!dragging && selectedIndex in tabs.indices) dragIndex = selectedIndex.toFloat()
+    }
+
+    val pressProgress by animateFloatAsState(
+        targetValue = if (dragging || pressedIndex != null) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f),
+        label = "verticalDockPress",
+    )
+    val settledIndex by animateFloatAsState(
+        targetValue = if (dragging) dragIndex else (pressedIndex ?: clampedInitial).toFloat(),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
+        label = "verticalDockSelection",
+    )
+
+    val tiltState = rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
+    val pillGlassLayer = rememberGraphicsLayer()
+    var pillCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val pillLensCache33 = remember(resolvedTier) {
+        if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            CrystalLensEffectCache(useDispersion = true)
+        } else {
+            null
+        }
+    }
+    val pillBloomShader = remember(resolvedTier) {
+        if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            CrystalShaderPool.bloomStrokeShader()
+        } else {
+            null
+        }
+    }
+    val pillBloomPaint = remember {
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.STROKE
+        }
+    }
+
+    val refractionHeightDp = max(8f, dockOptics.band.toFloat()).dp
+    val refractionAmountDp = max(8f, dockOptics.amount.toFloat()).dp
+    val vibrancy = dockOptics.vibrancy.toFloat().coerceIn(0.8f, 2.0f)
+
+    Box(
+        modifier = modifier
+            .padding(horizontal = 14.dp, vertical = 14.dp)
+            .width(dockWidthDp)
+            .height(barHeightDp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .shadow(
+                    elevation = 10.dp,
+                    shape = barShape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.18f else 0.16f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.20f),
+                )
+                .liquidGlass(
+                    backdrop = backdrop,
+                    shape = barShape,
+                    blurRadius = 2.dp,
+                    refractionHeight = refractionHeightDp,
+                    refractionAmount = refractionAmountDp,
+                    tint = configuredTint,
+                    vibrancySaturation = vibrancy,
+                    highlightAlpha = if (isDark) 1.0f else 1.05f,
+                    drawShadow = false,
+                    depthEffect = 0.32f,
+                    chromaticAberration = dockOptics.dispersion.toFloat().coerceIn(0.22f, 0.50f),
+                    innerGlowAlpha = 1f,
+                )
+                .interactiveHighlight(
+                    state = barHighlightState,
+                    shape = barShape,
+                    enableJelly = false,
+                )
+                .pointerInput(count, slotHeightPx) {
+                    if (slotHeightPx <= 0f) return@pointerInput
+                    detectVerticalDragGestures(
+                        onDragStart = { offset ->
+                            dragging = true
+                            val padPx = with(density) { 4.dp.toPx() }
+                            dragIndex = ((offset.y - padPx) / slotHeightPx).coerceIn(0f, (count - 1).toFloat())
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            dragIndex = selectedIndex.toFloat()
+                            scope.launch {
+                                dragVelocity.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f))
+                            }
+                        },
+                        onDragEnd = {
+                            val target = dragIndex.roundToInt().coerceIn(0, count - 1)
+                            dragging = false
+                            dragIndex = target.toFloat()
+                            scope.launch {
+                                dragVelocity.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f))
+                            }
+                            if (target != selectedIndex) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            currentOnSelect(target)
+                        },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        dragIndex = (dragIndex + dragAmount / slotHeightPx).coerceIn(0f, (count - 1).toFloat())
+                        val normVel = (dragAmount / slotHeightPx).coerceIn(-0.45f, 0.45f)
+                        scope.launch { dragVelocity.snapTo(normVel) }
+                    }
+                }
+                .padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            tabs.forEachIndexed { idx, item ->
+                val isSelected = selectedIndex == idx
+                val interactionSource = remember(item.id) { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
+                LaunchedEffect(pressed) {
+                    if (pressed) pressedIndex = idx
+                    else if (pressedIndex == idx) pressedIndex = null
+                }
+                val proximity = (1f - abs(settledIndex - idx)).coerceIn(0f, 1f)
+                val tint by animateColorAsState(
+                    targetValue = if (isSelected || proximity > 0.55f) accent else unselectedColor,
+                    label = "vDockTint_$idx",
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(slotHeightDp)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = {
+                                if (selectedIndex != idx) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                currentOnSelect(idx)
+                            },
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        GlassIcon(
+                            key = item.iconKey,
+                            contentDescription = item.label,
+                            size = 20.dp,
+                            tint = tint,
+                        )
+                        if (!item.badge.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = 5.dp, y = (-2).dp)
+                                    .size(7.dp)
+                                    .background(colors.danger, CircleShape),
+                            )
+                        }
+                    }
+                    Text(
+                        text = item.label,
+                        fontSize = 9.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = tint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // Magnified accent column sampled by the lifted crystal pill when pressed/dragging
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .recordCrystalBackdropOnly(
+                    backdrop = tabsBackdrop,
+                    enabled = { pressProgress > 0.005f },
+                ) {
+                    @Suppress("UNUSED_EXPRESSION")
+                    pressProgress
+                    @Suppress("UNUSED_EXPRESSION")
+                    settledIndex
+                    @Suppress("UNUSED_EXPRESSION")
+                    selectedIndex
+                    @Suppress("UNUSED_EXPRESSION")
+                    tabs
+                    @Suppress("UNUSED_EXPRESSION")
+                    accent
+                }
+                .padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            tabs.forEach { item ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(slotHeightDp)
+                        .graphicsLayer {
+                            val s = 1f + 0.16f * pressProgress
+                            scaleX = s
+                            scaleY = s
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    GlassIcon(key = item.iconKey, contentDescription = null, size = 20.dp, tint = accent)
+                    Text(
+                        text = item.label,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        if (slotHeightPx > 0f && (hasValidSelection || dragging || pressedIndex != null)) {
+            val refractionHMax = with(density) { 10.dp.toPx() }
+            val refractionAmtMax = with(density) { 14.dp.toPx() }
+            val dispersion = dockOptics.dispersion.toFloat().coerceIn(0.35f, 0.85f)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp)
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) pillCoords = coords
+                    }
+                    .drawWithContent {
+                        if (size.width <= 1f || size.height <= 1f || slotHeightPx <= 1f) return@drawWithContent
+                        val curIndex = settledIndex
+                        val curPress = pressProgress
+                        val jellyStretch = abs(dragVelocity.value)
+                        val pillLightDir = computeVerticalHighlightDirection(tiltState.value)
+
+                        val pillBaseW = size.width
+                        val pillBaseH = slotHeightPx
+                        val scaleX = (1f + 0.24f * curPress - jellyStretch * 0.10f).coerceAtLeast(0.86f)
+                        val scaleY = 1f + 0.22f * curPress + jellyStretch * 0.24f
+                        val drawW = pillBaseW * scaleX
+                        val drawH = pillBaseH * scaleY
+                        val pillY = curIndex * slotHeightPx
+                        val dx = (pillBaseW - drawW) * 0.5f
+                        val dy = pillY + (pillBaseH - drawH) * 0.5f
+
+                        drawCrystalLensPill(
+                            dx = dx,
+                            dy = dy,
+                            drawW = drawW,
+                            drawH = drawH,
+                            curPress = curPress,
+                            isDark = isDark,
+                            fullRefraction = fullRefraction,
+                            pillLightDir = pillLightDir,
+                            pillCoords = pillCoords,
+                            combinedBackdrop = combinedBackdrop,
+                            pillGlassLayer = pillGlassLayer,
+                            pillLensCache33 = pillLensCache33,
+                            pillBloomShader = pillBloomShader,
+                            pillBloomPaint = pillBloomPaint,
+                            refractionHMax = refractionHMax,
+                            refractionAmtMax = refractionAmtMax,
+                            chromaticAberration = dispersion,
+                            restPillColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                        )
+                    },
             )
         }
     }

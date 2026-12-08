@@ -21,8 +21,8 @@
   display: flex;
   align-items: center;
   gap: var(--s-7);
-  min-height: 38px;
-  padding: var(--s-2) var(--s-7);
+  min-height: 40px;
+  padding: var(--s-3) var(--s-7);
   transition: background-color var(--dur-1) var(--ease-out);
 }
 
@@ -59,6 +59,7 @@
 
 .c-row__control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
   flex: none;

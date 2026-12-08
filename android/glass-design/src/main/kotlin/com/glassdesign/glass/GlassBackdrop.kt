@@ -181,7 +181,11 @@ fun GlassBackdropStage(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .crystalBackdropSource(wallpaperCrystalBackdrop, enabled = needsBackdrop),
+                        .crystalBackdropSource(
+                            backdrop = wallpaperCrystalBackdrop,
+                            enabled = needsBackdrop,
+                            staticKey = Triple(colors.isDark, colors.accent, showAmbientOrbs),
+                        ),
                 ) {
                     GlassWallpaperBackground(
                         colors = colors,

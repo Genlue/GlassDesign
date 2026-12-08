@@ -144,8 +144,8 @@ fun TunerScreen(
 
         GlassCard {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
-                verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
+                horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3),
+                verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3),
             ) {
                 SurfaceKind.entries.forEach { surface ->
                     GlassChip(

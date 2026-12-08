@@ -81,10 +81,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.GlassCoreBridge
-import com.glassdesign.glass.BLOOM_STROKE_DUAL_AGSL
 import com.glassdesign.glass.BottomBarSquircleShape
 import com.glassdesign.glass.CombinedCrystalBackdrop
 import com.glassdesign.glass.CrystalLensEffectCache
+import com.glassdesign.glass.CrystalShaderPool
 import com.glassdesign.glass.LocalCrystalBackdrop
 import com.glassdesign.glass.computeVerticalHighlightDirection
 import com.glassdesign.glass.drawCrystalLensPill
@@ -560,7 +560,7 @@ fun GlassRadioGroup(
             verticalAlignment = Alignment.CenterVertically,
         ) { content() }
     } else {
-        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3)) { content() }
     }
 }
 
@@ -636,7 +636,7 @@ fun GlassSegmented(
     }
     val pillBloomShader = remember(resolvedTier) {
         if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(BLOOM_STROKE_DUAL_AGSL) }.getOrNull()
+            CrystalShaderPool.bloomStrokeShader()
         } else {
             null
         }

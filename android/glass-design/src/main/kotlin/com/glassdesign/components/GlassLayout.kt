@@ -338,7 +338,10 @@ fun GlassTopVeil(
         androidx.compose.runtime.mutableStateOf<LayoutCoordinates?>(null)
     }
     val density = LocalDensity.current
-    val blurPx = with(density) { 20.dp.toPx() }
+    // Half-resolution Gaussian blur (8dp at 0.5x = 16dp visual equivalence at 1/4 pixel fillrate)
+    val blurScale = 0.5f
+    val fullBlurPx = with(density) { 16.dp.toPx() }
+    val scaledBlurPx = fullBlurPx * blurScale
     val hairlineColor = colors.lineSoft
 
     Box(
@@ -354,20 +357,19 @@ fun GlassTopVeil(
                     val dstCoords = selfCoords
                     if (dstCoords != null && dstCoords.isAttached) {
                         val samplePadPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            NativeBackdropBlur.padding(blurPx, 0f)
+                            NativeBackdropBlur.padding(fullBlurPx, 0f)
                         } else {
                             0f
                         }
-                        val paddedSize = IntSize(
-                            width = (size.width + samplePadPx * 2f).roundToInt().coerceAtLeast(1),
-                            height = (size.height + samplePadPx * 2f).roundToInt().coerceAtLeast(1),
-                        )
+                        val downW = ((size.width + samplePadPx * 2f) * blurScale).roundToInt().coerceAtLeast(1)
+                        val downH = ((size.height + samplePadPx * 2f) * blurScale).roundToInt().coerceAtLeast(1)
                         val drawDensity = this
                         val backdropRef = crystalBackdrop
-                        veilLayer.record(paddedSize) {
+                        veilLayer.record(IntSize(downW, downH)) {
                             val prev = drawContext.density
                             drawContext.density = drawDensity
                             try {
+                                drawContext.transform.scale(blurScale, blurScale, Offset.Zero)
                                 with(backdropRef) {
                                     drawSourceAt(dstCoords, samplePadPx)
                                 }
@@ -377,12 +379,13 @@ fun GlassTopVeil(
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             veilLayer.renderEffect = blurCache.obtain(
-                                blurPx = blurPx,
+                                blurPx = scaledBlurPx,
                                 saturation = 1.22f,
                             )
                         }
                         clipRect {
                             translate(-samplePadPx, -samplePadPx) {
+                                drawContext.transform.scale(1f / blurScale, 1f / blurScale, Offset.Zero)
                                 drawLayer(veilLayer)
                             }
                         }
