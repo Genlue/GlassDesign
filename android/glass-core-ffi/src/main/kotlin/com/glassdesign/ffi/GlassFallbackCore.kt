@@ -45,7 +45,7 @@ internal object GlassFallbackCore {
         rowHeight = 28.0, gridGap = 4.0,
         navWidth = 224.0, navWidthMin = 190.0, navWidthMax = 340.0,
         dockButtonSize = 40.0, dockGap = 4.0, dockPadding = 6.0, dockInset = 14.0,
-        iconStrokeWidth = 2.0, iconViewbox = 24u, androidMinTouchTarget = 48.0,
+        iconStrokeWidth = 1.8, iconViewbox = 24u, androidMinTouchTarget = 48.0,
     )
 
     val motion = FfiMotionTokens(

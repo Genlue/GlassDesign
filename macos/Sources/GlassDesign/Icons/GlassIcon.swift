@@ -632,7 +632,129 @@ private struct SvgPathScanner {
     }
 }
 
-/// Renders a GlassDesign 24×24 SVG icon from Rust FFI (`iconSvgPath`) or an optional SF Symbol.
+/// Maps GlassDesign's 97 built-in and 11 media icon keys to native Apple SF Symbols on macOS.
+/// Keeps `GlassIconParser` available as a fallback for custom/unknown SVG keys and unit tests.
+public enum GlassSFSymbolMapper {
+    private static let map: [String: String] = [
+        // 97 Built-in icons
+        "house": "house",
+        "images": "photo.on.rectangle.angled",
+        "album": "photo.stack",
+        "layout-grid": "square.grid.2x2",
+        "star": "star",
+        "compass": "safari",
+        "settings": "gearshape",
+        "person": "person",
+        "users": "person.2",
+        "cloud": "cloud",
+        "folder-plus": "folder.badge.plus",
+        "refresh-cw": "arrow.clockwise",
+        "trash": "trash",
+        "arrow-left": "arrow.left",
+        "search": "magnifyingglass",
+        "list-filter": "line.3.horizontal.decrease",
+        "grid-2x2": "square.grid.2x2",
+        "list": "list.bullet",
+        "square-check": "checkmark.square",
+        "minus": "minus",
+        "maximize": "arrow.up.left.and.arrow.down.right",
+        "x": "xmark",
+        "folder-open": "folder",
+        "columns-2": "rectangle.split.2x1",
+        "shuffle": "shuffle",
+        "play": "play.fill",
+        "chevron-left": "chevron.left",
+        "chevron-right": "chevron.right",
+        "zoom-out": "minus.magnifyingglass",
+        "zoom-in": "plus.magnifyingglass",
+        "fullscreen": "viewfinder",
+        "undo": "arrow.uturn.backward",
+        "external-link": "arrow.up.forward.square",
+        "pause": "pause.fill",
+        "hard-drive": "internaldrive",
+        "image": "photo",
+        "file-text": "doc.text",
+        "folder": "folder",
+        "folder-tree": "list.bullet.indent",
+        "palette": "paintpalette",
+        "calendar-range": "calendar",
+        "star-off": "star.slash",
+        "plus": "plus",
+        "arrow-up": "arrow.up",
+        "square-pen": "square.and.pencil",
+        "arrow-up-from-line": "arrow.up.to.line",
+        "rotate-cw": "arrow.clockwise",
+        "rotate-ccw": "arrow.counterclockwise",
+        "chevron-down": "chevron.down",
+        "chevron-up": "chevron.up",
+        "more": "ellipsis",
+        "more-vertical": "ellipsis",
+        "info": "info.circle",
+        "check": "checkmark",
+        "circle-check": "checkmark.circle",
+        "x-circle": "xmark.circle",
+        "sort": "arrow.up.arrow.down",
+        "heart": "heart",
+        "sparkles": "sparkles",
+        "panel-left": "sidebar.left",
+        "panel-right": "sidebar.right",
+        "monitor": "desktopcomputer",
+        "moon": "moon",
+        "sun": "sun.max",
+        "download": "arrow.down.to.line",
+        "upload": "arrow.up.to.line",
+        "clock": "clock",
+        "layers": "square.3.layers.3d",
+        "arrow-right": "arrow.right",
+        "arrow-up-right": "arrow.up.right",
+        "eye": "eye",
+        "move": "arrow.up.and.down.and.arrow.left.and.right",
+        "sliders": "slider.horizontal.3",
+        "loader": "arrow.triangle.2.circlepath",
+        "square-dashed": "square.dashed",
+        "grip": "line.3.horizontal",
+        "keyboard": "keyboard",
+        "folder-search": "doc.text.magnifyingglass",
+        "image-off": "rectangle.slash",
+        "plus-circle": "plus.circle",
+        "minus-circle": "minus.circle",
+        "rotate": "arrow.clockwise",
+        "corner-down-right": "arrow.turn.down.right",
+        "lock": "lock",
+        "shield": "shield",
+        "volume-2": "speaker.wave.2",
+        "volume-x": "speaker.slash",
+        "pin": "pin",
+        "puzzle": "puzzlepiece.extension",
+        "globe": "globe",
+        "bookmark": "bookmark",
+        "triangle-alert": "exclamationmark.triangle",
+        "copy": "doc.on.doc",
+        "mouse-pointer": "cursorarrow",
+        "printer": "printer",
+        "app-window": "macwindow",
+        "ban": "nosign",
+        // 11 Media icons
+        "media-music": "music.note",
+        "media-disc": "opticaldisc",
+        "media-skip-back": "backward.end.fill",
+        "media-skip-forward": "forward.end.fill",
+        "media-sequential": "list.number",
+        "media-repeat": "repeat",
+        "media-repeat-1": "repeat.1",
+        "media-list-music": "music.note.list",
+        "media-lyrics": "quote.bubble",
+        "media-heart-filled": "heart.fill",
+        "media-volume-1": "speaker.wave.1",
+    ]
+
+    public static func symbolName(for key: String) -> String? {
+        map[key]
+    }
+}
+
+/// Renders a native Apple SF Symbol on macOS for built-in/media GlassDesign icon keys,
+/// falling back to the Rust `glass-core` 24×24 SVG parser for custom keys.
 public struct GlassIcon: View {
     @Environment(\.glassTheme) private var theme
 
@@ -670,10 +792,30 @@ public struct GlassIcon: View {
         self.color = color
     }
 
+    private var symbolWeight: Font.Weight {
+        let w = strokeWidth ?? theme.iconStrokeWidth
+        if w <= 1.35 { return .light }
+        if w <= 1.75 { return .regular }
+        if w <= 2.15 { return .medium }
+        return .semibold
+    }
+
     public var body: some View {
         switch source {
         case let .key(key):
-            if let parsed = GlassIconParser.icon(forKey: key) {
+            if let sfName = GlassSFSymbolMapper.symbolName(for: key) {
+                let image = Image(systemName: sfName)
+                    .font(.system(size: size * 0.90, weight: symbolWeight))
+                    .symbolRenderingMode(.monochrome)
+                    .frame(width: size, height: size)
+                    .accessibilityHidden(true)
+
+                if let color {
+                    image.foregroundStyle(color)
+                } else {
+                    image
+                }
+            } else if let parsed = GlassIconParser.icon(forKey: key) {
                 let scale = size / 24.0
                 let baseStroke = strokeWidth ?? theme.iconStrokeWidth
                 let effectiveStroke = baseStroke * pow(max(scale, 0.25), 0.30)
@@ -709,11 +851,16 @@ public struct GlassIcon: View {
             }
 
         case let .system(name, weight):
-            Image(systemName: name)
+            let image = Image(systemName: name)
                 .font(.system(size: size * 0.88, weight: weight))
-                .foregroundStyle(color ?? .primary)
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
+
+            if let color {
+                image.foregroundStyle(color)
+            } else {
+                image
+            }
         }
     }
 }

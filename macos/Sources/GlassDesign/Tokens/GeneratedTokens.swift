@@ -45,7 +45,7 @@ public enum GlassGeneratedTokens {
         public static let navWidthMin: CGFloat = 190
         public static let navWidthMax: CGFloat = 340
         public static let dockButtonSize: CGFloat = 40
-        public static let iconStrokeWidth: CGFloat = 2.0
+        public static let iconStrokeWidth: CGFloat = 1.8
     }
 
     public enum Motion {

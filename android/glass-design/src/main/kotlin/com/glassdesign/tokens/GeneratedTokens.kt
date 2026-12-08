@@ -57,7 +57,7 @@ object GlassGeneratedTokens {
         val navWidth = 224.dp
         val dockButtonSize = 40.dp
         val minTouchTarget = 48.dp
-        const val ICON_STROKE_WIDTH = 2.0f
+        const val ICON_STROKE_WIDTH = 1.8f
     }
 
     object Motion {
