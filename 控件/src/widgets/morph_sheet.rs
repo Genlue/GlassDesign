@@ -578,7 +578,7 @@ pub fn MorphSheet(
     view! {
         <Portal>
             <div
-                class=root_class
+                class=root_class.clone()
                 node_ref=root_ref
                 data-open=move || if is_open.get() { "1" } else { "0" }
                 data-dragging=move || is_dragging.get().then_some("1")
