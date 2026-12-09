@@ -31,7 +31,7 @@ pub fn BasicPage() -> impl IntoView {
                                     label="主要"
                                     icon=IconName::SPARKLES
                                     variant=ButtonVariant::Primary
-                                    on_click=Callback::new(move |_| toast("触发主要动作"))
+                                    on_click=Callback::new(move |_| { toast("触发主要动作"); })
                                 />
                                 <Button label="色调" variant=ButtonVariant::Tonal />
                                 <Button label="默认" />
@@ -40,7 +40,7 @@ pub fn BasicPage() -> impl IntoView {
                                     label="危险"
                                     icon=IconName::TRASH
                                     variant=ButtonVariant::Danger
-                                    on_click=Callback::new(move |_| toast_with("已记录危险确认", Tone::Warning, None))
+                                    on_click=Callback::new(move |_| { toast_with("已记录危险确认", Tone::Warning, None); })
                                 />
                             </div>
                             <div class="l-row l-row--3" style="align-items:center;justify-content:space-between;flex-wrap:wrap">

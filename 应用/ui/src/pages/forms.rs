@@ -113,7 +113,7 @@ pub fn FormPage() -> impl IntoView {
                                         value=Signal::derive(move || notes.get())
                                         placeholder="Command+Return to submit"
                                         on_input=Callback::new(move |v| notes.set(v))
-                                        on_enter=Callback::new(move |_| toast("已提交备注"))
+                                        on_enter=Callback::new(move |_| { toast("已提交备注"); })
                                     />
                                 </FormField>
                                 <div class="l-row l-row--6" style="align-items:flex-start;flex-wrap:wrap">
