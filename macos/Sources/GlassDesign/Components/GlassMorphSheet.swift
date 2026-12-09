@@ -53,6 +53,7 @@ public struct GlassMorphSheet<BaseContent: View, AnchorContent: View, SheetConte
     @State private var morphProgress: CGFloat = 0
     @State private var isDraggingMorph = false
     @State private var dragStartProgress: CGFloat? = nil
+    @State private var containerSize: CGSize = CGSize(width: 960, height: 640)
     @State private var anchorFrame: CGRect = .zero
 
     public init(
@@ -77,81 +78,98 @@ public struct GlassMorphSheet<BaseContent: View, AnchorContent: View, SheetConte
     }
 
     public var body: some View {
-        GeometryReader { geo in
-            let containerSize = geo.size
-            let fallbackAnchor = CGRect(
-                x: max(20, (containerSize.width - min(640, containerSize.width - 40)) * 0.5),
-                y: max(0, containerSize.height - 82),
-                width: min(640, max(240, containerSize.width - 40)),
-                height: 64
-            )
-            let sourceRect = anchorFrame.width > 24 && anchorFrame.height > 24 ? anchorFrame : fallbackAnchor
+        let fallbackAnchor = CGRect(
+            x: max(20, (containerSize.width - min(640, containerSize.width - 40)) * 0.5),
+            y: max(0, containerSize.height - 82),
+            width: min(640, max(240, containerSize.width - 40)),
+            height: 64
+        )
+        let sourceRect = anchorFrame.width > 24 && anchorFrame.height > 24 ? anchorFrame : fallbackAnchor
 
-            ZStack(alignment: .bottom) {
-                baseContent
-                    .modifier(GlassMorphBaseDepthModifier(progress: morphProgress))
-                    .allowsHitTesting(!isPresented && morphProgress < 0.05)
+        ZStack(alignment: .bottom) {
+            baseContent
+                .allowsHitTesting(!isPresented && morphProgress < 0.05)
 
-                anchorContent
-                    .glassMorphAnchor(in: coordinateSpaceName)
-                    .modifier(GlassMorphAnchorFadeModifier(progress: morphProgress))
-                    .allowsHitTesting(!isPresented && morphProgress < 0.15)
-                    .gesture(
-                        DragGesture(minimumDistance: 8)
-                            .onChanged { value in
-                                guard enableAnchorDrag else { return }
-                                handleDragChanged(translationY: value.translation.height, containerHeight: containerSize.height)
-                            }
-                            .onEnded { value in
-                                guard enableAnchorDrag else { return }
-                                handleDragEnded(
-                                    translationY: value.translation.height,
-                                    predictedEndY: value.predictedEndTranslation.height,
-                                    containerHeight: containerSize.height
-                                )
-                            }
-                    )
+            if morphProgress > 0.002 {
+                Color.black
+                    .opacity(Double(0.38 * max(0, min(1, morphProgress))))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .zIndex(10)
+            }
 
-                if isPresented || isDraggingMorph || morphProgress > 0.002 {
-                    sheetContent(
-                        { dy in
-                            guard enableSheetDrag else { return }
-                            handleDragChanged(translationY: dy, containerHeight: containerSize.height)
-                        },
-                        { dy, predictedDy in
-                            guard enableSheetDrag else { return }
+            anchorContent
+                .glassMorphAnchor(in: coordinateSpaceName)
+                .modifier(GlassMorphAnchorFadeModifier(progress: morphProgress))
+                .allowsHitTesting(!isPresented && morphProgress < 0.15)
+                .gesture(
+                    DragGesture(minimumDistance: 8)
+                        .onChanged { value in
+                            guard enableAnchorDrag else { return }
+                            handleDragChanged(translationY: value.translation.height, containerHeight: containerSize.height)
+                        }
+                        .onEnded { value in
+                            guard enableAnchorDrag else { return }
                             handleDragEnded(
-                                translationY: dy,
-                                predictedEndY: predictedDy,
+                                translationY: value.translation.height,
+                                predictedEndY: value.predictedEndTranslation.height,
                                 containerHeight: containerSize.height
                             )
                         }
-                    )
-                    .frame(width: containerSize.width, height: containerSize.height)
-                    .modifier(
-                        GlassMorphOverlayModifier(
-                            progress: morphProgress,
-                            sourceRect: sourceRect,
-                            containerSize: containerSize
+                )
+                .zIndex(15)
+
+            if isPresented || isDraggingMorph || morphProgress > 0.002 {
+                sheetContent(
+                    { dy in
+                        guard enableSheetDrag else { return }
+                        handleDragChanged(translationY: dy, containerHeight: containerSize.height)
+                    },
+                    { dy, predictedDy in
+                        guard enableSheetDrag else { return }
+                        handleDragEnded(
+                            translationY: dy,
+                            predictedEndY: predictedDy,
+                            containerHeight: containerSize.height
                         )
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
+                .modifier(
+                    GlassMorphOverlayModifier(
+                        progress: morphProgress,
+                        sourceRect: sourceRect,
+                        containerSize: containerSize
                     )
-                    .allowsHitTesting(isPresented || isDraggingMorph)
-                    .zIndex(20)
-                }
+                )
+                .allowsHitTesting(isPresented || isDraggingMorph)
+                .zIndex(20)
             }
-            .coordinateSpace(name: coordinateSpaceName)
-            .onPreferenceChange(GlassMorphAnchorFrameKey.self) { rect in
-                if rect != .zero {
-                    anchorFrame = rect
-                }
+        }
+        .background(
+            GeometryReader { geo in
+                Color.clear.preference(key: GlassMorphContainerSizeKey.self, value: geo.size)
             }
-            .onAppear {
-                morphProgress = isPresented ? 1 : 0
+            .ignoresSafeArea()
+        )
+        .coordinateSpace(name: coordinateSpaceName)
+        .onPreferenceChange(GlassMorphContainerSizeKey.self) { size in
+            if size.width > 0 && size.height > 0 {
+                containerSize = size
             }
-            .onChange(of: isPresented) { _, open in
-                guard !isDraggingMorph else { return }
-                animateMorph(to: open)
+        }
+        .onPreferenceChange(GlassMorphAnchorFrameKey.self) { rect in
+            if rect != .zero {
+                anchorFrame = rect
             }
+        }
+        .onAppear {
+            morphProgress = isPresented ? 1 : 0
+        }
+        .onChange(of: isPresented) { _, open in
+            guard !isDraggingMorph else { return }
+            animateMorph(to: open)
         }
     }
 
@@ -202,23 +220,11 @@ private func glassMorphSmoothstep(_ edge0: CGFloat, _ edge1: CGFloat, _ x: CGFlo
     return t * t * (3 - 2 * t)
 }
 
-private struct GlassMorphBaseDepthModifier: ViewModifier, Animatable {
-    var progress: CGFloat
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        let p = max(0, min(1, progress))
-        content
-            .scaleEffect(1 - 0.045 * p)
-            .clipShape(RoundedRectangle(cornerRadius: 18 * p, style: .continuous))
-            .overlay(
-                Color.black
-                    .opacity(Double(0.38 * p))
-                    .allowsHitTesting(false)
-            )
+private struct GlassMorphContainerSizeKey: PreferenceKey {
+    static let defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        if next.width > 0 && next.height > 0 { value = next }
     }
 }
 
