@@ -596,7 +596,7 @@ mod tests {
     fn surface_optics_defaults_match_schema() {
         assert_eq!(SurfaceKind::Chrome.optics().coating, 0.22);
         assert_eq!(SurfaceKind::Panel.optics().amount, 24.0);
-        assert_eq!(SurfaceKind::Capsule.optics().bloom, 0.18);
+        assert_eq!(SurfaceKind::Capsule.optics().bloom, 0.14);
         assert_eq!(SurfaceKind::Capsule.optics().dispersion, 0.0);
         assert_eq!(SurfaceKind::Thumb.optics().stroke_alpha, 0.0);
         assert_eq!(SurfaceKind::Sheet.optics().displacement_scale(), 48.0);
