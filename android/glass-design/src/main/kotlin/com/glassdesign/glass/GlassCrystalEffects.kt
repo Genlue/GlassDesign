@@ -119,6 +119,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
@@ -361,96 +362,81 @@ fun Path.addBottomBarSquircle(
     val brCtrl = br * controlRatio
     val blCtrl = bl * controlRatio
 
-    // 长条胶囊（模仿 SwiftUI Liquid Glass）：仅在平滑超椭圆轨道（strength > 0）时，
-    // 上下长边带有机水滴微微鼓起（4.2% 短边），用两段切线连续的三次贝塞尔消除端点折角。
-    val isHorizontalPill = allFullRadius && width > height + 1f
-    val isVerticalPill = allFullRadius && height > width + 1f
-    val minDim = min(width, height).coerceAtLeast(1f)
-    val aspectRatio = max(width, height) / minDim
-    val dropletFactor = ((aspectRatio - 1.15f) / 0.85f).coerceIn(0f, 1f)
-    val peakH = if (isHorizontalPill && strength > 0.01f) minDim * 0.042f * dropletFactor else 0f
-    val peakV = if (isVerticalPill && strength > 0.01f) minDim * 0.042f * dropletFactor else 0f
+    // 长条胶囊：在平滑轨道（strength > 0）时绘制四段圆弧 G1 严格相切的全边流线型微拱（1.8% 短边），
+    // 避免局部中段单独鼓起或肩部折角。
+    if (allFullRadius && strength > 0.01f) {
+        val minDim = min(width, height).coerceAtLeast(1f)
+        val aspectRatio = max(width, height) / minDim
+        val dropletFactor = ((aspectRatio - 1.15f) / 0.85f).coerceIn(0f, 1f)
+        val peak = minDim * 0.018f * dropletFactor
+        if (peak > 0.05f) {
+            val halfMinor = minDim * 0.5f
+            val endR = (halfMinor - peak).coerceAtLeast(1f)
+            val midX = offsetX + width * 0.5f
+            val midY = offsetY + height * 0.5f
+            if (width >= height) {
+                val leftCx = offsetX + endR
+                val rightCx = offsetX + width - endR
+                val halfSpan = (rightCx - leftCx) * 0.5f
+                if (halfSpan > 1f) {
+                    val rArc = (halfSpan * halfSpan + halfMinor * halfMinor - endR * endR) / (2f * (halfMinor - endR))
+                    val alphaDeg = (asin((halfSpan / max(rArc - endR, 0.001f)).coerceIn(0f, 0.999f)) * 180.0 / PI).toFloat()
+                    arcTo(Rect(midX - rArc, offsetY, midX + rArc, offsetY + 2f * rArc), -90f - alphaDeg, 2f * alphaDeg, true)
+                    arcTo(Rect(rightCx - endR, midY - endR, rightCx + endR, midY + endR), -90f + alphaDeg, 180f - 2f * alphaDeg, false)
+                    arcTo(Rect(midX - rArc, offsetY + height - 2f * rArc, midX + rArc, offsetY + height), 90f - alphaDeg, 2f * alphaDeg, false)
+                    arcTo(Rect(leftCx - endR, midY - endR, leftCx + endR, midY + endR), 90f + alphaDeg, 180f - 2f * alphaDeg, false)
+                    close()
+                    return
+                }
+            } else {
+                val topCy = offsetY + endR
+                val botCy = offsetY + height - endR
+                val halfSpan = (botCy - topCy) * 0.5f
+                if (halfSpan > 1f) {
+                    val rArc = (halfSpan * halfSpan + halfMinor * halfMinor - endR * endR) / (2f * (halfMinor - endR))
+                    val alphaDeg = (asin((halfSpan / max(rArc - endR, 0.001f)).coerceIn(0f, 0.999f)) * 180.0 / PI).toFloat()
+                    arcTo(Rect(offsetX + width - 2f * rArc, midY - rArc, offsetX + width, midY + rArc), -alphaDeg, 2f * alphaDeg, true)
+                    arcTo(Rect(midX - endR, botCy - endR, midX + endR, botCy + endR), alphaDeg, 180f - 2f * alphaDeg, false)
+                    arcTo(Rect(offsetX, midY - rArc, offsetX + 2f * rArc, midY + rArc), 180f - alphaDeg, 2f * alphaDeg, false)
+                    arcTo(Rect(midX - endR, topCy - endR, midX + endR, topCy + endR), 180f + alphaDeg, 180f - 2f * alphaDeg, false)
+                    close()
+                    return
+                }
+            }
+        }
+    }
 
-    val topY = offsetY + peakH
-    val botY = offsetY + height - peakH
-    val leftX = offsetX + peakV
-    val rightX = offsetX + width - peakV
-    val effTl = (tl - max(peakH, peakV)).coerceAtLeast(0f)
-    val effTr = (tr - max(peakH, peakV)).coerceAtLeast(0f)
-    val effBr = (br - max(peakH, peakV)).coerceAtLeast(0f)
-    val effBl = (bl - max(peakH, peakV)).coerceAtLeast(0f)
-    val effTlCtrl = effTl * controlRatio
-    val effTrCtrl = effTr * controlRatio
-    val effBrCtrl = effBr * controlRatio
-    val effBlCtrl = effBl * controlRatio
-
-    moveTo(leftX + effTl, topY)
-    if (peakH > 0.05f && (rightX - leftX) - effTl - effTr > 2f) {
-        val x0 = leftX + effTl
-        val x1 = rightX - effTr
-        val midX = offsetX + width * 0.5f
-        val c = (x1 - x0) * 0.225f
-        cubicTo(x0 + c, topY, midX - c, offsetY, midX, offsetY)
-        cubicTo(midX + c, offsetY, x1 - c, topY, x1, topY)
-    } else {
-        lineTo(rightX - effTr, topY)
-    }
-    if (effTr > 0f) {
+    moveTo(offsetX + tl, offsetY)
+    lineTo(offsetX + width - tr, offsetY)
+    if (tr > 0f) {
         cubicTo(
-            rightX - effTrCtrl, topY,
-            rightX, topY + effTrCtrl,
-            rightX, topY + effTr,
+            offsetX + width - trCtrl, offsetY,
+            offsetX + width, offsetY + trCtrl,
+            offsetX + width, offsetY + tr,
         )
     }
-    if (peakV > 0.05f && (botY - topY) - effTr - effBr > 2f) {
-        val y0 = topY + effTr
-        val y1 = botY - effBr
-        val midY = offsetY + height * 0.5f
-        val c = (y1 - y0) * 0.225f
-        cubicTo(rightX, y0 + c, offsetX + width, midY - c, offsetX + width, midY)
-        cubicTo(offsetX + width, midY + c, rightX, y1 - c, rightX, y1)
-    } else {
-        lineTo(rightX, botY - effBr)
-    }
-    if (effBr > 0f) {
+    lineTo(offsetX + width, offsetY + height - br)
+    if (br > 0f) {
         cubicTo(
-            rightX, botY - effBrCtrl,
-            rightX - effBrCtrl, botY,
-            rightX - effBr, botY,
+            offsetX + width, offsetY + height - brCtrl,
+            offsetX + width - brCtrl, offsetY + height,
+            offsetX + width - br, offsetY + height,
         )
     }
-    if (peakH > 0.05f && (rightX - leftX) - effBl - effBr > 2f) {
-        val x0 = rightX - effBr
-        val x1 = leftX + effBl
-        val midX = offsetX + width * 0.5f
-        val c = (x0 - x1) * 0.225f
-        cubicTo(x0 - c, botY, midX + c, offsetY + height, midX, offsetY + height)
-        cubicTo(midX - c, offsetY + height, x1 + c, botY, x1, botY)
-    } else {
-        lineTo(leftX + effBl, botY)
-    }
-    if (effBl > 0f) {
+    lineTo(offsetX + bl, offsetY + height)
+    if (bl > 0f) {
         cubicTo(
-            leftX + effBlCtrl, botY,
-            leftX, botY - effBlCtrl,
-            leftX, botY - effBl,
+            offsetX + blCtrl, offsetY + height,
+            offsetX, offsetY + height - blCtrl,
+            offsetX, offsetY + height - bl,
         )
     }
-    if (peakV > 0.05f && (botY - topY) - effTl - effBl > 2f) {
-        val y0 = botY - effBl
-        val y1 = topY + effTl
-        val midY = offsetY + height * 0.5f
-        val c = (y0 - y1) * 0.225f
-        cubicTo(leftX, y0 - c, offsetX, midY + c, offsetX, midY)
-        cubicTo(offsetX, midY - c, leftX, y1 + c, leftX, y1)
-    } else {
-        lineTo(leftX, topY + effTl)
-    }
-    if (effTl > 0f) {
+    lineTo(offsetX, offsetY + tl)
+    if (tl > 0f) {
         cubicTo(
-            leftX, topY + effTlCtrl,
-            leftX + effTlCtrl, topY,
-            leftX + effTl, topY,
+            offsetX, offsetY + tlCtrl,
+            offsetX + tlCtrl, offsetY,
+            offsetX + tl, offsetY,
         )
     }
     close()

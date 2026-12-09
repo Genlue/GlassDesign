@@ -4115,40 +4115,40 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   --ctl-pad: var(--s-5);
   --ctl-gap: var(--s-2);
   --seg-pad: 0;
-  /* 长条胶囊有机水滴轮廓（高度 34px，上下中点相对两端切点微微鼓起 1.3px，适用于任意宽度） */
+  /* 长条胶囊全边流线微拱轮廓（高度 34px，全边切线连续微拱 0.60px ≈ 1.8% 高度，平滑过渡至 16.4px 端弧） */
   --capsule-droplet-clip: polygon(
-    15.7px 1.3px,
-    calc(15.7px + (100% - 31.4px) * 0.125) 0.73px,
-    calc(15.7px + (100% - 31.4px) * 0.25) 0.33px,
-    calc(15.7px + (100% - 31.4px) * 0.375) 0.08px,
+    16.4px 0.60px,
+    calc(16.4px + (100% - 32.8px) * 0.125) 0.34px,
+    calc(16.4px + (100% - 32.8px) * 0.25) 0.15px,
+    calc(16.4px + (100% - 32.8px) * 0.375) 0.04px,
     50% 0px,
-    calc(15.7px + (100% - 31.4px) * 0.625) 0.08px,
-    calc(15.7px + (100% - 31.4px) * 0.75) 0.33px,
-    calc(15.7px + (100% - 31.4px) * 0.875) 0.73px,
-    calc(100% - 15.7px) 1.3px,
-    calc(100% - 9.69px) 2.50px,
-    calc(100% - 4.60px) 5.90px,
-    calc(100% - 1.20px) 10.99px,
+    calc(16.4px + (100% - 32.8px) * 0.625) 0.04px,
+    calc(16.4px + (100% - 32.8px) * 0.75) 0.15px,
+    calc(16.4px + (100% - 32.8px) * 0.875) 0.34px,
+    calc(100% - 16.4px) 0.60px,
+    calc(100% - 10.12px) 1.85px,
+    calc(100% - 4.80px) 5.40px,
+    calc(100% - 1.25px) 10.72px,
     100% 50%,
-    calc(100% - 1.20px) calc(100% - 10.99px),
-    calc(100% - 4.60px) calc(100% - 5.90px),
-    calc(100% - 9.69px) calc(100% - 2.50px),
-    calc(100% - 15.7px) calc(100% - 1.3px),
-    calc(15.7px + (100% - 31.4px) * 0.875) calc(100% - 0.73px),
-    calc(15.7px + (100% - 31.4px) * 0.75) calc(100% - 0.33px),
-    calc(15.7px + (100% - 31.4px) * 0.625) calc(100% - 0.08px),
+    calc(100% - 1.25px) calc(100% - 10.72px),
+    calc(100% - 4.80px) calc(100% - 5.40px),
+    calc(100% - 10.12px) calc(100% - 1.85px),
+    calc(100% - 16.4px) calc(100% - 0.60px),
+    calc(16.4px + (100% - 32.8px) * 0.875) calc(100% - 0.34px),
+    calc(16.4px + (100% - 32.8px) * 0.75) calc(100% - 0.15px),
+    calc(16.4px + (100% - 32.8px) * 0.625) calc(100% - 0.04px),
     50% 100%,
-    calc(15.7px + (100% - 31.4px) * 0.375) calc(100% - 0.08px),
-    calc(15.7px + (100% - 31.4px) * 0.25) calc(100% - 0.33px),
-    calc(15.7px + (100% - 31.4px) * 0.125) calc(100% - 0.73px),
-    15.7px calc(100% - 1.3px),
-    9.69px calc(100% - 2.50px),
-    4.60px calc(100% - 5.90px),
-    1.20px calc(100% - 10.99px),
+    calc(16.4px + (100% - 32.8px) * 0.375) calc(100% - 0.04px),
+    calc(16.4px + (100% - 32.8px) * 0.25) calc(100% - 0.15px),
+    calc(16.4px + (100% - 32.8px) * 0.125) calc(100% - 0.34px),
+    16.4px calc(100% - 0.60px),
+    10.12px calc(100% - 1.85px),
+    4.80px calc(100% - 5.40px),
+    1.25px calc(100% - 10.72px),
     0px 50%,
-    1.20px 10.99px,
-    4.60px 5.90px,
-    9.69px 2.50px
+    1.25px 10.72px,
+    4.80px 5.40px,
+    10.12px 1.85px
   );
   position: relative;
   z-index: 0;
@@ -4202,7 +4202,7 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   z-index: 2;
   border-radius: inherit;
   clip-path: var(--capsule-droplet-clip);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 34' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='14%25' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='86%25' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='100%25' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M 8 1.75 Q 50 -0.85 92 1.75' fill='none' stroke='url(%23g)' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M 8 32.25 Q 50 34.85 92 32.25' fill='none' stroke='url(%23g)' stroke-width='1' stroke-opacity='0.78' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 34' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='14%25' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='86%25' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='100%25' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M 10 1.05 Q 50 -0.05 90 1.05' fill='none' stroke='url(%23g)' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M 10 32.95 Q 50 34.05 90 32.95' fill='none' stroke='url(%23g)' stroke-width='1' stroke-opacity='0.78' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
   background-size: 100% 100%;
   background-repeat: no-repeat;
   opacity: var(--lg-stroke-alpha, 0.24);
