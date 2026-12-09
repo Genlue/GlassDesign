@@ -530,7 +530,123 @@ public struct GlassDateRangePicker: View {
     }
 }
 
-// MARK: - Time & TimeRange Picker (Rust FFI Seconds Engine)
+// MARK: - Time & TimeRange Picker (Vertical Looping Drum Wheel + Rust FFI Seconds Engine)
+
+private struct GlassWheelScrollOverlay: NSViewRepresentable {
+    let onStep: (Int) -> Void
+
+    func makeNSView(context: Context) -> ScrollWheelNSView {
+        let view = ScrollWheelNSView()
+        view.onStep = onStep
+        return view
+    }
+
+    func updateNSView(_ nsView: ScrollWheelNSView, context: Context) {
+        nsView.onStep = onStep
+    }
+
+    final class ScrollWheelNSView: NSView {
+        var onStep: ((Int) -> Void)?
+        private var accumY: CGFloat = 0
+
+        override func scrollWheel(with event: NSEvent) {
+            let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 14
+            accumY += delta
+            let threshold: CGFloat = 18
+            while accumY >= threshold {
+                accumY -= threshold
+                onStep?(-1)
+            }
+            while accumY <= -threshold {
+                accumY += threshold
+                onStep?(1)
+            }
+        }
+    }
+}
+
+private struct GlassWheelDrumColumn: View {
+    @Environment(\.glassTheme) private var theme
+    let title: String
+    let values: [Int]
+    let selectedIndex: Int
+    let onSelectIndex: (Int) -> Void
+
+    @State private var dragAccum: CGFloat = 0
+
+    private let rowHeight: CGFloat = 32
+    private let offsets: [Int] = [-2, -1, 0, 1, 2]
+
+    var body: some View {
+        let colors = theme.colors
+        let count = max(1, values.count)
+
+        VStack(spacing: GlassSpacing.s2) {
+            Text(title)
+                .font(GlassTypography.caption)
+                .fontWeight(.medium)
+                .foregroundStyle(colors.textSecondary)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(colors.surfaceWell.opacity(colors.isDark ? 0.55 : 0.72))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(colors.lineSoft, lineWidth: 0.75)
+                    )
+
+                VStack(spacing: 0) {
+                    ForEach(offsets, id: \.self) { offset in
+                        let idx = ((selectedIndex + offset) % count + count) % count
+                        let val = values[idx]
+                        let absOff = abs(offset)
+                        let opacity: Double = absOff == 0 ? 1.0 : (absOff == 1 ? 0.58 : 0.28)
+                        let scale: CGFloat = absOff == 0 ? 1.0 : (absOff == 1 ? 0.92 : 0.82)
+
+                        Button {
+                            if offset != 0 {
+                                onSelectIndex(idx)
+                            }
+                        } label: {
+                            Text(String(format: "%02d", val))
+                                .font(.system(size: absOff == 0 ? 18 : 16, weight: absOff == 0 ? .semibold : .regular, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(colors.textPrimary)
+                                .opacity(opacity)
+                                .scaleEffect(scale)
+                                .frame(width: 58, height: rowHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                GlassWheelScrollOverlay { step in
+                    let next = ((selectedIndex + step) % count + count) % count
+                    onSelectIndex(next)
+                }
+            }
+            .frame(width: 58, height: rowHeight * 5 + 8)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { value in
+                        let stepHeight: CGFloat = 24
+                        let deltaSteps = Int((dragAccum - value.translation.height) / stepHeight)
+                        if deltaSteps != 0 {
+                            dragAccum -= CGFloat(deltaSteps) * stepHeight
+                            let next = ((selectedIndex + deltaSteps) % count + count) % count
+                            onSelectIndex(next)
+                        }
+                    }
+                    .onEnded { _ in
+                        dragAccum = 0
+                    }
+            )
+        }
+    }
+}
 
 public struct GlassTimePicker: View {
     @Environment(\.glassTheme) private var theme
@@ -539,6 +655,8 @@ public struct GlassTimePicker: View {
     private let hour12: Bool
     private let showSeconds: Bool
     private let stepSeconds: UInt32
+
+    @State private var isOpen = false
 
     public init(
         timeText: Binding<String>,
@@ -562,90 +680,146 @@ public struct GlassTimePicker: View {
         let second = Int(secs % 60)
         let isPm = hour24 >= 12
         let displayHour = hour12 ? ((hour24 % 12 == 0) ? 12 : hour24 % 12) : hour24
+        let formatted: String = {
+            let base = showSeconds
+                ? String(format: "%02d:%02d:%02d", displayHour, minute, second)
+                : String(format: "%02d:%02d", displayHour, minute)
+            if hour12 {
+                return "\(base) \(isPm ? theme.strings.pm : theme.strings.am)"
+            }
+            return base
+        }()
 
-        HStack(spacing: GlassSpacing.s2) {
-            GlassIcon(GlassGeneratedTokens.IconKey.clock, size: 13, color: colors.textSecondary)
-
-            segmentAdjuster(
-                valueText: String(format: "%02d", displayHour),
-                accessibilityTitle: theme.strings.hour,
-                onUp: { adjustSeconds(3600) },
-                onDown: { adjustSeconds(-3600) }
+        Button {
+            isOpen.toggle()
+        } label: {
+            HStack(spacing: GlassSpacing.s3) {
+                GlassIcon(GlassGeneratedTokens.IconKey.clock, size: 14, color: colors.textSecondary)
+                Text(formatted)
+                    .font(GlassTypography.body)
+                    .monospacedDigit()
+                    .foregroundStyle(colors.textPrimary)
+            }
+            .padding(.horizontal, GlassSpacing.s4)
+            .frame(height: GlassMetrics.controlHeightMd)
+            .background(colors.surfaceControlSolid, in: RoundedRectangle(cornerRadius: theme.radii.xs, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: theme.radii.xs, style: .continuous)
+                    .strokeBorder(colors.line, lineWidth: 1)
             )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(label): \(formatted)")
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            wheelPopoverContent(hour24: hour24, minute: minute, second: second, isPm: isPm)
+        }
+    }
 
-            Text(":").foregroundStyle(colors.textTertiary)
+    @ViewBuilder
+    private func wheelPopoverContent(hour24: Int, minute: Int, second: Int, isPm: Bool) -> some View {
+        let colors = theme.colors
+        let strings = theme.strings
+        let hourValues = hour12 ? Array(1...12) : Array(0...23)
+        let hourIndex = hour12 ? ((hour24 % 12 == 0) ? 11 : (hour24 % 12 - 1)) : hour24
+        let minuteValues = Array(0...59)
+        let secStep = max(1, min(60, Int(showSeconds ? stepSeconds : 1)))
+        let secondValues = Array(stride(from: 0, to: 60, by: secStep))
+        let secondIndex = secondValues.firstIndex(where: { $0 >= second }) ?? 0
 
-            segmentAdjuster(
-                valueText: String(format: "%02d", minute),
-                accessibilityTitle: theme.strings.minute,
-                onUp: { adjustSeconds(60) },
-                onDown: { adjustSeconds(-60) }
-            )
+        VStack(spacing: GlassSpacing.s4) {
+            ZStack {
+                // 横跨所有拨号滚轮的连续选中高亮带（对齐中间第 3 行）
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(colors.accentSoft)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(colors.accent.opacity(0.65), lineWidth: 1)
+                    )
+                    .frame(height: 34)
+                    .offset(y: 11)
+                    .allowsHitTesting(false)
 
-            if showSeconds {
-                Text(":").foregroundStyle(colors.textTertiary)
-                segmentAdjuster(
-                    valueText: String(format: "%02d", second),
-                    accessibilityTitle: theme.strings.second,
-                    onUp: { adjustSeconds(Int(stepSeconds)) },
-                    onDown: { adjustSeconds(-Int(stepSeconds)) }
-                )
+                HStack(spacing: 6) {
+                    GlassWheelDrumColumn(
+                        title: strings.hour,
+                        values: hourValues,
+                        selectedIndex: hourIndex
+                    ) { nextIdx in
+                        let chosen = hourValues[nextIdx]
+                        let nextH24: Int = if hour12 {
+                            (chosen % 12) + (isPm ? 12 : 0)
+                        } else {
+                            chosen
+                        }
+                        commit(hour24: nextH24, minute: minute, second: second)
+                    }
+
+                    Text(":")
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .foregroundStyle(colors.textPrimary)
+                        .offset(y: 11)
+
+                    GlassWheelDrumColumn(
+                        title: strings.minute,
+                        values: minuteValues,
+                        selectedIndex: minute
+                    ) { nextIdx in
+                        commit(hour24: hour24, minute: minuteValues[nextIdx], second: second)
+                    }
+
+                    if showSeconds {
+                        Text(":")
+                            .font(.system(size: 18, weight: .semibold, design: .rounded))
+                            .foregroundStyle(colors.textPrimary)
+                            .offset(y: 11)
+
+                        GlassWheelDrumColumn(
+                            title: strings.second,
+                            values: secondValues,
+                            selectedIndex: secondIndex
+                        ) { nextIdx in
+                            commit(hour24: hour24, minute: minute, second: secondValues[nextIdx])
+                        }
+                    }
+                }
+                .padding(.horizontal, 6)
             }
 
             if hour12 {
-                Button {
-                    adjustSeconds(isPm ? -43200 : 43200)
-                } label: {
-                    Text(isPm ? theme.strings.pm : theme.strings.am)
-                        .font(GlassTypography.caption)
-                        .fontWeight(.medium)
-                        .foregroundStyle(colors.accent)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(colors.accentSoft, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                HStack(spacing: GlassSpacing.s3) {
+                    GlassButton(strings.am, variant: isPm ? .plain : .tonal, size: .sm) {
+                        if isPm { commit(hour24: hour24 - 12, minute: minute, second: second) }
+                    }
+                    GlassButton(strings.pm, variant: isPm ? .tonal : .plain, size: .sm) {
+                        if !isPm { commit(hour24: hour24 + 12, minute: minute, second: second) }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(theme.strings.meridiem)
+            }
+
+            HStack {
+                GlassButton(theme.locale == .zhCn ? "此刻" : "Now", variant: .plain, size: .sm) {
+                    let comps = Calendar.current.dateComponents([.hour, .minute, .second], from: Date())
+                    commit(
+                        hour24: comps.hour ?? 0,
+                        minute: comps.minute ?? 0,
+                        second: showSeconds ? (comps.second ?? 0) : 0
+                    )
+                }
+                Spacer()
+                GlassButton(strings.close, variant: .primary, size: .sm) {
+                    isOpen = false
+                }
             }
         }
-        .padding(.horizontal, GlassSpacing.s4)
-        .frame(height: GlassMetrics.controlHeightMd)
-        .background(colors.surfaceControlSolid, in: RoundedRectangle(cornerRadius: theme.radii.xs, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.radii.xs, style: .continuous)
-                .strokeBorder(colors.line, lineWidth: 1)
-        )
-        .accessibilityLabel("\(label): \(timeText)")
+        .padding(GlassSpacing.s5)
     }
 
-    private func segmentAdjuster(
-        valueText: String,
-        accessibilityTitle: String,
-        onUp: @escaping () -> Void,
-        onDown: @escaping () -> Void
-    ) -> some View {
-        Menu {
-            Button("+") { onUp() }
-            Button("−") { onDown() }
-        } label: {
-            Text(valueText)
-                .font(GlassTypography.body)
-                .monospacedDigit()
-                .foregroundStyle(theme.colors.textPrimary)
-                .padding(.horizontal, 3)
-                .padding(.vertical, 2)
-                .background(theme.colors.surfaceWell, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .accessibilityLabel("\(accessibilityTitle) \(valueText)")
-    }
-
-    private func adjustSeconds(_ delta: Int) {
-        let cur = Int(GlassCalendarEngine.parseTime(timeText) ?? 0)
-        let day = 86_400
-        let wrapped = UInt32(((cur + delta) % day + day) % day)
-        let snapped = GlassCalendarEngine.snapTime(seconds: wrapped, stepSeconds: showSeconds ? stepSeconds : 60)
+    private func commit(hour24: Int, minute: Int, second: Int) {
+        let h = ((hour24 % 24) + 24) % 24
+        let m = ((minute % 60) + 60) % 60
+        let s = ((second % 60) + 60) % 60
+        let raw = UInt32(h * 3600 + m * 60 + s)
+        let snapped = GlassCalendarEngine.snapTime(seconds: raw, stepSeconds: showSeconds ? stepSeconds : 60)
         timeText = GlassCalendarEngine.formatTime(seconds: snapped, showSeconds: showSeconds)
     }
 }

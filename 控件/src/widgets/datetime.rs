@@ -54,30 +54,6 @@ fn schedule(f: impl FnOnce() + 'static) {
     let _ = window.request_animation_frame(&cb);
 }
 
-/// 网格里 PageUp/PageDown 一次跳几格。与 CSS 的列高（约 6 行）对齐 ——
-/// 翻一屏就该是「下一页从上一页的最后一行下面开始」，跳 1 格那是 ↑↓ 的活。
-const GRID_PAGE: usize = 6;
-
-/// 把刚聚焦的格子滚进**它所在那一列**的可见区。
-///
-/// 网格是三列各自滚动的列表：滚整块面板会把用户刚调好的另一列滚走。
-/// 用 `scrollTop` 做最小位移而不是 `scrollIntoView`，后者还会顺手滚动整个页面。
-fn reveal_in_column(cell: &web_sys::HtmlElement) {
-    let Some(parent) = cell.parent_element() else {
-        return;
-    };
-    let Ok(col) = parent.dyn_into::<web_sys::HtmlElement>() else {
-        return;
-    };
-    let cr = col.get_bounding_client_rect();
-    let er = cell.get_bounding_client_rect();
-    if er.top() < cr.top() {
-        col.set_scroll_top(col.scroll_top() - (cr.top() - er.top()).round() as i32);
-    } else if er.bottom() > cr.bottom() {
-        col.set_scroll_top(col.scroll_top() + (er.bottom() - cr.bottom()).round() as i32);
-    }
-}
-
 /* ==========================================================================
    日期 DatePicker
    ========================================================================== */
@@ -1166,24 +1142,149 @@ pub fn DateRange(
 }
 
 /* ==========================================================================
-   时间 TimePicker
+   时间 TimePicker（竖向循环拨号器 · 滚轮 / 拖拽 / 点击跳转）
    ========================================================================== */
+
+/// 单列竖向循环拨号轮：始终显示 5 行（-2, -1, 0, +1, +2），首尾无限循环。
+/// 支持滚轮（wheel）、竖向拖拽（pointer drag）、点击任意行直达与方向键步进。
+#[component]
+fn TimeWheelColumn(
+    #[prop(into)] title: Signal<String>,
+    len: usize,
+    step: u32,
+    offset_base: u32,
+    selected_idx: Signal<usize>,
+    disabled: bool,
+    on_select: Callback<usize>,
+) -> impl IntoView {
+    let count = len.max(1);
+    let dragging = RwSignal::new(false);
+    let drag_y = RwSignal::new(0.0f64);
+    let drag_accum = RwSignal::new(0.0f64);
+
+    let step_by = move |delta: isize| {
+        if disabled {
+            return;
+        }
+        let cur = selected_idx.get_untracked() as isize;
+        let next = (cur + delta).rem_euclid(count as isize) as usize;
+        on_select.run(next);
+    };
+
+    view! {
+        <div class="c-timepicker__wheel-col">
+            <div class="c-timepicker__wheel-head">{move || title.get()}</div>
+            <div
+                class="c-timepicker__drum"
+                role="listbox"
+                tabindex=if disabled { "-1" } else { "0" }
+                aria-label=move || title.get()
+                on:wheel=move |ev: web_sys::WheelEvent| {
+                    ev.prevent_default();
+                    let dy = ev.delta_y();
+                    if dy.abs() > 1.0 {
+                        step_by(if dy > 0.0 { 1 } else { -1 });
+                    }
+                }
+                on:pointerdown=move |ev: web_sys::PointerEvent| {
+                    if disabled || ev.button() != 0 {
+                        return;
+                    }
+                    dragging.set(true);
+                    drag_y.set(ev.client_y() as f64);
+                    drag_accum.set(0.0);
+                    if let Some(el) = ev.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) {
+                        let _ = el.set_pointer_capture(ev.pointer_id());
+                    }
+                }
+                on:pointermove=move |ev: web_sys::PointerEvent| {
+                    if !dragging.get_untracked() {
+                        return;
+                    }
+                    let y = ev.client_y() as f64;
+                    let dy = y - drag_y.get_untracked();
+                    drag_y.set(y);
+                    let mut acc = drag_accum.get_untracked() + dy;
+                    let step_px = 24.0;
+                    while acc >= step_px {
+                        acc -= step_px;
+                        step_by(-1);
+                    }
+                    while acc <= -step_px {
+                        acc += step_px;
+                        step_by(1);
+                    }
+                    drag_accum.set(acc);
+                }
+                on:pointerup=move |ev: web_sys::PointerEvent| {
+                    dragging.set(false);
+                    if let Some(el) = ev.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) {
+                        let _ = el.release_pointer_capture(ev.pointer_id());
+                    }
+                }
+                on:pointercancel=move |_| dragging.set(false)
+                on:keydown=move |ev: web_sys::KeyboardEvent| {
+                    match ev.key().as_str() {
+                        "ArrowUp" => {
+                            ev.prevent_default();
+                            step_by(-1);
+                        }
+                        "ArrowDown" => {
+                            ev.prevent_default();
+                            step_by(1);
+                        }
+                        "PageUp" => {
+                            ev.prevent_default();
+                            step_by(-5);
+                        }
+                        "PageDown" => {
+                            ev.prevent_default();
+                            step_by(5);
+                        }
+                        _ => {}
+                    }
+                }
+            >
+                {[-2isize, -1, 0, 1, 2]
+                    .into_iter()
+                    .map(|off| {
+                        let idx_sig = move || {
+                            let cur = selected_idx.get() as isize;
+                            (cur + off).rem_euclid(count as isize) as usize
+                        };
+                        let text_sig = move || {
+                            let val = offset_base + idx_sig() as u32 * step;
+                            format!("{val:02}")
+                        };
+                        view! {
+                            <button
+                                class="c-timepicker__drum-row"
+                                type="button"
+                                tabindex="-1"
+                                role="option"
+                                data-offset=off.to_string()
+                                aria-selected=(off == 0).to_string()
+                                on:click=move |_| {
+                                    if !disabled && off != 0 {
+                                        on_select.run(idx_sig());
+                                    }
+                                }
+                            >
+                                {text_sig}
+                            </button>
+                        }
+                    })
+                    .collect_view()}
+            </div>
+        </div>
+    }
+}
 
 /// 时间选择。值是 `HH:mm`；`show_seconds` 打开时是 `HH:mm:ss`。
 ///
-/// 两种形态，共用同一套取值模型（一天内的秒数，加减全在整数上做，不构造 `Date`，
-/// 夏令时那两天也不会凭空多出或少掉一小时）：
-///
-/// - **段式（默认）**：24 小时制两段、12 小时制三段（加秒则各多一段），
-///   段内 ↑↓ 步进、数字直输、←→ 换段。提交是「草稿」模型：↑↓ 与数字只改草稿，
-///   Enter 才回 `on_change`，Esc 丢掉草稿回到 `value`。
-/// - **网格（`grid = true`）**：时 / 分 / 秒三列按钮，每列自己滚。方向键列内移动、
-///   ←→ 换列、Home/End 到列首末、PageUp/PageDown 翻一屏。网格里点一格就是选定
-///   一个分量，随即上报 —— 它没有「草稿」可言。网格固定 24 小时制（列格就是 0..23），
-///   `hour12` 只作用在段式。
-///
-/// `step_secs` 只约束秒：15 / 30 时秒段与秒列按步长取值，60 表示「只到分钟」
-/// （提交前把秒对到整分）。
+/// - 默认模式：紧凑触发按钮 + Portal 弹出的**竖向循环拨号器**（时 / 分 / 可选秒），
+///   支持滚轮、竖向拖拽、点击任意行直达与键盘方向键。
+/// - 内联模式（`grid = true`）：直接原地展示竖向循环拨号器。
 #[component]
 pub fn TimePicker(
     #[prop(into, optional)] value: MaybeProp<String>,
@@ -1192,275 +1293,145 @@ pub fn TimePicker(
     #[prop(optional)] disabled: bool,
     /// 秒的步进（1..=60，常用 15 / 30 / 60）。60 = 只到分钟
     #[prop(default = 60)] step_secs: u32,
-    /// 值写成 `HH:mm:ss`，并显示秒段 / 秒列
+    /// 值写成 `HH:mm:ss`，并显示秒列
     #[prop(optional)] show_seconds: bool,
-    /// 网格布局：三列按钮并排，而不是数字段
+    /// 内联直接展开竖向循环拨号器
     #[prop(optional)] grid: bool,
     #[prop(optional)] on_change: Option<Callback<String>>,
 ) -> impl IntoView {
     let step = norm_step(step_secs);
-    let root_ref = NodeRef::<html::Div>::new();
-    let seg_refs = [
-        NodeRef::<html::Span>::new(),
-        NodeRef::<html::Span>::new(),
-        NodeRef::<html::Span>::new(),
-        NodeRef::<html::Span>::new(),
-    ];
-    // None = 跟着 value 走；Some(..) = 正在编辑的草稿
-    let draft = RwSignal::new(None::<Option<u32>>);
-    // 数字键的缓冲：(段, 已累积的值, 已按几位)。换段或满两位就自动作废，
-    // 省掉一个定时器。
-    let buf = RwSignal::new((usize::MAX, 0u32, 0u32));
+    let sec_step = if show_seconds { step.min(60).max(1) } else { 60 };
+    let sec_cells = (60 / sec_step).max(1) as usize;
 
-    // 秒段是否存在决定后面所有下标：不能写死「第 2 段就是上午/下午」。
-    let sec_idx = 2usize;
-    let mer_idx = if show_seconds { 3 } else { 2 };
-    let seg_count = mer_idx + usize::from(hour12);
+    let host = OverlayHost::use_or_provide();
+    let trigger_ref = NodeRef::<html::Button>::new();
+    let panel_ref = NodeRef::<html::Div>::new();
+    let open = RwSignal::new(false);
+    let layer = RwSignal::new(None::<OverlayId>);
+    let watch = StoredValue::new_local(None::<AnchorWatch>);
+    let outside = StoredValue::new_local(None::<GlobalListener>);
 
-    // 网格的列数（时/分/秒）与秒列格数。步长 60 时秒列只有「00」一格 ——
-    // 那正是在说「秒固定为 0」，不需要为它特判一个隐藏分支。
-    let col_count = 2 + usize::from(show_seconds);
-    let sec_cells = (60 / step).max(1) as usize;
-    // 网格的光标：Tab 进来先落在当前值那一格上
-    let seed_idx = parse_time(&value.get().unwrap_or_default()).unwrap_or(0) / 3600;
-    let grid_focus = RwSignal::new((0usize, seed_idx as usize));
+    let total = move || parse_time(&value.get().unwrap_or_default());
+    let current_secs = move || total().unwrap_or(9 * 3600 + 30 * 60);
+    let hour24 = move || current_secs() / 3600;
+    let minute = move || (current_secs() / 60) % 60;
+    let second = move || current_secs() % 60;
+    let is_pm = move || hour24() >= 12;
 
-    let total = move || {
-        draft
-            .get()
-            .unwrap_or_else(|| parse_time(&value.get().unwrap_or_default()))
+    let emit_hms = move |h: u32, m: u32, s: u32| {
+        let raw = (h % 24) * 3600 + (m % 60) * 60 + (s % 60);
+        let snapped = snap_seconds(raw, if show_seconds { sec_step } else { 60 });
+        if let Some(cb) = on_change {
+            cb.run(format_time(snapped, show_seconds));
+        }
     };
-    let hour_of = move |t: u32| t / 3600;
-    let minute_of = move |t: u32| (t / 60) % 60;
-    let second_of = move |t: u32| t % 60;
 
-    let focus_seg = move |i: usize| {
-        if let Some(el) = seg_refs[i.min(3)].get() {
+    let close = move || {
+        open.set(false);
+        watch.set_value(None);
+        outside.set_value(None);
+        if let Some(id) = layer.get_untracked() {
+            host.remove(id);
+            layer.set(None);
+        }
+        if let Some(el) = trigger_ref.get() {
             let _ = el.focus();
         }
     };
 
-    // 一次增减就是「加多少秒」：时 3600、分 60、秒 step、上午下午 43200。
-    // 全部对 86400 取模，跨零点/跨中午都自然成立。
-    let bump = move |seg: usize, delta: i32| {
-        let cur = total().unwrap_or(0) as i64;
-        let unit = if seg == 0 {
-            3600
-        } else if seg == 1 {
-            60
-        } else if show_seconds && seg == sec_idx {
-            step as i64
-        } else {
-            43_200
-        };
-        let next = (cur + delta as i64 * unit).rem_euclid(86_400) as u32;
-        draft.set(Some(Some(next)));
-    };
-
-    let type_digit = move |seg: usize, digit: u32| {
-        let (bseg, bval, bcount) = buf.get_untracked();
-        let accum = if bseg == seg && bcount > 0 {
-            bval * 10 + digit
-        } else {
-            digit
-        };
-        let max = if seg == 0 { 23 } else { 59 };
-        // 拼不出合法值（如时段的 2 → 5 = 25）就当成新的一位
-        let val = if accum > max { digit } else { accum };
-        let count = if bseg == seg && val == accum { bcount + 1 } else { 1 };
-        let cur = total().unwrap_or(0);
-        let next = match seg {
-            0 => val * 3600 + cur % 3600,
-            1 => (cur / 3600) * 3600 + val * 60 + cur % 60,
-            _ => (cur / 60) * 60 + val,
-        };
-        draft.set(Some(Some(next)));
-        // 还能再吃一位就等着；否则进位到下一段。上午/下午不是数字段，不参与进位 ——
-        // 这样 12 小时制下「时分钟打完」的落点和以前完全一致。
-        if count < 2 && val * 10 <= max {
-            buf.set((seg, val, count));
-        } else {
-            buf.set((usize::MAX, 0, 0));
-            if seg + 1 < seg_count && seg + 1 != mer_idx {
-                focus_seg(seg + 1);
-            }
-        }
-    };
-
-    let emit = move |t: u32| {
-        if let Some(cb) = on_change {
-            cb.run(format_time(t, show_seconds));
-        }
-    };
-
-    let commit = move || {
-        if let Some(t) = total() {
-            emit(snap_seconds(t, step));
-        }
-        // 回到「跟随 value」：父组件更新了就显示新值，没更新就还原
-        draft.set(None);
-    };
-
-    let on_seg_key = move |ev: web_sys::KeyboardEvent, seg: usize| {
-        if disabled || ev.is_composing() || ev.key_code() == 229 {
+    let open_panel = move || {
+        if disabled || layer.get_untracked().is_some() {
             return;
         }
-        let key = ev.key();
-        match key.as_str() {
-            "ArrowLeft" | "ArrowRight" => {
-                ev.prevent_default();
-                let dir = if key == "ArrowRight" { 1 } else { -1 };
-                let next = (seg as i32 + dir).clamp(0, seg_count as i32 - 1) as usize;
-                focus_seg(next);
-            }
-            "ArrowUp" | "ArrowDown" | "PageUp" | "PageDown" => {
-                ev.prevent_default();
-                let up = key == "ArrowUp" || key == "PageUp";
-                let unit = if ev.shift_key() { 5 } else { 1 };
-                bump(seg, if up { unit } else { -unit });
-            }
-            "Enter" => {
-                ev.prevent_default();
-                commit();
-            }
-            "Escape" => {
-                // 不改外面的值，只丢草稿
-                ev.prevent_default();
-                draft.set(None);
-            }
-            _ => {
-                let mut chars = key.chars();
-                let Some(c) = chars.next() else { return };
-                if chars.next().is_some() {
+        let id = host.push_adopted(OverlayKind::Popover, Callback::new(move |_| close()));
+        layer.set(Some(id));
+        open.set(true);
+    };
+
+    let toggle = move || {
+        if open.get_untracked() {
+            close();
+        } else {
+            open_panel();
+        }
+    };
+
+    let layer_z = move || {
+        layer
+            .get()
+            .map(|id| host.z(id))
+            .unwrap_or(OverlayKind::Popover.base_z())
+    };
+
+    Effect::new(move |_| {
+        let anchor_el = trigger_ref
+            .get()
+            .map(|b| b.unchecked_into::<web_sys::Element>());
+        let panel = panel_ref.get();
+        if !open.get() {
+            watch.set_value(None);
+            outside.set_value(None);
+            return;
+        }
+        let (Some(anchor_el), Some(panel)) = (anchor_el, panel) else {
+            return;
+        };
+
+        if outside.with_value(|v| v.is_none()) {
+            let trigger_key = trigger_ref;
+            let panel_key = panel_ref;
+            if let Some(listener) = listen_document("pointerdown", move |ev| {
+                let Some(target) = ev
+                    .target()
+                    .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                else {
                     return;
+                };
+                let node: &web_sys::Node = target.unchecked_ref();
+                let inside_trigger = trigger_key
+                    .get()
+                    .map(|t| t.contains(Some(node)))
+                    .unwrap_or(false);
+                let inside_panel = panel_key
+                    .get()
+                    .map(|p| p.contains(Some(node)))
+                    .unwrap_or(false);
+                if !inside_trigger && !inside_panel {
+                    close();
                 }
-                let numeric = seg < 2 || (show_seconds && seg == sec_idx);
-                if numeric && c.is_ascii_digit() {
-                    ev.prevent_default();
-                    if let Some(d) = c.to_digit(10) {
-                        type_digit(seg, d);
-                    }
-                } else if seg == mer_idx && matches!(c, 'a' | 'A' | 'p' | 'P') {
-                    ev.prevent_default();
-                    let want_pm = c.eq_ignore_ascii_case(&'p');
-                    let is_pm = total().map(|t| hour_of(t) >= 12).unwrap_or(false);
-                    if want_pm != is_pm {
-                        bump(mer_idx, 1);
-                    }
-                }
+            }) {
+                outside.set_value(Some(listener));
             }
         }
-    };
 
-    // —— 网格 ——
-
-    let part_of = move |t: u32, col: usize| -> u32 {
-        match col {
-            0 => t / 3600,
-            1 => (t / 60) % 60,
-            _ => t % 60,
-        }
-    };
-    let cell_value = move |col: usize, idx: usize| -> u32 {
-        if col == 2 {
-            idx as u32 * step
-        } else {
-            idx as u32
-        }
-    };
-    let col_len = move |col: usize| -> usize {
-        match col {
-            0 => 24,
-            1 => 60,
-            _ => sec_cells,
-        }
-    };
-    let with_part = move |col: usize, val: u32| -> u32 {
-        let cur = total().unwrap_or(0);
-        match col {
-            0 => val * 3600 + cur % 3600,
-            1 => (cur / 3600) * 3600 + val * 60 + cur % 60,
-            _ => (cur / 60) * 60 + val,
-        }
-    };
-    // 网格里每一格都是一个已确定的分量，点/Enter 就提交 —— 没有「半成品」状态
-    let choose = move |col: usize, val: u32| {
-        emit(snap_seconds(with_part(col, val), step));
-        draft.set(None);
-    };
-
-    let focus_cell = move |col: usize, idx: usize| {
         schedule(move || {
-            let Some(root) = root_ref.get() else { return };
-            let sel = format!(".c-timepicker__cell[data-col=\"{col}\"][data-idx=\"{idx}\"]");
-            if let Ok(Some(el)) = root.query_selector(&sel) {
-                if let Ok(el) = el.dyn_into::<web_sys::HtmlElement>() {
-                    let _ = el.focus();
-                    reveal_in_column(&el);
-                }
-            }
-        });
-    };
-
-    let on_cell_key = move |ev: web_sys::KeyboardEvent, col: usize, idx: usize| {
-        if disabled {
-            return;
-        }
-        let mut next = (col, idx);
-        match ev.key().as_str() {
-            "ArrowDown" => next.1 = (idx + 1).min(col_len(col) - 1),
-            "ArrowUp" => next.1 = idx.saturating_sub(1),
-            "ArrowRight" => {
-                let c = (col + 1).min(col_count - 1);
-                next = (c, idx.min(col_len(c) - 1));
-            }
-            "ArrowLeft" => {
-                let c = col.saturating_sub(1);
-                next = (c, idx.min(col_len(c) - 1));
-            }
-            "Home" => next.1 = 0,
-            "End" => next.1 = col_len(col) - 1,
-            "PageUp" => next.1 = idx.saturating_sub(GRID_PAGE),
-            "PageDown" => next.1 = (idx + GRID_PAGE).min(col_len(col) - 1),
-            "Enter" | " " => {
-                ev.prevent_default();
-                choose(col, cell_value(col, idx));
+            if !open.get_untracked() || !anchor_el.is_connected() || !panel.is_connected() {
                 return;
             }
-            _ => return,
-        }
-        ev.prevent_default();
-        grid_focus.set(next);
-        focus_cell(next.0, next.1);
-    };
-
-    let hh_text = move || match total() {
-        None => "--".to_string(),
-        Some(t) => {
-            let h = hour_of(t);
-            if hour12 {
-                format!("{:02}", ((h + 11) % 12) + 1)
-            } else {
-                format!("{h:02}")
+            if let Some(id) = layer.get_untracked() {
+                host.bind(id, panel.clone().into());
             }
+            let min_w = if show_seconds { 244.0 } else { 184.0 };
+            let spec = AnchorSpec {
+                match_width: false,
+                min_width: min_w,
+                scroll: false,
+                ..AnchorSpec::bubble()
+            };
+            anchor::place_and_apply(&anchor_el, &panel, spec);
+            let on_gone: Rc<dyn Fn()> = Rc::new(move || close());
+            watch.set_value(Some(anchor::watch(anchor_el, panel.into(), spec, Some(on_gone))));
+        });
+    });
+
+    on_cleanup(move || {
+        watch.set_value(None);
+        outside.set_value(None);
+        if let Some(id) = layer.get_untracked() {
+            host.remove(id);
         }
-    };
-    let mm_text = move || match total() {
-        None => "--".to_string(),
-        Some(t) => format!("{:02}", minute_of(t)),
-    };
-    let ss_text = move || match total() {
-        None => "--".to_string(),
-        Some(t) => format!("{:02}", second_of(t)),
-    };
-    let mer_text = move || {
-        if total().map(|t| hour_of(t) >= 12).unwrap_or(false) {
-            t().pm
-        } else {
-            t().am
-        }
-    };
-    // 兜底查文案表，留在属性闭包里。
+    });
+
     let label_store = StoredValue::new_local(label);
     let aria_label = move || {
         let own = label_store.get_value();
@@ -1471,137 +1442,221 @@ pub fn TimePicker(
         }
     };
 
-    // 段式的三段 + 可选秒段 + 可选上午下午
-    let segments = view! {
-        <span
-            class="c-timepicker__seg"
-            role="spinbutton"
-            tabindex=if disabled { "-1" } else { "0" }
-            aria-label=move || t().hour.to_string()
-            aria-valuemin="0"
-            aria-valuemax=if hour12 { "12" } else { "23" }
-            aria-valuenow=move || total().map(|t| {
-                let h = hour_of(t);
-                if hour12 { ((h + 11) % 12) + 1 } else { h }
-            })
-            node_ref=seg_refs[0]
-            on:keydown=move |ev| on_seg_key(ev, 0)
-        >
-            {hh_text}
-        </span>
-        <span class="c-timepicker__colon" aria-hidden="true">":"</span>
-        <span
-            class="c-timepicker__seg"
-            role="spinbutton"
-            tabindex=if disabled { "-1" } else { "0" }
-            aria-label=move || t().minute.to_string()
-            aria-valuemin="0"
-            aria-valuemax="59"
-            aria-valuenow=move || total().map(minute_of)
-            node_ref=seg_refs[1]
-            on:keydown=move |ev| on_seg_key(ev, 1)
-        >
-            {mm_text}
-        </span>
-        {show_seconds.then(|| view! {
-            <span class="c-timepicker__colon" aria-hidden="true">":"</span>
-            <span
-                class="c-timepicker__seg"
-                role="spinbutton"
-                tabindex=if disabled { "-1" } else { "0" }
-                aria-label=move || t().second.to_string()
-                aria-valuemin="0"
-                aria-valuemax="59"
-                aria-valuenow=move || total().map(second_of)
-                node_ref=seg_refs[sec_idx]
-                on:keydown=move |ev| on_seg_key(ev, sec_idx)
-            >
-                {ss_text}
-            </span>
-        })}
-        {hour12.then(|| view! {
-            <span
-                class="c-timepicker__seg c-timepicker__meridiem"
-                role="spinbutton"
-                tabindex=if disabled { "-1" } else { "0" }
-                aria-label=move || t().meridiem.to_string()
-                node_ref=seg_refs[mer_idx]
-                on:keydown=move |ev| on_seg_key(ev, mer_idx)
-            >
-                {mer_text}
-            </span>
-        })}
-    }
-    .into_any();
+    let display_text = move || match total() {
+        None => {
+            if show_seconds {
+                "--:--:--".to_string()
+            } else {
+                "--:--".to_string()
+            }
+        }
+        Some(secs) => {
+            let h24 = secs / 3600;
+            let m = (secs / 60) % 60;
+            let s = secs % 60;
+            let dh = if hour12 {
+                ((h24 + 11) % 12) + 1
+            } else {
+                h24
+            };
+            let base = if show_seconds {
+                format!("{dh:02}:{m:02}:{s:02}")
+            } else {
+                format!("{dh:02}:{m:02}")
+            };
+            if hour12 {
+                format!("{base} {}", if h24 >= 12 { t().pm } else { t().am })
+            } else {
+                base
+            }
+        }
+    };
 
-    // 网格：每列一个 listbox，格是 option，roving tabindex 只有一个 0。
-    // 格子本身只渲染一次，选中态与 tabindex 都是**响应式属性** —— 整块重建会把
-    // 焦点连同 DOM 一起丢掉，方向键就会在第一次移动后失联。
-    let cells = view! {
-        {(0..col_count)
-            .map(|col| {
-                let len = col_len(col);
-                // 列名查表：这是 listbox 的可访问名，切语言要跟着变。
-                let name = move || match col {
-                    0 => t().hour.to_string(),
-                    1 => t().minute.to_string(),
-                    _ => t().second.to_string(),
-                };
-                view! {
-                    <div class="c-timepicker__col" role="listbox" aria-label=name>
-                        {(0..len)
-                            .map(|i| {
-                                let val = cell_value(col, i);
-                                view! {
-                                    <button
-                                        class="c-timepicker__cell"
-                                        type="button"
-                                        role="option"
-                                        tabindex=move || {
-                                            // 禁用时不留可 Tab 的格子：与段式的 tabindex=-1 同义
-                                            if disabled {
-                                                return "-1";
-                                            }
-                                            let (fc, fi) = grid_focus.get();
-                                            let fc = fc.min(col_count - 1);
-                                            if fc == col && fi.min(len - 1) == i { "0" } else { "-1" }
-                                        }
-                                        aria-selected=move || {
-                                            total()
-                                                .map(|t| part_of(t, col) == val)
-                                                .unwrap_or(false)
-                                                .to_string()
-                                        }
-                                        data-col=col as i32
-                                        data-idx=i as i32
-                                        on:click=move |_| choose(col, val)
-                                        on:keydown=move |ev| on_cell_key(ev, col, i)
-                                    >
-                                        {format!("{val:02}")}
-                                    </button>
-                                }
+    let hour_idx = Signal::derive(move || {
+        let h24 = hour24() as usize;
+        if hour12 {
+            let rem = h24 % 12;
+            if rem == 0 { 11 } else { rem - 1 }
+        } else {
+            h24
+        }
+    });
+    let min_idx = Signal::derive(move || minute() as usize);
+    let sec_idx = Signal::derive(move || (second() / sec_step) as usize % sec_cells);
+
+    let render_wheels = move || {
+        view! {
+            <div class="c-timepicker__wheel-stage">
+                <div class="c-timepicker__wheel-band" aria-hidden="true"></div>
+                <div class="c-timepicker__wheel-cols">
+                    <TimeWheelColumn
+                        title=Signal::derive(move || t().hour.to_string())
+                        len=if hour12 { 12 } else { 24 }
+                        step=1
+                        offset_base=if hour12 { 1 } else { 0 }
+                        selected_idx=hour_idx
+                        disabled=disabled
+                        on_select=Callback::new(move |idx: usize| {
+                            let h24 = if hour12 {
+                                let chosen = (idx as u32 + 1) % 12;
+                                chosen + if is_pm() { 12 } else { 0 }
+                            } else {
+                                idx as u32
+                            };
+                            emit_hms(h24, minute(), second());
+                        })
+                    />
+                    <span class="c-timepicker__wheel-colon" aria-hidden="true">":"</span>
+                    <TimeWheelColumn
+                        title=Signal::derive(move || t().minute.to_string())
+                        len=60
+                        step=1
+                        offset_base=0
+                        selected_idx=min_idx
+                        disabled=disabled
+                        on_select=Callback::new(move |idx: usize| {
+                            emit_hms(hour24(), idx as u32, second());
+                        })
+                    />
+                    {show_seconds.then(|| view! {
+                        <span class="c-timepicker__wheel-colon" aria-hidden="true">":"</span>
+                        <TimeWheelColumn
+                            title=Signal::derive(move || t().second.to_string())
+                            len=sec_cells
+                            step=sec_step
+                            offset_base=0
+                            selected_idx=sec_idx
+                            disabled=disabled
+                            on_select=Callback::new(move |idx: usize| {
+                                emit_hms(hour24(), minute(), idx as u32 * sec_step);
                             })
-                            .collect_view()}
-                    </div>
-                }
-            })
-            .collect_view()}
+                        />
+                    })}
+                </div>
+            </div>
+            {hour12.then(|| view! {
+                <div class="c-timepicker__wheel-mer">
+                    <button
+                        class="c-timepicker__mer-btn"
+                        type="button"
+                        aria-pressed=move || (!is_pm()).to_string()
+                        on:click=move |_| {
+                            if is_pm() {
+                                emit_hms(hour24() - 12, minute(), second());
+                            }
+                        }
+                    >
+                        {move || t().am}
+                    </button>
+                    <button
+                        class="c-timepicker__mer-btn"
+                        type="button"
+                        aria-pressed=move || is_pm().to_string()
+                        on:click=move |_| {
+                            if !is_pm() {
+                                emit_hms(hour24() + 12, minute(), second());
+                            }
+                        }
+                    >
+                        {move || t().pm}
+                    </button>
+                </div>
+            })}
+        }
+    };
+
+    if grid {
+        return view! {
+            <div
+                class="c-timepicker c-timepicker--wheel-inline"
+                role="group"
+                aria-label=aria_label
+                aria-disabled=disabled.then_some("true")
+                data-empty=move || total().is_none().then_some("true")
+                data-seconds=show_seconds.then_some("1")
+            >
+                {render_wheels()}
+            </div>
+        }
+        .into_any();
     }
-    .into_any();
 
     view! {
         <div
-            class=if grid { "c-timepicker c-timepicker--grid" } else { "c-timepicker" }
-            role="group"
-            aria-label=aria_label
-            aria-disabled=disabled.then_some("true")
+            class="c-timepicker-wrap"
             data-empty=move || total().is_none().then_some("true")
             data-seconds=show_seconds.then_some("1")
-            node_ref=root_ref
         >
-            {if grid { cells } else { segments }}
+            <button
+                class="c-timepicker__trigger c-btn"
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded=move || open.get().to_string()
+                aria-label=aria_label
+                disabled=disabled
+                node_ref=trigger_ref
+                on:click=move |_| toggle()
+                on:keydown=move |ev: web_sys::KeyboardEvent| {
+                    if ev.key() == "ArrowDown" || ev.key() == "Enter" || ev.key() == " " {
+                        ev.prevent_default();
+                        open_panel();
+                    }
+                }
+            >
+                <span class="c-timepicker__icon">
+                    <Icon name=IconName::CLOCK size=14 />
+                </span>
+                <span class="c-timepicker__value">{display_text}</span>
+            </button>
+
+            <Portal>
+                {move || view! {
+                    <div
+                        class="c-timepicker__wheel-panel"
+                        role="dialog"
+                        aria-modal="false"
+                        aria-label=aria_label
+                        tabindex="-1"
+                        node_ref=panel_ref
+                        style=move || if open.get() {
+                            format!(
+                                "z-index:{};position:fixed;left:-10000px;top:0px;visibility:hidden",
+                                layer_z()
+                            )
+                        } else {
+                            "display:none".to_string()
+                        }
+                    >
+                        {render_wheels()}
+                        <div class="c-timepicker__wheel-foot">
+                            <button
+                                class="c-datepicker__clear"
+                                type="button"
+                                on:click=move |_| {
+                                    let now = js_sys::Date::new_0();
+                                    emit_hms(
+                                        now.get_hours(),
+                                        now.get_minutes(),
+                                        if show_seconds { now.get_seconds() } else { 0 },
+                                    );
+                                }
+                            >
+                                {move || if t().hour == "时" { "此刻" } else { "Now" }}
+                            </button>
+                            <button
+                                class="c-timepicker__done"
+                                type="button"
+                                on:click=move |_| close()
+                            >
+                                {move || t().close}
+                            </button>
+                        </div>
+                    </div>
+                }}
+            </Portal>
         </div>
     }
+    .into_any()
 }
 
 /* ==========================================================================
