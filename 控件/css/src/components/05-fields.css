@@ -53,7 +53,8 @@
   color: var(--text-tertiary);
 }
 
-.c-field__icon {
+.c-field__icon,
+.c-field__clear {
   color: var(--text-tertiary);
   flex: none;
 }
@@ -63,14 +64,14 @@
   height: var(--ctl-h, 28px);
   border-radius: var(--ctl-r, var(--r-sm));
   padding: 0 var(--ctl-pad, var(--s-4));
-  width: 180px;
+  width: var(--field-w, 180px);
   transition: width var(--dur-3) var(--ease-out),
     background-color var(--dur-1) var(--ease-out),
     box-shadow var(--dur-1) var(--ease-out);
 }
 
 .c-search:focus-within {
-  width: 240px;
+  width: var(--field-focus-w, 240px);
 }
 
 /* —— 校验与状态 ——

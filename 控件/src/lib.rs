@@ -117,8 +117,8 @@ pub mod prelude {
     };
     pub use crate::layout::surfaces::{Card, Divider, Row, SectionTitle};
     pub use crate::layout::toolbar::{
-        Capsule, CapsuleSize, NavPair, Toolbar, ToolbarChrome, ToolbarLead, ToolbarPills,
-        ToolbarTitle,
+        Capsule, CapsuleSize, CollapsibleCapsule, NavPair, Toolbar, ToolbarChrome, ToolbarLead,
+        ToolbarPills, ToolbarTitle,
     };
 }
 

@@ -3,7 +3,15 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: glass-design-ci-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'release' || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   glass-design:
@@ -12,18 +20,46 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: 安装 Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: 校验跨平台设计令牌未漂移
+      - name: 生成并校验跨平台令牌、光学参数、玻璃贴图与 CSS
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/build-tokens.mjs
-          git diff --exit-code -- crates/glass-core/src/generated_tokens.rs macos/Sources/GlassDesign/Tokens/GeneratedTokens.swift android/glass-design/src/main/kotlin/com/glassdesign/tokens/GeneratedTokens.kt
+          node scripts/build-all.mjs
+          GENERATED_FILES=(
+            crates/glass-core/src/generated_tokens.rs
+            macos/Sources/GlassDesign/Tokens/GeneratedTokens.swift
+            android/glass-design/src/main/kotlin/com/glassdesign/tokens/GeneratedTokens.kt
+            控件/css/src/optics.css
+            控件/assets/glass-defs.svg
+            控件/css/src/components/63-glass-svg.css
+            控件/css/glass.css
+          )
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            git diff --exit-code -- "${GENERATED_FILES[@]}"
+          elif ! git diff --quiet -- "${GENERATED_FILES[@]}"; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git fetch origin main
+            if ! git diff --quiet origin/main -- "${GENERATED_FILES[@]}"; then
+              git add -- "${GENERATED_FILES[@]}"
+              git commit -m "chore: rebuild generated tokens, glass-defs.svg & glass.css [skip ci]"
+              git push origin HEAD:main
+            fi
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              TAG="${GITHUB_REF_NAME}"
+              git fetch origin main
+              git tag -f -a "${TAG}" origin/main -m "${TAG}"
+              git push origin "refs/tags/${TAG}" --force
+            fi
+          fi
 
       - name: 安装 Rust
         uses: dtolnay/rust-toolchain@stable

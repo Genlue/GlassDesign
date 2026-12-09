@@ -17,6 +17,74 @@ public enum GlassCapsuleSize: Sendable {
     }
 }
 
+/// Organic Liquid Glass capsule shape inspired by SwiftUI Liquid Glass:
+/// - 1:1 ratio: strictly a **pure geometric circle** (never a superellipse).
+/// - Elongated pill (`width > height` or `height > width`): subtly crowned fluid droplet edges
+///   (~1.2% of the minor axis) that smoothly fade to zero as the capsule contracts to 1:1.
+public struct GlassLiquidCapsuleShape: InsettableShape, Sendable {
+    public var insetAmount: CGFloat = 0
+
+    public init(insetAmount: CGFloat = 0) {
+        self.insetAmount = insetAmount
+    }
+
+    public func inset(by amount: CGFloat) -> GlassLiquidCapsuleShape {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        guard r.width > 0, r.height > 0 else { return Path() }
+
+        let minDim = min(r.width, r.height)
+        let maxDim = max(r.width, r.height)
+        // 1:1 单个圆形严禁使用超椭圆，直接返回纯圆
+        if abs(r.width - r.height) <= 0.5 {
+            return Path(ellipseIn: r)
+        }
+
+        let radius = minDim * 0.5
+        let aspectRatio = maxDim / max(minDim, 1)
+        let dropletFactor = min(max((aspectRatio - 1.15) / 0.85, 0), 1)
+        let crown = minDim * 0.012 * dropletFactor
+
+        var path = Path()
+        if r.width >= r.height {
+            let leftCenter = CGPoint(x: r.minX + radius, y: r.midY)
+            let rightCenter = CGPoint(x: r.maxX - radius, y: r.midY)
+            path.move(to: CGPoint(x: leftCenter.x, y: r.minY))
+            path.addQuadCurve(
+                to: CGPoint(x: rightCenter.x, y: r.minY),
+                control: CGPoint(x: r.midX, y: r.minY - crown)
+            )
+            path.addArc(center: rightCenter, radius: radius, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+            path.addQuadCurve(
+                to: CGPoint(x: leftCenter.x, y: r.maxY),
+                control: CGPoint(x: r.midX, y: r.maxY + crown)
+            )
+            path.addArc(center: leftCenter, radius: radius, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+        } else {
+            let topCenter = CGPoint(x: r.midX, y: r.minY + radius)
+            let bottomCenter = CGPoint(x: r.midX, y: r.maxY - radius)
+            path.move(to: CGPoint(x: r.maxX, y: topCenter.y))
+            path.addQuadCurve(
+                to: CGPoint(x: r.maxX, y: bottomCenter.y),
+                control: CGPoint(x: r.maxX + crown, y: r.midY)
+            )
+            path.addArc(center: bottomCenter, radius: radius, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+            path.addQuadCurve(
+                to: CGPoint(x: r.minX, y: topCenter.y),
+                control: CGPoint(x: r.minX - crown, y: r.midY)
+            )
+            path.addArc(center: topCenter, radius: radius, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
 /// Compact floating Liquid Glass capsule used for toolbar chrome, overlays, or stage previews.
 public struct GlassCapsule<Content: View>: View {
     private let size: GlassCapsuleSize
@@ -37,13 +105,82 @@ public struct GlassCapsule<Content: View>: View {
     }
 
     public var body: some View {
-        HStack(spacing: GlassSpacing.s4) {
+        HStack(spacing: GlassSpacing.s2) {
             content
         }
         .padding(.horizontal, GlassSpacing.s6)
         .padding(.vertical, size == .auto ? GlassSpacing.s3 : 0)
         .frame(height: size.height)
-        .glassSurface(.capsule, in: Capsule(), tint: tint, interactive: interactive)
+        .glassSurface(.capsule, in: GlassLiquidCapsuleShape(), tint: tint, interactive: interactive)
+    }
+}
+
+/// Generic collapsible Liquid Glass capsule (not limited to search).
+///
+/// - Expanded: subtly crowned liquid droplet pill hosting a leading icon and arbitrary expanded
+///   content (search field, quick actions, filters, transport controls, etc.).
+/// - Collapsed: contracts with liquid spring elasticity into a strictly **pure circle**
+///   (`GlassLiquidCapsuleShape` at 1:1, never a superellipse); tapping expands it back into a pill.
+public struct GlassCollapsibleCapsule<IconContent: View, ExpandedContent: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Binding private var isExpanded: Bool
+
+    private let collapsedSize: CGFloat
+    private let expandedHeight: CGFloat
+    private let expandedMaxWidth: CGFloat?
+    private let tint: Color?
+    private let onExpand: (() -> Void)?
+    private let icon: IconContent
+    private let expandedContent: ExpandedContent
+
+    public init(
+        isExpanded: Binding<Bool>,
+        collapsedSize: CGFloat = GlassMetrics.capsuleHeight,
+        expandedHeight: CGFloat = GlassMetrics.capsuleHeight,
+        expandedMaxWidth: CGFloat? = 320,
+        tint: Color? = nil,
+        onExpand: (() -> Void)? = nil,
+        @ViewBuilder icon: () -> IconContent,
+        @ViewBuilder expandedContent: () -> ExpandedContent
+    ) {
+        self._isExpanded = isExpanded
+        self.collapsedSize = collapsedSize
+        self.expandedHeight = expandedHeight
+        self.expandedMaxWidth = expandedMaxWidth
+        self.tint = tint
+        self.onExpand = onExpand
+        self.icon = icon()
+        self.expandedContent = expandedContent()
+    }
+
+    public var body: some View {
+        HStack(spacing: isExpanded ? GlassSpacing.s4 : 0) {
+            icon
+                .frame(width: isExpanded ? 20 : collapsedSize, height: isExpanded ? 20 : collapsedSize)
+
+            if isExpanded {
+                expandedContent
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
+            }
+        }
+        .padding(.horizontal, isExpanded ? GlassSpacing.s6 : 0)
+        .frame(
+            minWidth: collapsedSize,
+            idealWidth: isExpanded ? expandedMaxWidth : collapsedSize,
+            maxWidth: isExpanded ? expandedMaxWidth : collapsedSize,
+            minHeight: isExpanded ? expandedHeight : collapsedSize,
+            maxHeight: isExpanded ? expandedHeight : collapsedSize
+        )
+        .glassSurface(.capsule, in: GlassLiquidCapsuleShape(), tint: tint, interactive: true)
+        .contentShape(GlassLiquidCapsuleShape())
+        .onTapGesture {
+            guard !isExpanded else { return }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.72, blendDuration: 0.1)) {
+                isExpanded = true
+            }
+            onExpand?()
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.72, blendDuration: 0.1), value: isExpanded)
     }
 }
 
@@ -95,7 +232,7 @@ public struct GlassNavPair: View {
             }
             .padding(.horizontal, 4)
             .frame(height: GlassMetrics.controlHeightMd)
-            .glassSurface(.capsule, in: Capsule(), interactive: true)
+            .glassSurface(.capsule, in: GlassLiquidCapsuleShape(), interactive: true)
         }
     }
 }

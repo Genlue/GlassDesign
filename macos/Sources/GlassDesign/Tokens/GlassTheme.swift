@@ -164,6 +164,7 @@ public struct GlassThemeRoot<Content: View>: View {
             .environment(\.glassTheme, theme)
             .preferredColorScheme(theme.resolvedColorScheme)
             .tint(theme.colors.accent)
+            .accentColor(theme.colors.accent)
             .onAppear {
                 syncEnvironment()
                 applyPlatformAppearance()

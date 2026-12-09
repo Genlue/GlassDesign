@@ -114,7 +114,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--s-2);
   /* 高度就是正圆胶囊的直径：--chrome-btn-w 直接引用它 */
   height: var(--capsule-h, 34px);
   padding: 0 3px;
@@ -382,14 +382,150 @@
   box-shadow: inset 0 0 0 1px var(--accent-ring);
 }
 
-.c-capsule[data-size] .c-search {
+/* 胶囊内输入框/搜索框自适应容器宽度：禁止聚焦撑爆胶囊，包装 div 自动弹性填满 */
+.c-capsule .c-search,
+.c-capsule .c-field {
   width: 100%;
   max-width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.c-capsule .c-search:focus-within {
+  width: 100%;
+}
+
+.c-capsule > div:has(> .c-search, > .c-field) {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+/* 胶囊内文字槽位保持舒适左右留白，绝不紧贴边缘 */
+.c-capsule__text {
+  padding: 0 var(--s-4);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  color: var(--text-glass-1);
+  white-space: nowrap;
 }
 
 .c-capsule .c-select,
 .c-capsule .c-combobox {
   min-width: 0;
   max-width: 100%;
+}
+
+/* 胶囊液态分组（支持分裂/融合间距弹性过渡） */
+.c-capsule-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
+  transition: gap var(--dur-liquid) var(--ease-liquid-morph);
+}
+
+.c-capsule-group[data-merged="1"] {
+  gap: 0;
+}
+
+/* --------------------------------------------------------------------------
+   通用可展开/收缩液态玻璃胶囊（.c-collapsible-capsule）
+   —— 收起态严格为 1:1 纯圆形（严禁超椭圆），展开/收缩附带液滴表面张力弹性形变。
+   -------------------------------------------------------------------------- */
+@keyframes gd-liquid-expand {
+  0% { transform: scale(0.96, 1.03); }
+  55% { transform: scale(1.028, 0.978); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes gd-liquid-collapse {
+  0% { transform: scale(1.02, 0.985); }
+  55% { transform: scale(0.965, 1.028); }
+  100% { transform: scale(1, 1); }
+}
+
+.c-collapsible-capsule {
+  --collapsible-expanded-w: 240px;
+  min-width: var(--capsule-h, 34px);
+  max-width: var(--collapsible-expanded-w);
+  width: var(--collapsible-expanded-w);
+  padding: 0 3px;
+  gap: var(--s-2);
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  corner-shape: var(--corner-round, round);
+  transform-origin: center right;
+  transition:
+    width var(--dur-liquid) var(--ease-liquid-morph),
+    padding var(--dur-liquid) var(--ease-liquid-morph),
+    gap var(--dur-liquid) var(--ease-liquid-morph),
+    transform var(--dur-2) var(--ease-liquid-spring);
+}
+
+.c-collapsible-capsule[data-expanded="1"] {
+  animation: gd-liquid-expand var(--dur-liquid) var(--ease-liquid-morph);
+}
+
+.c-collapsible-capsule[data-expanded="0"] {
+  width: var(--capsule-h, 34px);
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  animation: gd-liquid-collapse var(--dur-liquid) var(--ease-liquid-morph);
+}
+
+.c-collapsible-capsule[data-expanded="0"]::before {
+  --lg-rim-fade: 16px;
+}
+
+.c-collapsible-capsule__trigger {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--ctl-h, 28px);
+  height: var(--ctl-h, 28px);
+  border-radius: var(--r-pill);
+  corner-shape: var(--corner-round, round);
+  color: var(--text-glass-1);
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-liquid-spring),
+    opacity var(--dur-1) var(--ease-out);
+}
+
+.c-collapsible-capsule[data-expanded="0"] > .c-collapsible-capsule__trigger {
+  width: var(--capsule-h, 34px);
+  height: var(--capsule-h, 34px);
+}
+
+.c-collapsible-capsule__trigger:hover {
+  background: var(--surface-hover);
+}
+
+.c-collapsible-capsule__trigger:active {
+  transform: scale(0.92);
+}
+
+.c-collapsible-capsule__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  opacity: 1;
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    transform var(--dur-liquid) var(--ease-liquid-morph);
+}
+
+.c-collapsible-capsule[data-expanded="0"] > .c-collapsible-capsule__body {
+  flex: 0 0 0;
+  width: 0;
+  opacity: 0;
+  transform: scaleX(0.92);
+  pointer-events: none;
+  overflow: hidden;
 }
 

@@ -15,7 +15,7 @@ pub fn SearchField(
     #[prop(optional)] on_input: Option<Callback<String>>,
 ) -> impl IntoView {
     let input_ref = NodeRef::<html::Input>::new();
-    let width = if width == 0 { 180 } else { width };
+    let width_style = (width > 0).then(|| format!("--field-w:{width}px"));
     let placeholder = if placeholder.is_empty() {
         "搜索".to_string()
     } else {
@@ -36,7 +36,7 @@ pub fn SearchField(
     };
 
     view! {
-        <div class="c-field c-search" style=format!("width:{width}px")>
+        <div class="c-field c-search" style=width_style>
             <span class="c-field__icon"><Icon name=IconName::SEARCH size=14 /></span>
             <input
                 class="c-field__input selectable"
@@ -68,11 +68,10 @@ pub fn SearchField(
             />
             <Show when=has_value>
                 <button
-                    class="c-iconbtn c-iconbtn--sm"
+                    class="c-iconbtn c-iconbtn--sm c-field__clear"
                     type="button"
                     aria-label="清除"
                     disabled=is_disabled
-                    style="color:var(--text-tertiary)"
                     on:click=move |_| {
                         if is_disabled() { return; }
                         if let Some(cb) = on_input { cb.run(String::new()); }

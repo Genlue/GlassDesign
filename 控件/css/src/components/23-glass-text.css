@@ -14,9 +14,40 @@
 .l-nav,
 .l-sidebar,
 .c-topbar {
+  --text-primary: var(--text-glass-1);
   --text-secondary: var(--text-glass-2);
   --text-tertiary: var(--text-glass-3);
   --text-quaternary: var(--text-glass-4);
+}
+
+/* 显式玻璃表面明暗反色契约：当胶囊/浮层叠在深色封面图或亮色舞台上时，
+   自动切到高对比前景与适配涂层，避免“黑字压暗图”或“白字压亮底”。 */
+[data-glass-tone="dark"] {
+  color-scheme: dark;
+  --glass-rgb: 58 58 63;
+  --text-glass-1: #f7f7f9;
+  --text-glass-2: rgb(240 240 246 / 0.90);
+  --text-glass-3: rgb(240 240 246 / 0.76);
+  --text-glass-4: rgb(240 240 246 / 0.62);
+  --text-primary: var(--text-glass-1);
+  --text-secondary: var(--text-glass-2);
+  --text-tertiary: var(--text-glass-3);
+  --text-quaternary: var(--text-glass-4);
+  --surface-hover: rgb(255 255 255 / 0.10);
+}
+
+[data-glass-tone="light"] {
+  color-scheme: light;
+  --glass-rgb: 226 228 234;
+  --text-glass-1: #1d1d1f;
+  --text-glass-2: #45454a;
+  --text-glass-3: #55555a;
+  --text-glass-4: #6a6a70;
+  --text-primary: var(--text-glass-1);
+  --text-secondary: var(--text-glass-2);
+  --text-tertiary: var(--text-glass-3);
+  --text-quaternary: var(--text-glass-4);
+  --surface-hover: rgb(0 0 0 / 0.05);
 }
 
 .c-capsule .c-subtitle,
@@ -41,8 +72,9 @@
   color: var(--text-glass-4);
 }
 
-/* 胶囊与顶栏内的图标/文字统一走高对比 --text-glass-1，避免浅灰发虚 */
+/* 胶囊与顶栏内的图标/文字/输入统一走高对比 --text-glass-1，避免浅灰发虚 */
 .c-capsule,
+.c-capsule .c-field__input,
 .c-capsule > .c-iconbtn,
 .c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn,
 .c-capsule .c-navpair__btn,

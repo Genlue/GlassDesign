@@ -204,8 +204,11 @@ fun GlassCapsule(
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalToolbarCapsuleMode provides true) {
+            content()
+        }
+    }
 }
 
 @Composable
@@ -365,10 +368,12 @@ fun GlassTopVeil(
                         val downH = ((size.height + samplePadPx * 2f) * blurScale).roundToInt().coerceAtLeast(1)
                         val drawDensity = this
                         val backdropRef = crystalBackdrop
+                        val edgeFillColor = colors.wallpaperStops.firstOrNull() ?: colors.surfaceWindow
                         veilLayer.record(IntSize(downW, downH)) {
                             val prev = drawContext.density
                             drawContext.density = drawDensity
                             try {
+                                drawRect(edgeFillColor)
                                 drawContext.transform.scale(blurScale, blurScale, Offset.Zero)
                                 with(backdropRef) {
                                     drawSourceAt(dstCoords, samplePadPx)
@@ -427,9 +432,8 @@ fun GlassFloatingCapsule(
         remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
     }
     val tint = if (crystalBackdrop != null) {
-        // Subtle contrast veil so floating topbar capsules separate crisply from GlassTopVeil:
-        // gently cool-gray in light mode, gently lifted/lighter in dark mode.
-        if (isDark) Color(0xFF3E424E).copy(alpha = 0.36f) else Color(0xFFE3E6EE).copy(alpha = 0.44f)
+        // 统一从 GlassTheme.colors.glassRgb 语义令牌派生涂层，不再硬编码字面色值
+        colors.glassRgb.copy(alpha = if (isDark) 0.34f else 0.40f)
     } else {
         colors.surfaceControlSolid.copy(alpha = 0.90f)
     }

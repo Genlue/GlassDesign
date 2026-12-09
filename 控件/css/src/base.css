@@ -65,13 +65,17 @@
     corner-shape: var(--corner-shape, superellipse(1.15));
   }
 
-  /* 圆形按钮、药丸胶囊与全圆控件强制使用纯圆角 */
+  /* 单个圆形、圆形按钮、药丸胶囊与全圆控件严禁使用超椭圆，强制使用纯圆角 */
   .c-capsule,
   .c-capsule::before,
   .c-capsule--round,
   .c-capsule--round::before,
   .c-capsule--circle,
   .c-capsule--circle::before,
+  .c-collapsible-capsule,
+  .c-collapsible-capsule::before,
+  .c-collapsible-capsule__trigger,
+  .c-avatar:not(.c-avatar--square),
   .c-toast,
   .c-toast::before,
   .c-dock__pill,

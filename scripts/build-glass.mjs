@@ -80,8 +80,8 @@ const SHAPES = [
   { id: 'menu-240x200', surface: 'menu', w: 240, h: 200, r: 17, css: '.c-menu[data-glass="menu-240x200"]', blur: 'var(--m-popover-blur)', tier: true },
   { id: 'menu-240x280', surface: 'menu', w: 240, h: 280, r: 17, css: '.c-menu[data-glass="menu-240x280"]', blur: 'var(--m-popover-blur)', tier: true },
 
-  // 流程层：r 对齐 --r-window (28px @ superellipse 1.15)
-  { id: 'sheet-520x360', surface: 'sheet', w: 520, h: 360, r: 28, css: '.c-sheet[data-glass="sheet-520x360"]', blur: 'var(--m-sheet-blur)', tier: true, unclamp: true },
+  // 流程层：r 对齐 --r-window (22px @ superellipse 1.15)
+  { id: 'sheet-520x360', surface: 'sheet', w: 520, h: 360, r: 22, css: '.c-sheet[data-glass="sheet-520x360"]', blur: 'var(--m-sheet-blur)', tier: true, unclamp: true },
 
   // 提示条：320×34 药丸保持纯圆角
   { id: 'toast-320x34', surface: 'toast', w: 320, h: 34, r: 17, cornerK: 1.0, css: '.c-toast[data-glass="toast-320x34"]', blur: 'var(--m-popover-blur)', blurK: 0.35, tier: true },

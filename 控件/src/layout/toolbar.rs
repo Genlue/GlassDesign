@@ -161,3 +161,64 @@ pub fn NavPair(
         </Capsule>
     }
 }
+
+/// 通用可展开/收缩液态玻璃胶囊（不限于搜索，可承载快捷操作、筛选条、搜索栏、播控等任意内容）。
+///
+/// - **收起态**（`expanded == false`）：严格收缩为 1:1 **纯圆形**悬浮胶囊（严禁超椭圆），仅展示主图标；点击即请求展开。
+/// - **展开态**（`expanded == true`）：平滑展开为圆角药丸胶囊，展示主图标与 `children` 内容。
+#[component]
+pub fn CollapsibleCapsule(
+    /// 受控展开状态；`false` 为纯圆收起态，`true` 为胶囊展开态。
+    #[prop(into)]
+    expanded: Signal<bool>,
+    /// 图标名称（收起与展开态均显示在最左侧/正中）。
+    icon: IconName,
+    /// 展开态展示的任意子内容（输入框、按钮组、标签、筛选器等）。
+    children: Children,
+    /// 点击收起态正圆（或触发切换）时的回调，传入目标展开态 `bool`。
+    #[prop(optional)]
+    on_toggle: Option<Callback<bool>>,
+    /// 收起态按钮无障碍标签。
+    #[prop(into, optional)]
+    toggle_label: String,
+    /// 额外类名。
+    #[prop(into, optional)]
+    class: String,
+) -> impl IntoView {
+    let label = if toggle_label.is_empty() {
+        "展开".to_string()
+    } else {
+        toggle_label
+    };
+    let cls = if class.is_empty() {
+        "c-capsule c-collapsible-capsule".to_string()
+    } else {
+        format!("c-capsule c-collapsible-capsule {class}")
+    };
+
+    view! {
+        <div
+            class=cls
+            data-expanded=move || if expanded.get() { "1" } else { "0" }
+            data-tauri-drag-region="false"
+        >
+            <button
+                type="button"
+                class="c-collapsible-capsule__trigger"
+                aria-expanded=move || if expanded.get() { "true" } else { "false" }
+                aria-label=label.clone()
+                title=label
+                on:click=move |_| {
+                    if let Some(cb) = on_toggle {
+                        cb.run(!expanded.get_untracked());
+                    }
+                }
+            >
+                <Icon name=icon size=17 />
+            </button>
+            <div class="c-collapsible-capsule__body">
+                {children()}
+            </div>
+        </div>
+    }
+}

@@ -266,7 +266,9 @@ export function glassField(shape, cx, cy, out = [0, 0, 0, 0]) {
   return superellipseRectField(cx, cy, shape.hw, shape.hh, shape.rx, shape.ry, shape.cornerK, out);
 }
 
-/** 位移用的方向场：多边形走最近边法线，圆角矩形走膨胀超椭圆/圆角 */
+/** 位移用的方向场：多边形走最近边法线，圆角矩形走膨胀超椭圆/圆角；
+ *  长条胶囊（w > h * 1.25 且 cornerK ≈ 1.0）在上下长边引入极轻微水滴表面张力法线偏转，
+ *  让静态贴图折射同样具备 SwiftUI 式的微凸液滴充盈感，同时 1:1 单圆严格保持纯圆。 */
 export function glassGradient(shape, cx, cy, out = [0, 0]) {
   if (shape.isPolygon) {
     const f = polygonField(cx, cy, shape.verts, [0, 0, 0, 0]);
@@ -276,8 +278,18 @@ export function glassGradient(shape, cx, cy, out = [0, 0]) {
   }
   if (Math.abs(shape.cornerK - 1) <= 1e-4 && Math.abs(shape.rx - shape.ry) <= 1e-4) {
     const g = gradSdRoundedRect(cx, cy, shape.hw, shape.hh, shape.gradRadius);
-    out[0] = g[0];
-    out[1] = g[1];
+    let gx = g[0];
+    let gy = g[1];
+    if (shape.w > shape.h * 1.25 && shape.hw > G_EPS) {
+      // 沿长边方向叠加极轻的径向张力分量（峰值 0.045），使折射光线呈现微弧液滴感
+      const nx = cx / shape.hw;
+      gx += nx * 0.045 * Math.abs(gy);
+      const len = Math.hypot(gx, gy) || 1;
+      gx /= len;
+      gy /= len;
+    }
+    out[0] = gx;
+    out[1] = gy;
     return out;
   }
   const f = superellipseRectField(cx, cy, shape.hw, shape.hh, shape.gradRx, shape.gradRy, shape.cornerK, [0, 0, 0, 0]);

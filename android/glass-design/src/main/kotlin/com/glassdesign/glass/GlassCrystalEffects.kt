@@ -67,8 +67,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -297,6 +299,11 @@ fun Modifier.recordCrystalBackdropOnly(
 /**
  * Continuous LiquidTab / MIUIX squircle path producing smooth optical corner transitions
  * with optional independent per-corner radii.
+ *
+ * GlassDesign pure-circle invariant: any 1:1 full-radius shape (e.g. collapsed collapsible
+ * capsule, circular icon button, circular orb) MUST render as a mathematically pure circle
+ * rather than a superellipse. Morphing pills smoothly fade squircle smoothing to 0 as their
+ * aspect ratio approaches 1:1 so collapse/expand transitions remain seamless.
  */
 fun Path.addBottomBarSquircle(
     width: Float,
@@ -309,10 +316,35 @@ fun Path.addBottomBarSquircle(
     offsetX: Float = 0f,
     offsetY: Float = 0f,
 ) {
+    if (width <= 0f || height <= 0f) return
     val maxR = min(width, height) * 0.5f
-    val strength = smoothing.coerceIn(0f, 1f)
+    val allFullRadius =
+        maxR > 0f &&
+            topLeftRadius >= maxR - 0.5f &&
+            topRightRadius >= maxR - 0.5f &&
+            bottomRightRadius >= maxR - 0.5f &&
+            bottomLeftRadius >= maxR - 0.5f
+
+    // 单个圆形（1:1 全圆角）严禁使用超椭圆，必须绘制几何纯圆
+    if (allFullRadius && abs(width - height) <= 0.5f) {
+        addOval(Rect(offsetX, offsetY, offsetX + width, offsetY + height))
+        return
+    }
+
+    // 胶囊收缩为正圆的过渡区间（aspectRatio ∈ [1.0, 1.35]）平滑衰减超椭圆曲率，避免形态跳变
+    val rawStrength = smoothing.coerceIn(0f, 1f)
+    val strength = if (allFullRadius) {
+        val minDim = min(width, height).coerceAtLeast(1f)
+        val aspectRatio = max(width, height) / minDim
+        val morphFactor = ((aspectRatio - 1f) / 0.35f).coerceIn(0f, 1f)
+        rawStrength * morphFactor
+    } else {
+        rawStrength
+    }
+
     val factor = 1f + 0.2f * strength
-    val controlRatio = 0.448f - 0.182f * strength
+    // 标准 90° 圆弧的三次贝塞尔控制点比例为 1 - 4/3 * (sqrt(2) - 1) ≈ 0.447715
+    val controlRatio = 0.447715f - 0.181715f * strength
 
     val tl = (topLeftRadius * factor).coerceIn(0f, maxR)
     val tr = (topRightRadius * factor).coerceIn(0f, maxR)
@@ -329,8 +361,23 @@ fun Path.addBottomBarSquircle(
     val brCtrl = br * controlRatio
     val blCtrl = bl * controlRatio
 
+    // 长条胶囊（模仿 SwiftUI Liquid Glass）：上下长边带极轻微有机水滴微凸（~1.2% 短边），
+    // 随长宽比逼近 1:1 平滑归零，确保单圆纯圆、长胶囊流畅饱满不死板。
+    val isHorizontalPill = allFullRadius && width > height + 1f
+    val isVerticalPill = allFullRadius && height > width + 1f
+    val minDim = min(width, height).coerceAtLeast(1f)
+    val aspectRatio = max(width, height) / minDim
+    val dropletFactor = ((aspectRatio - 1.15f) / 0.85f).coerceIn(0f, 1f)
+    val crownH = if (isHorizontalPill) minDim * 0.012f * dropletFactor else 0f
+    val crownV = if (isVerticalPill) minDim * 0.012f * dropletFactor else 0f
+
     moveTo(offsetX + tl, offsetY)
-    lineTo(offsetX + width - tr, offsetY)
+    if (crownH > 0.05f && width - tl - tr > 2f) {
+        val midX = offsetX + width * 0.5f
+        quadraticTo(midX, offsetY - crownH, offsetX + width - tr, offsetY)
+    } else {
+        lineTo(offsetX + width - tr, offsetY)
+    }
     if (tr > 0f) {
         cubicTo(
             offsetX + width - trCtrl, offsetY,
@@ -338,7 +385,12 @@ fun Path.addBottomBarSquircle(
             offsetX + width, offsetY + tr,
         )
     }
-    lineTo(offsetX + width, offsetY + height - br)
+    if (crownV > 0.05f && height - tr - br > 2f) {
+        val midY = offsetY + height * 0.5f
+        quadraticTo(offsetX + width + crownV, midY, offsetX + width, offsetY + height - br)
+    } else {
+        lineTo(offsetX + width, offsetY + height - br)
+    }
     if (br > 0f) {
         cubicTo(
             offsetX + width, offsetY + height - brCtrl,
@@ -346,7 +398,12 @@ fun Path.addBottomBarSquircle(
             offsetX + width - br, offsetY + height,
         )
     }
-    lineTo(offsetX + bl, offsetY + height)
+    if (crownH > 0.05f && width - bl - br > 2f) {
+        val midX = offsetX + width * 0.5f
+        quadraticTo(midX, offsetY + height + crownH, offsetX + bl, offsetY + height)
+    } else {
+        lineTo(offsetX + bl, offsetY + height)
+    }
     if (bl > 0f) {
         cubicTo(
             offsetX + blCtrl, offsetY + height,
@@ -354,7 +411,12 @@ fun Path.addBottomBarSquircle(
             offsetX, offsetY + height - bl,
         )
     }
-    lineTo(offsetX, offsetY + tl)
+    if (crownV > 0.05f && height - tl - bl > 2f) {
+        val midY = offsetY + height * 0.5f
+        quadraticTo(offsetX - crownV, midY, offsetX, offsetY + tl)
+    } else {
+        lineTo(offsetX, offsetY + tl)
+    }
     if (tl > 0f) {
         cubicTo(
             offsetX, offsetY + tlCtrl,
@@ -413,20 +475,41 @@ class BottomBarSquircleShape(
         bottomEnd: Float,
         bottomStart: Float,
         layoutDirection: LayoutDirection,
-    ): Outline = Outline.Generic(
-        Path().apply {
-            val isLtr = layoutDirection == LayoutDirection.Ltr
-            addBottomBarSquircle(
-                width = size.width,
-                height = size.height,
-                topLeftRadius = if (isLtr) topStart else topEnd,
-                topRightRadius = if (isLtr) topEnd else topStart,
-                bottomRightRadius = if (isLtr) bottomEnd else bottomStart,
-                bottomLeftRadius = if (isLtr) bottomStart else bottomEnd,
-                smoothing = smoothing,
+    ): Outline {
+        val maxR = min(size.width, size.height) * 0.5f
+        val allFullRadius =
+            maxR > 0f &&
+                topStart >= maxR - 0.5f &&
+                topEnd >= maxR - 0.5f &&
+                bottomEnd >= maxR - 0.5f &&
+                bottomStart >= maxR - 0.5f
+        // 单个 1:1 圆形严禁使用超椭圆，直接输出标准纯圆 Outline.Rounded
+        if (allFullRadius && abs(size.width - size.height) <= 0.5f) {
+            return Outline.Rounded(
+                RoundRect(
+                    left = 0f,
+                    top = 0f,
+                    right = size.width,
+                    bottom = size.height,
+                    cornerRadius = CornerRadius(maxR, maxR),
+                ),
             )
-        },
-    )
+        }
+        return Outline.Generic(
+            Path().apply {
+                val isLtr = layoutDirection == LayoutDirection.Ltr
+                addBottomBarSquircle(
+                    width = size.width,
+                    height = size.height,
+                    topLeftRadius = if (isLtr) topStart else topEnd,
+                    topRightRadius = if (isLtr) topEnd else topStart,
+                    bottomRightRadius = if (isLtr) bottomEnd else bottomStart,
+                    bottomLeftRadius = if (isLtr) bottomStart else bottomEnd,
+                    smoothing = smoothing,
+                )
+            },
+        )
+    }
 
     override fun copy(
         topStart: CornerSize,
@@ -909,7 +992,7 @@ fun Modifier.liquidGlass(
     depthEffect: Float = 0.32f,
     chromaticAberration: Float = 0.32f,
     innerGlowAlpha: Float = 1f,
-    livePositionTracking: Boolean = false,
+    livePositionTracking: Boolean = true,
 ): Modifier = composed {
     val activeBackdrop = backdrop ?: LocalCrystalBackdrop.current
     val colors = GlassTheme.colors
@@ -929,9 +1012,12 @@ fun Modifier.liquidGlass(
         null
     }
     var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    // Value-typed root position state (opt-in for sliding overlays like GlassDrawer so
-    // scrolling in-page cards do not trigger redundant per-frame draw invalidations).
+    // Value-typed root position state so moving/scrolling glass surfaces (e.g., LazyRow chips,
+    // horizontalScroll capsules, sliding GlassDrawer) invalidate drawWithContent and resample
+    // the backdrop at their updated coordinates. Stationary surfaces incur zero extra invalidations
+    // because Compose MutableState ignores equal Offset writes.
     var positionInRoot by remember { mutableStateOf(Offset.Zero) }
+    val edgeFillColor = colors.wallpaperStops.firstOrNull() ?: colors.surfaceWindow
     val outlineCache = remember { CachedCrystalOutline() }
 
     val useDispersion = chromaticAberration > 0f
@@ -1031,6 +1117,9 @@ fun Modifier.liquidGlass(
                         val prevDensity = drawContext.density
                         drawContext.density = drawDensity
                         try {
+                            // Pre-fill padded sample canvas with theme backdrop color so capsules
+                            // scrolling past screen/backdrop edges never refract transparent void.
+                            drawRect(edgeFillColor)
                             with(activeBackdrop) {
                                 drawSourceAt(dstCoords, samplePadPx)
                             }

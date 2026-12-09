@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -68,6 +69,8 @@ import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.tokens.GlassGeneratedTokens
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * State controller for [GlassCollapsibleCapsule] and [GlassCollapsibleSearchBar].
@@ -217,11 +220,11 @@ fun BindCollapsibleCapsuleToLazyList(
 }
 
 /**
- * Smart scroll-driven morphing Liquid Glass capsule inspired by LiquidTab:
- * - Expanded: floating continuous-squircle pill bar hosting an icon, main content (e.g. search
- *   input or quick actions), and optional trailing controls.
- * - Collapsed: smoothly contracts with spring physics into a floating circular glass orb showing
- *   only the primary icon; tapping the orb immediately expands it back into a pill.
+ * Generic scroll-driven morphing Liquid Glass collapsible capsule (not limited to search):
+ * - Expanded: floating capsule pill hosting a leading icon, arbitrary main content (e.g. search
+ *   input, quick actions, mini player controls, filter bar), and optional trailing controls.
+ * - Collapsed: smoothly contracts with spring physics into a strictly **pure circle** (never a
+ *   superellipse) showing only the primary icon; tapping immediately expands it back into a pill.
  */
 @Composable
 fun GlassCollapsibleCapsule(
@@ -250,18 +253,26 @@ fun GlassCollapsibleCapsule(
         colors.surfaceControlSolid.copy(alpha = 0.92f)
     }
 
+    // 液滴弹性伸缩弹簧：轻微过冲 + 表面张力拉伸回弹
     val morphSpring = remember {
-        spring<Dp>(dampingRatio = 0.72f, stiffness = 360f)
+        spring<Dp>(dampingRatio = 0.66f, stiffness = 340f)
     }
     val alphaSpring = remember {
-        spring<Float>(dampingRatio = 0.82f, stiffness = 420f)
+        spring<Float>(dampingRatio = 0.78f, stiffness = 400f)
     }
 
+    val morphProgress by animateFloatAsState(
+        targetValue = if (state.expanded) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.66f, stiffness = 340f),
+        label = "collapsibleCapsuleMorphProgress",
+    )
     val contentAlpha by animateFloatAsState(
         targetValue = if (state.expanded) 1f else 0f,
         animationSpec = alphaSpring,
         label = "collapsibleCapsuleContentAlpha",
     )
+    // 展开/收缩中段产生微妙的液滴表面张力拉伸（横向微拉、纵向微收），起止精确回归 1.0
+    val liquidPulse = sin(morphProgress.coerceIn(0f, 1f) * PI).toFloat()
 
     val glassMod = if (backdrop != null) {
         Modifier.liquidGlass(
@@ -321,6 +332,10 @@ fun GlassCollapsibleCapsule(
             modifier = Modifier
                 .width(animatedWidth)
                 .height(animatedHeight)
+                .graphicsLayer {
+                    scaleX = 1f + liquidPulse * 0.032f
+                    scaleY = 1f - liquidPulse * 0.024f
+                }
                 .shadow(
                     elevation = 10.dp,
                     shape = shape,
@@ -338,6 +353,7 @@ fun GlassCollapsibleCapsule(
                 .then(collapsedClickMod),
             contentAlignment = Alignment.CenterStart,
         ) {
+            CompositionLocalProvider(LocalToolbarCapsuleMode provides true) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -374,6 +390,7 @@ fun GlassCollapsibleCapsule(
                         }
                     }
                 }
+            }
             }
         }
     }
