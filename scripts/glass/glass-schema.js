@@ -54,9 +54,9 @@ export const GLASS_SURFACE_DEFAULTS = Object.freeze({
   }),
   capsule: Object.freeze({
     band: 22, amount: 20, depth: 0.76, dispersion: 0, coating: 0.14, vibrancy: 2.00,
-    strokeAlpha: 0.38, strokeHalf: 0.68, strokeFeather: 0.28,
-    sheen: 0.08, sheenDepth: 4.5, darkWidth: 0.45, darkAlpha: 0.16,
-    cornerK: 1.0, blurK: 0.42, bloom: 0.18,
+    strokeAlpha: 0.24, strokeHalf: 0.45, strokeFeather: 0.20,
+    sheen: 0.025, sheenDepth: 3.0, darkWidth: 0.45, darkAlpha: 0.16,
+    hlBottom: 0.78, cornerK: 1.0, blurK: 0.42, bloom: 0.14,
   }),
   menu: Object.freeze({
     band: 28, amount: 20, depth: 0.68, dispersion: 0.26, coating: 0.32, vibrancy: 1.80,

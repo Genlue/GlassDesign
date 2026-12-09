@@ -48,37 +48,39 @@ public struct GlassLiquidCapsuleShape: InsettableShape, Sendable {
         let radius = minDim * 0.5
         let aspectRatio = maxDim / max(minDim, 1)
         let dropletFactor = min(max((aspectRatio - 1.15) / 0.85, 0), 1)
-        let crown = minDim * 0.012 * dropletFactor
+        // 水滴鼓起严格落在 rect 内部（中点恰好贴齐 r.minY/r.maxY，绝不被裁平），34pt 高度约 1.4pt 肉眼可见微弧
+        let peak = minDim * 0.042 * dropletFactor
+        let endRadius = max(radius - peak, 1)
 
         var path = Path()
         if r.width >= r.height {
-            let leftCenter = CGPoint(x: r.minX + radius, y: r.midY)
-            let rightCenter = CGPoint(x: r.maxX - radius, y: r.midY)
-            path.move(to: CGPoint(x: leftCenter.x, y: r.minY))
+            let leftCenter = CGPoint(x: r.minX + endRadius, y: r.midY)
+            let rightCenter = CGPoint(x: r.maxX - endRadius, y: r.midY)
+            path.move(to: CGPoint(x: leftCenter.x, y: r.minY + peak))
             path.addQuadCurve(
-                to: CGPoint(x: rightCenter.x, y: r.minY),
-                control: CGPoint(x: r.midX, y: r.minY - crown)
+                to: CGPoint(x: rightCenter.x, y: r.minY + peak),
+                control: CGPoint(x: r.midX, y: r.minY - peak)
             )
-            path.addArc(center: rightCenter, radius: radius, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+            path.addArc(center: rightCenter, radius: endRadius, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
             path.addQuadCurve(
-                to: CGPoint(x: leftCenter.x, y: r.maxY),
-                control: CGPoint(x: r.midX, y: r.maxY + crown)
+                to: CGPoint(x: leftCenter.x, y: r.maxY - peak),
+                control: CGPoint(x: r.midX, y: r.maxY + peak)
             )
-            path.addArc(center: leftCenter, radius: radius, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+            path.addArc(center: leftCenter, radius: endRadius, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
         } else {
-            let topCenter = CGPoint(x: r.midX, y: r.minY + radius)
-            let bottomCenter = CGPoint(x: r.midX, y: r.maxY - radius)
-            path.move(to: CGPoint(x: r.maxX, y: topCenter.y))
+            let topCenter = CGPoint(x: r.midX, y: r.minY + endRadius)
+            let bottomCenter = CGPoint(x: r.midX, y: r.maxY - endRadius)
+            path.move(to: CGPoint(x: r.maxX - peak, y: topCenter.y))
             path.addQuadCurve(
-                to: CGPoint(x: r.maxX, y: bottomCenter.y),
-                control: CGPoint(x: r.maxX + crown, y: r.midY)
+                to: CGPoint(x: r.maxX - peak, y: bottomCenter.y),
+                control: CGPoint(x: r.maxX + peak, y: r.midY)
             )
-            path.addArc(center: bottomCenter, radius: radius, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+            path.addArc(center: bottomCenter, radius: endRadius, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
             path.addQuadCurve(
-                to: CGPoint(x: r.minX, y: topCenter.y),
-                control: CGPoint(x: r.minX - crown, y: r.midY)
+                to: CGPoint(x: r.minX + peak, y: topCenter.y),
+                control: CGPoint(x: r.minX - peak, y: r.midY)
             )
-            path.addArc(center: topCenter, radius: radius, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+            path.addArc(center: topCenter, radius: endRadius, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
         }
         path.closeSubpath()
         return path

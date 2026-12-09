@@ -9,7 +9,8 @@
    前三条共用同一份不透明表面；第 4 条不写 !important，允许后续覆写。
    ========================================================================== */
 
-:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill) {
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-glass-chrome, .c-glass-panel, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill),
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *).c-capsule::before {
   background: var(--surface-elevated) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -37,7 +38,8 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill),
+  .c-capsule::before {
     background: var(--surface-elevated) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
@@ -61,7 +63,8 @@
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill),
+  .c-capsule::before {
     background: var(--surface-elevated);
   }
   .l-app > .l-nav {

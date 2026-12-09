@@ -97,22 +97,33 @@ function buildOne(s) {
   const shape = shapeMod.resolveGlassShape({ w: s.w, h: s.h, radius: s.r, cornerK: p.cornerK });
 
   const [dw, dh] = optics.glassMapSize(shape, MAX_DMAP);
-  const [hw, hh] = optics.glassMapSize(shape, MAX_HMAP);
-
   const dmap = optics.glassDisplacementField(shape, p, dw, dh);
-  const hmap = optics.glassHighlightField(shape, p, hw, hh);
   const dUri = `data:image/png;base64,${encodePng(dw, dh, dmap).toString('base64')}`;
-  const hUri = `data:image/png;base64,${encodePng(hw, hh, hmap).toString('base64')}`;
   const scale = optics.glassDisplacementScale(p.amount, p.band);
 
-  const filter = `<filter id="gd-glass-${s.id}" x="0" y="0" width="${s.w}" height="${s.h}" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+  // 胶囊高光完全归 CSS 单一真相源管理，SVG 仅负责边缘液态折射（去除高光贴图冗余，杜绝双轨外观分裂）
+  const refractionOnly = s.surface === 'capsule';
+  let hw = 0;
+  let hh = 0;
+  let filter;
+  if (refractionOnly) {
+    filter = `<filter id="gd-glass-${s.id}" x="0" y="0" width="${s.w}" height="${s.h}" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+  <feImage href="${dUri}" result="dmap" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
+  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scale.toFixed(3)}"/>
+</filter>`;
+  } else {
+    [hw, hh] = optics.glassMapSize(shape, MAX_HMAP);
+    const hmap = optics.glassHighlightField(shape, p, hw, hh);
+    const hUri = `data:image/png;base64,${encodePng(hw, hh, hmap).toString('base64')}`;
+    filter = `<filter id="gd-glass-${s.id}" x="0" y="0" width="${s.w}" height="${s.h}" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
   <feImage href="${dUri}" result="dmap" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
   <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scale.toFixed(3)}" result="lens"/>
   <feImage href="${hUri}" result="hl" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
   <feComposite in="hl" in2="lens" operator="over"/>
 </filter>`;
+  }
 
-  return { ...s, cornerK: p.cornerK, mw: dw, mh: dh, hw, hh, filter, scale };
+  return { ...s, cornerK: p.cornerK, mw: dw, mh: dh, hw, hh, filter, scale, refractionOnly };
 }
 
 const built = SHAPES.map(buildOne);
@@ -148,6 +159,13 @@ ${sizing}}`;
 @supports (backdrop-filter: url(#gd-glass-capsule-34)) {
 ${built.map((b) => {
   const filter = `blur(calc(${b.blur} * var(--glass-blur-k, ${b.blurK ?? 1}))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-${b.id})`;
+  // 胶囊玻璃镜片层在 ::before 上（避免 clip-path 裁掉外投影），SVG 仅叠折射，高光完全保留给 CSS ::after
+  if (b.surface === 'capsule') {
+    return `  ${optical(b)}::before {
+    backdrop-filter: ${filter};
+    -webkit-backdrop-filter: ${filter};
+  }`;
+  }
   const keepCssLayers = b.surface === 'thumb';
   return `  ${optical(b)} {
     backdrop-filter: ${filter};

@@ -361,67 +361,80 @@ fun Path.addBottomBarSquircle(
     val brCtrl = br * controlRatio
     val blCtrl = bl * controlRatio
 
-    // 长条胶囊（模仿 SwiftUI Liquid Glass）：上下长边带极轻微有机水滴微凸（~1.2% 短边），
-    // 随长宽比逼近 1:1 平滑归零，确保单圆纯圆、长胶囊流畅饱满不死板。
+    // 长条胶囊（模仿 SwiftUI Liquid Glass）：上下长边带有机水滴微微鼓起（4.2% 短边），
+    // 严格落在包围盒内（中点恰贴顶底边，绝不被 clipPath 裁平），随长宽比逼近 1:1 平滑归零。
     val isHorizontalPill = allFullRadius && width > height + 1f
     val isVerticalPill = allFullRadius && height > width + 1f
     val minDim = min(width, height).coerceAtLeast(1f)
     val aspectRatio = max(width, height) / minDim
     val dropletFactor = ((aspectRatio - 1.15f) / 0.85f).coerceIn(0f, 1f)
-    val crownH = if (isHorizontalPill) minDim * 0.012f * dropletFactor else 0f
-    val crownV = if (isVerticalPill) minDim * 0.012f * dropletFactor else 0f
+    val peakH = if (isHorizontalPill) minDim * 0.042f * dropletFactor else 0f
+    val peakV = if (isVerticalPill) minDim * 0.042f * dropletFactor else 0f
 
-    moveTo(offsetX + tl, offsetY)
-    if (crownH > 0.05f && width - tl - tr > 2f) {
+    val topY = offsetY + peakH
+    val botY = offsetY + height - peakH
+    val leftX = offsetX + peakV
+    val rightX = offsetX + width - peakV
+    val effTl = (tl - max(peakH, peakV)).coerceAtLeast(0f)
+    val effTr = (tr - max(peakH, peakV)).coerceAtLeast(0f)
+    val effBr = (br - max(peakH, peakV)).coerceAtLeast(0f)
+    val effBl = (bl - max(peakH, peakV)).coerceAtLeast(0f)
+    val effTlCtrl = effTl * controlRatio
+    val effTrCtrl = effTr * controlRatio
+    val effBrCtrl = effBr * controlRatio
+    val effBlCtrl = effBl * controlRatio
+
+    moveTo(leftX + effTl, topY)
+    if (peakH > 0.05f && (rightX - leftX) - effTl - effTr > 2f) {
         val midX = offsetX + width * 0.5f
-        quadraticTo(midX, offsetY - crownH, offsetX + width - tr, offsetY)
+        quadraticTo(midX, offsetY - peakH, rightX - effTr, topY)
     } else {
-        lineTo(offsetX + width - tr, offsetY)
+        lineTo(rightX - effTr, topY)
     }
-    if (tr > 0f) {
+    if (effTr > 0f) {
         cubicTo(
-            offsetX + width - trCtrl, offsetY,
-            offsetX + width, offsetY + trCtrl,
-            offsetX + width, offsetY + tr,
+            rightX - effTrCtrl, topY,
+            rightX, topY + effTrCtrl,
+            rightX, topY + effTr,
         )
     }
-    if (crownV > 0.05f && height - tr - br > 2f) {
+    if (peakV > 0.05f && (botY - topY) - effTr - effBr > 2f) {
         val midY = offsetY + height * 0.5f
-        quadraticTo(offsetX + width + crownV, midY, offsetX + width, offsetY + height - br)
+        quadraticTo(offsetX + width + peakV, midY, rightX, botY - effBr)
     } else {
-        lineTo(offsetX + width, offsetY + height - br)
+        lineTo(rightX, botY - effBr)
     }
-    if (br > 0f) {
+    if (effBr > 0f) {
         cubicTo(
-            offsetX + width, offsetY + height - brCtrl,
-            offsetX + width - brCtrl, offsetY + height,
-            offsetX + width - br, offsetY + height,
+            rightX, botY - effBrCtrl,
+            rightX - effBrCtrl, botY,
+            rightX - effBr, botY,
         )
     }
-    if (crownH > 0.05f && width - bl - br > 2f) {
+    if (peakH > 0.05f && (rightX - leftX) - effBl - effBr > 2f) {
         val midX = offsetX + width * 0.5f
-        quadraticTo(midX, offsetY + height + crownH, offsetX + bl, offsetY + height)
+        quadraticTo(midX, offsetY + height + peakH, leftX + effBl, botY)
     } else {
-        lineTo(offsetX + bl, offsetY + height)
+        lineTo(leftX + effBl, botY)
     }
-    if (bl > 0f) {
+    if (effBl > 0f) {
         cubicTo(
-            offsetX + blCtrl, offsetY + height,
-            offsetX, offsetY + height - blCtrl,
-            offsetX, offsetY + height - bl,
+            leftX + effBlCtrl, botY,
+            leftX, botY - effBlCtrl,
+            leftX, botY - effBl,
         )
     }
-    if (crownV > 0.05f && height - tl - bl > 2f) {
+    if (peakV > 0.05f && (botY - topY) - effTl - effBl > 2f) {
         val midY = offsetY + height * 0.5f
-        quadraticTo(offsetX - crownV, midY, offsetX, offsetY + tl)
+        quadraticTo(offsetX - peakV, midY, leftX, topY + effTl)
     } else {
-        lineTo(offsetX, offsetY + tl)
+        lineTo(leftX, topY + effTl)
     }
-    if (tl > 0f) {
+    if (effTl > 0f) {
         cubicTo(
-            offsetX, offsetY + tlCtrl,
-            offsetX + tlCtrl, offsetY,
-            offsetX + tl, offsetY,
+            leftX, topY + effTlCtrl,
+            leftX + effTlCtrl, topY,
+            leftX + effTl, topY,
         )
     }
     close()
