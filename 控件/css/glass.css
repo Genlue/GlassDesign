@@ -2072,7 +2072,8 @@ html[data-shell="host"] .l-app {
 }
 
 .c-field__input {
-  flex: 1;
+  flex: 1 1 0%;
+  width: 0;
   min-width: 0;
   height: 100%;
   border: none;
@@ -4125,7 +4126,43 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   --ctl-pad: var(--s-5);
   --ctl-gap: var(--s-2);
   --seg-pad: 0;
+  /* 长条胶囊有机水滴轮廓（高度 34px，上下中点相对两端切点微微鼓起 1.3px，适用于任意宽度） */
+  --capsule-droplet-clip: polygon(
+    15.7px 1.3px,
+    calc(15.7px + (100% - 31.4px) * 0.125) 0.73px,
+    calc(15.7px + (100% - 31.4px) * 0.25) 0.33px,
+    calc(15.7px + (100% - 31.4px) * 0.375) 0.08px,
+    50% 0px,
+    calc(15.7px + (100% - 31.4px) * 0.625) 0.08px,
+    calc(15.7px + (100% - 31.4px) * 0.75) 0.33px,
+    calc(15.7px + (100% - 31.4px) * 0.875) 0.73px,
+    calc(100% - 15.7px) 1.3px,
+    calc(100% - 9.69px) 2.50px,
+    calc(100% - 4.60px) 5.90px,
+    calc(100% - 1.20px) 10.99px,
+    100% 50%,
+    calc(100% - 1.20px) calc(100% - 10.99px),
+    calc(100% - 4.60px) calc(100% - 5.90px),
+    calc(100% - 9.69px) calc(100% - 2.50px),
+    calc(100% - 15.7px) calc(100% - 1.3px),
+    calc(15.7px + (100% - 31.4px) * 0.875) calc(100% - 0.73px),
+    calc(15.7px + (100% - 31.4px) * 0.75) calc(100% - 0.33px),
+    calc(15.7px + (100% - 31.4px) * 0.625) calc(100% - 0.08px),
+    50% 100%,
+    calc(15.7px + (100% - 31.4px) * 0.375) calc(100% - 0.08px),
+    calc(15.7px + (100% - 31.4px) * 0.25) calc(100% - 0.33px),
+    calc(15.7px + (100% - 31.4px) * 0.125) calc(100% - 0.73px),
+    15.7px calc(100% - 1.3px),
+    9.69px calc(100% - 2.50px),
+    4.60px calc(100% - 5.90px),
+    1.20px calc(100% - 10.99px),
+    0px 50%,
+    1.20px 10.99px,
+    4.60px 5.90px,
+    9.69px 2.50px
+  );
   position: relative;
+  z-index: 0;
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
@@ -4133,63 +4170,76 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   height: var(--capsule-h, 34px);
   padding: 0 3px;
   border-radius: var(--r-pill);
-  /* 纯净中性液态玻璃光学：上下对称透镜聚光 + 低涂层基底 + 锐利内壁高光 + 悬浮投影，
-     不做假左黄右蓝染色渐变，保持玻璃通透纯粹。 */
+  background: transparent;
+  /* 仅保留外悬浮投影在容器本体上，不被 ::before 的水滴轮廓裁切 */
+  box-shadow:
+    0 6px 20px -6px rgb(0 0 0 / calc(0.20 * var(--shadow-k))),
+    0 1.5px 4px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
+}
+
+/* 玻璃镜片本体（::before）：承载涂层、背景模糊/SVG 折射与有机水滴轮廓 */
+.c-capsule::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  clip-path: var(--capsule-droplet-clip);
   background-image:
     radial-gradient(
       145% 62% at 50% -16%,
       rgb(255 255 255 / calc(0.26 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
       rgb(255 255 255 / 0) 70%
     ),
-    /* 底部聚光：顶部的镜像，强度乘 --hl-bottom */
     radial-gradient(
       145% 62% at 50% 116%,
       rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
       rgb(255 255 255 / 0) 70%
     );
-  /* 拆用 background-color：防止 shorthand 中 color-mix() 整条静默失效，且允许 SVG 仅清渐变保留涂层 */
   background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
   backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
-  box-shadow:
-    /* 内壁克制主高光 + 极轻体积柔光（SVG 接管时随 --lg-css-stroke-alpha 一起归零避免叠层） */
-    inset 0 1px 0 rgb(255 255 255 / calc(0.76 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 2px 5px rgb(255 255 255 / calc(0.14 * var(--lg-css-stroke-alpha, var(--lg-bloom, var(--lg-stroke-alpha))))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.60 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
-    /* 晶莹悬浮投影 */
-    0 6px 20px -6px rgb(0 0 0 / calc(0.20 * var(--shadow-k))),
-    0 1.5px 4px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
+  pointer-events: none;
 }
 
-/* 外轮廓细黑线：严格画在胶囊盒外（inset: -0.45px），不侵占内部面积；
-   从上下直边进入圆角切点（--lg-rim-fade: 20px）起渐变，过圆角到左右两侧达到设定黑度 */
-.c-capsule::before {
+/* 唯一高光真相源（::after）：所有胶囊（Auto / Round / Sm / Md）统一由此层绘制，杜绝 CSS/SVG 双轨分裂。
+   长条胶囊用沿水滴拱弧弯曲的 1px non-scaling-stroke 高光弧线 + 极轻两侧细暗边。 */
+.c-capsule::after {
   content: "";
   position: absolute;
-  inset: -0.45px;
-  border-radius: inherit;
-  padding: 0.45px;
-  background: linear-gradient(
-    90deg,
-    rgb(0 0 0 / 1) 0px,
-    rgb(0 0 0 / 0) var(--lg-rim-fade, 20px),
-    rgb(0 0 0 / 0) calc(100% - var(--lg-rim-fade, 20px)),
-    rgb(0 0 0 / 1) 100%
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  opacity: var(--lg-dark-alpha, 0.16);
-  pointer-events: none;
+  inset: 0;
   z-index: 2;
+  border-radius: inherit;
+  clip-path: var(--capsule-droplet-clip);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 34' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='14%25' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='86%25' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='100%25' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M 8 1.75 Q 50 -0.85 92 1.75' fill='none' stroke='url(%23g)' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M 8 32.25 Q 50 34.85 92 32.25' fill='none' stroke='url(%23g)' stroke-width='1' stroke-opacity='0.78' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  opacity: var(--lg-stroke-alpha, 0.24);
+  pointer-events: none;
 }
 
+/* 1:1 纯圆胶囊（--round / --circle / 折叠态）：严格几何纯圆，不使用水滴裁切，用同源 --lg-stroke-alpha 细环形高光 */
 .c-capsule--round::before,
-.c-capsule--circle::before {
-  --lg-rim-fade: 16px;
+.c-capsule--circle::before,
+.c-collapsible-capsule[data-expanded="0"]::before {
+  clip-path: none;
+  border-radius: 50%;
+}
+
+.c-capsule--round::after,
+.c-capsule--circle::after,
+.c-collapsible-capsule[data-expanded="0"]::after {
+  clip-path: none;
+  border-radius: 50%;
+  background-image: none;
+  opacity: 1;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / var(--lg-stroke-alpha, 0.24)),
+    inset 0 2px 4px rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha, 0.24)))),
+    inset 0 -1px 0 rgb(255 255 255 / calc(var(--lg-stroke-alpha, 0.24) * var(--hl-bottom, 0.78))),
+    0 0 0 0.45px rgb(0 0 0 / calc(var(--lg-dark-alpha, 0.16) * 0.45));
 }
 
 .c-capsule--text {
@@ -4396,13 +4446,13 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   box-shadow: inset 0 0 0 1px var(--accent-ring);
 }
 
-/* 胶囊内输入框/搜索框自适应容器宽度：禁止聚焦撑爆胶囊，包装 div 自动弹性填满 */
+/* 胶囊内输入框/搜索框自适应容器宽度：flex-basis 归零防 <input size=20> 撑破胶囊，禁止聚焦溢出 */
 .c-capsule .c-search,
 .c-capsule .c-field {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
 }
 
 .c-capsule .c-search:focus-within {
@@ -4410,9 +4460,10 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 }
 
 .c-capsule > div:has(> .c-search, > .c-field) {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-width: 0;
   width: 100%;
+  max-width: 100%;
   display: flex;
   align-items: center;
 }
@@ -12121,37 +12172,19 @@ html[data-resizing] {
 }
 
 @supports (backdrop-filter: url(#gd-glass-capsule-34)) {
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *) {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::before {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-34);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-34);
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *) {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::before {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-112);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-112);
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *) {
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::before {
     backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-180);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-180);
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-thumb) .c-slider__thumb:not([data-gd-solid], [data-gd-solid] *) {
@@ -13665,20 +13698,20 @@ html[data-resizing] {
   --lg-vibrancy: 2;
   --lg-coating: 0.14;
   --lg-coating-color: rgb(var(--glass-rgb));
-  --lg-stroke-half: 0.68;
-  --lg-stroke-feather: 0.28;
-  --lg-stroke-alpha: 0.38;
+  --lg-stroke-half: 0.45;
+  --lg-stroke-feather: 0.2;
+  --lg-stroke-alpha: 0.24;
   /* 顶部晕光：上沿那道往下晕开的白光。和描边分开 —— 两者独立调控 */
-  --lg-bloom: 0.18;
+  --lg-bloom: 0.14;
   --lg-falloff: 1;
   --lg-light: 0;
-  --lg-sheen: 0.08;
-  --lg-sheen-depth: 4.5;
+  --lg-sheen: 0.025;
+  --lg-sheen-depth: 3;
   --lg-corner-gap: 0.45;
   --lg-dark-width: 0.45;
   --lg-dark-alpha: 0.16;
   --lg-corner-k: 1;
-  --hl-bottom: 0.88;
+  --hl-bottom: 0.78;
   --glass-blur-k: 0.42;
 }
 
@@ -13825,7 +13858,8 @@ html[data-resizing] {
    前三条共用同一份不透明表面；第 4 条不写 !important，允许后续覆写。
    ========================================================================== */
 
-:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill) {
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-glass-chrome, .c-glass-panel, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill),
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *).c-capsule::before {
   background: var(--surface-elevated) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -13853,7 +13887,8 @@ html[data-resizing] {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill),
+  .c-capsule::before {
     background: var(--surface-elevated) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
@@ -13877,7 +13912,8 @@ html[data-resizing] {
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :is(.c-glass-chrome, .c-glass-panel, .c-capsule, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill) {
+  :is(.c-glass-chrome, .c-glass-panel, .c-dock__pill, .c-menu, .c-toast, .c-glass-sheet, .c-toolbar, .c-slider__thumb, .c-rangeslider__thumb, .c-cover__eq, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill),
+  .c-capsule::before {
     background: var(--surface-elevated);
   }
   .l-app > .l-nav {
