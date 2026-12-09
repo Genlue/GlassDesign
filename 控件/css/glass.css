@@ -34,7 +34,7 @@
        浅色  255 255 255 的内容上 → 玻璃读成一块略深的灰，形状自己就在
        深色  0 0 0 的内容上       → 玻璃读成一块略浅的灰，同理
      高光因此可以收得很轻，只留「光从上方来」的一点点提示。 */
-  --glass-rgb: 242 245 252;
+  --glass-rgb: 226 228 234;
   /* 顶部横向均匀模糊顶栏（.c-topveil / .c-toolbar）专用基色：
      与页面背景保持一致（浅色纯白 255 255 255，深色同 --surface-content），非顶端滚动时底部现浅黑发丝线。 */
   --topveil-rgb: 255 255 255;
@@ -225,7 +225,7 @@
      宿主可以自己装外壳（Vaulta 就是），不该因为没套 AppShell 就丢掉
      「红绿灯↔开关↔标题组↔胶囊」的同一套 16px 间距。 */
   --topbar-pad-l: var(--s-7);   /* 16 */
-  --topbar-pad-r: var(--s-6);   /* 12 */
+  --topbar-pad-r: var(--s-7);   /* 16 · 与左侧严格对称 */
   --topbar-gap: var(--s-7);     /* 16 */
 
   /* ---------------------------------------------------------------------
@@ -290,9 +290,12 @@
   --dur-1: 120ms;
   --dur-2: 200ms;
   --dur-3: 320ms;
+  --dur-liquid: 360ms;
   --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-in: cubic-bezier(0.68, 0, 0.68, 0.2);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-liquid-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --ease-liquid-morph: cubic-bezier(0.28, 1.18, 0.34, 1);
 
   /* ---------------------------------------------------------------------
      11. 布局度量
@@ -345,8 +348,8 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* 深色玻璃基色 */
-  --glass-rgb: 34 38 48;
+  /* 深色玻璃基色（与 spec/design-tokens.json 对齐） */
+  --glass-rgb: 58 58 63;
   /* 深色顶部均匀模糊顶栏基色：与深色页面背景（#1e1e20）保持一致 */
   --topveil-rgb: 30 30 32;
   --topveil-a: 0.72;
@@ -529,13 +532,17 @@
     corner-shape: var(--corner-shape, superellipse(1.15));
   }
 
-  /* 圆形按钮、药丸胶囊与全圆控件强制使用纯圆角 */
+  /* 单个圆形、圆形按钮、药丸胶囊与全圆控件严禁使用超椭圆，强制使用纯圆角 */
   .c-capsule,
   .c-capsule::before,
   .c-capsule--round,
   .c-capsule--round::before,
   .c-capsule--circle,
   .c-capsule--circle::before,
+  .c-collapsible-capsule,
+  .c-collapsible-capsule::before,
+  .c-collapsible-capsule__trigger,
+  .c-avatar:not(.c-avatar--square),
   .c-toast,
   .c-toast::before,
   .c-dock__pill,
@@ -2085,7 +2092,8 @@ html[data-shell="host"] .l-app {
   color: var(--text-tertiary);
 }
 
-.c-field__icon {
+.c-field__icon,
+.c-field__clear {
   color: var(--text-tertiary);
   flex: none;
 }
@@ -2095,14 +2103,14 @@ html[data-shell="host"] .l-app {
   height: var(--ctl-h, 28px);
   border-radius: var(--ctl-r, var(--r-sm));
   padding: 0 var(--ctl-pad, var(--s-4));
-  width: 180px;
+  width: var(--field-w, 180px);
   transition: width var(--dur-3) var(--ease-out),
     background-color var(--dur-1) var(--ease-out),
     box-shadow var(--dur-1) var(--ease-out);
 }
 
 .c-search:focus-within {
-  width: 240px;
+  width: var(--field-focus-w, 240px);
 }
 
 /* —— 校验与状态 ——
@@ -4120,7 +4128,7 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--s-2);
   /* 高度就是正圆胶囊的直径：--chrome-btn-w 直接引用它 */
   height: var(--capsule-h, 34px);
   padding: 0 3px;
@@ -4388,15 +4396,151 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   box-shadow: inset 0 0 0 1px var(--accent-ring);
 }
 
-.c-capsule[data-size] .c-search {
+/* 胶囊内输入框/搜索框自适应容器宽度：禁止聚焦撑爆胶囊，包装 div 自动弹性填满 */
+.c-capsule .c-search,
+.c-capsule .c-field {
   width: 100%;
   max-width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.c-capsule .c-search:focus-within {
+  width: 100%;
+}
+
+.c-capsule > div:has(> .c-search, > .c-field) {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+/* 胶囊内文字槽位保持舒适左右留白，绝不紧贴边缘 */
+.c-capsule__text {
+  padding: 0 var(--s-4);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  color: var(--text-glass-1);
+  white-space: nowrap;
 }
 
 .c-capsule .c-select,
 .c-capsule .c-combobox {
   min-width: 0;
   max-width: 100%;
+}
+
+/* 胶囊液态分组（支持分裂/融合间距弹性过渡） */
+.c-capsule-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
+  transition: gap var(--dur-liquid) var(--ease-liquid-morph);
+}
+
+.c-capsule-group[data-merged="1"] {
+  gap: 0;
+}
+
+/* --------------------------------------------------------------------------
+   通用可展开/收缩液态玻璃胶囊（.c-collapsible-capsule）
+   —— 收起态严格为 1:1 纯圆形（严禁超椭圆），展开/收缩附带液滴表面张力弹性形变。
+   -------------------------------------------------------------------------- */
+@keyframes gd-liquid-expand {
+  0% { transform: scale(0.96, 1.03); }
+  55% { transform: scale(1.028, 0.978); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes gd-liquid-collapse {
+  0% { transform: scale(1.02, 0.985); }
+  55% { transform: scale(0.965, 1.028); }
+  100% { transform: scale(1, 1); }
+}
+
+.c-collapsible-capsule {
+  --collapsible-expanded-w: 240px;
+  min-width: var(--capsule-h, 34px);
+  max-width: var(--collapsible-expanded-w);
+  width: var(--collapsible-expanded-w);
+  padding: 0 3px;
+  gap: var(--s-2);
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  corner-shape: var(--corner-round, round);
+  transform-origin: center right;
+  transition:
+    width var(--dur-liquid) var(--ease-liquid-morph),
+    padding var(--dur-liquid) var(--ease-liquid-morph),
+    gap var(--dur-liquid) var(--ease-liquid-morph),
+    transform var(--dur-2) var(--ease-liquid-spring);
+}
+
+.c-collapsible-capsule[data-expanded="1"] {
+  animation: gd-liquid-expand var(--dur-liquid) var(--ease-liquid-morph);
+}
+
+.c-collapsible-capsule[data-expanded="0"] {
+  width: var(--capsule-h, 34px);
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  animation: gd-liquid-collapse var(--dur-liquid) var(--ease-liquid-morph);
+}
+
+.c-collapsible-capsule[data-expanded="0"]::before {
+  --lg-rim-fade: 16px;
+}
+
+.c-collapsible-capsule__trigger {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--ctl-h, 28px);
+  height: var(--ctl-h, 28px);
+  border-radius: var(--r-pill);
+  corner-shape: var(--corner-round, round);
+  color: var(--text-glass-1);
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-liquid-spring),
+    opacity var(--dur-1) var(--ease-out);
+}
+
+.c-collapsible-capsule[data-expanded="0"] > .c-collapsible-capsule__trigger {
+  width: var(--capsule-h, 34px);
+  height: var(--capsule-h, 34px);
+}
+
+.c-collapsible-capsule__trigger:hover {
+  background: var(--surface-hover);
+}
+
+.c-collapsible-capsule__trigger:active {
+  transform: scale(0.92);
+}
+
+.c-collapsible-capsule__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  opacity: 1;
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    transform var(--dur-liquid) var(--ease-liquid-morph);
+}
+
+.c-collapsible-capsule[data-expanded="0"] > .c-collapsible-capsule__body {
+  flex: 0 0 0;
+  width: 0;
+  opacity: 0;
+  transform: scaleX(0.92);
+  pointer-events: none;
+  overflow: hidden;
 }
 
 
@@ -4585,9 +4729,40 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 .l-nav,
 .l-sidebar,
 .c-topbar {
+  --text-primary: var(--text-glass-1);
   --text-secondary: var(--text-glass-2);
   --text-tertiary: var(--text-glass-3);
   --text-quaternary: var(--text-glass-4);
+}
+
+/* 显式玻璃表面明暗反色契约：当胶囊/浮层叠在深色封面图或亮色舞台上时，
+   自动切到高对比前景与适配涂层，避免“黑字压暗图”或“白字压亮底”。 */
+[data-glass-tone="dark"] {
+  color-scheme: dark;
+  --glass-rgb: 58 58 63;
+  --text-glass-1: #f7f7f9;
+  --text-glass-2: rgb(240 240 246 / 0.90);
+  --text-glass-3: rgb(240 240 246 / 0.76);
+  --text-glass-4: rgb(240 240 246 / 0.62);
+  --text-primary: var(--text-glass-1);
+  --text-secondary: var(--text-glass-2);
+  --text-tertiary: var(--text-glass-3);
+  --text-quaternary: var(--text-glass-4);
+  --surface-hover: rgb(255 255 255 / 0.10);
+}
+
+[data-glass-tone="light"] {
+  color-scheme: light;
+  --glass-rgb: 226 228 234;
+  --text-glass-1: #1d1d1f;
+  --text-glass-2: #45454a;
+  --text-glass-3: #55555a;
+  --text-glass-4: #6a6a70;
+  --text-primary: var(--text-glass-1);
+  --text-secondary: var(--text-glass-2);
+  --text-tertiary: var(--text-glass-3);
+  --text-quaternary: var(--text-glass-4);
+  --surface-hover: rgb(0 0 0 / 0.05);
 }
 
 .c-capsule .c-subtitle,
@@ -4612,8 +4787,9 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   color: var(--text-glass-4);
 }
 
-/* 胶囊与顶栏内的图标/文字统一走高对比 --text-glass-1，避免浅灰发虚 */
+/* 胶囊与顶栏内的图标/文字/输入统一走高对比 --text-glass-1，避免浅灰发虚 */
 .c-capsule,
+.c-capsule .c-field__input,
 .c-capsule > .c-iconbtn,
 .c-capsule > [data-gd-widget="icon-button"] > .c-iconbtn,
 .c-capsule .c-navpair__btn,
@@ -11928,7 +12104,7 @@ html[data-resizing] {
   width: 520px;
   height: 360px;
   box-sizing: border-box;
-  border-radius: 28px;
+  border-radius: 22px;
   corner-shape: superellipse(1.15);
   flex: none;
   max-width: none;
