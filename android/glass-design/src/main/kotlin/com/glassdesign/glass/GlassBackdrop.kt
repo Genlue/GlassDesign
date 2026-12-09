@@ -104,7 +104,7 @@ private fun squircleSmoothingFor(cornerK: Double, smoothTrack: Boolean): Float =
         ((cornerK - 1.0).toFloat() / 0.15f * 0.6f).coerceIn(0f, 0.72f)
     }
 
-fun glassShape(
+internal fun createGlassShape(
     radius: Dp = GlassGeneratedTokens.Radii.md,
     cornerK: Double = GlassGeneratedTokens.Radii.CORNER_K.toDouble(),
     smoothTrack: Boolean = true,
@@ -118,28 +118,48 @@ fun glassShape(
     )
 }
 
-fun glassAsymmetricShape(
-    topStart: Dp = 0.dp,
-    topEnd: Dp = 0.dp,
-    bottomEnd: Dp = 0.dp,
-    bottomStart: Dp = 0.dp,
-    cornerK: Double = GlassGeneratedTokens.Radii.CORNER_K.toDouble(),
-    smoothTrack: Boolean = true,
-): Shape = BottomBarSquircleShape(
-    topStart = CornerSize(topStart),
-    topEnd = CornerSize(topEnd),
-    bottomEnd = CornerSize(bottomEnd),
-    bottomStart = CornerSize(bottomStart),
-    smoothing = squircleSmoothingFor(cornerK, smoothTrack),
-)
-
-fun glassCapsuleShape(
+internal fun createGlassCapsuleShape(
     cornerK: Double = GlassGeneratedTokens.Radii.CORNER_K.toDouble(),
     smoothTrack: Boolean = true,
 ): Shape = BottomBarSquircleShape(
     corner = CornerSize(50),
     smoothing = if (smoothTrack) 0.6f else 0f,
 )
+
+@Composable
+fun glassShape(
+    radius: Dp = GlassGeneratedTokens.Radii.md,
+    cornerK: Double = GlassGeneratedTokens.Radii.CORNER_K.toDouble(),
+    smoothTrack: Boolean = GlassTheme.optics.cornerTrackSmooth,
+): Shape = remember(radius, cornerK, smoothTrack) {
+    createGlassShape(radius = radius, cornerK = cornerK, smoothTrack = smoothTrack)
+}
+
+@Composable
+fun glassAsymmetricShape(
+    topStart: Dp = 0.dp,
+    topEnd: Dp = 0.dp,
+    bottomEnd: Dp = 0.dp,
+    bottomStart: Dp = 0.dp,
+    cornerK: Double = GlassGeneratedTokens.Radii.CORNER_K.toDouble(),
+    smoothTrack: Boolean = GlassTheme.optics.cornerTrackSmooth,
+): Shape = remember(topStart, topEnd, bottomEnd, bottomStart, cornerK, smoothTrack) {
+    BottomBarSquircleShape(
+        topStart = CornerSize(topStart),
+        topEnd = CornerSize(topEnd),
+        bottomEnd = CornerSize(bottomEnd),
+        bottomStart = CornerSize(bottomStart),
+        smoothing = squircleSmoothingFor(cornerK, smoothTrack),
+    )
+}
+
+@Composable
+fun glassCapsuleShape(
+    cornerK: Double = GlassGeneratedTokens.Radii.CORNER_K.toDouble(),
+    smoothTrack: Boolean = GlassTheme.optics.cornerTrackSmooth,
+): Shape = remember(cornerK, smoothTrack) {
+    createGlassCapsuleShape(cornerK = cornerK, smoothTrack = smoothTrack)
+}
 
 /**
  * Root stage providing an AndroidLiquidGlass [Backdrop] recording the `#wallpaper` accent-linked
@@ -311,9 +331,9 @@ fun Modifier.glassSurface(
 
     val resolvedShape = remember(surface, shape, cornerRadius, optics.cornerK, registry.cornerTrackSmooth) {
         shape ?: if (surface.defaultUsesCapsule()) {
-            glassCapsuleShape(cornerK = optics.cornerK, smoothTrack = registry.cornerTrackSmooth)
+            createGlassCapsuleShape(cornerK = optics.cornerK, smoothTrack = registry.cornerTrackSmooth)
         } else {
-            glassShape(
+            createGlassShape(
                 radius = cornerRadius,
                 cornerK = optics.cornerK,
                 smoothTrack = registry.cornerTrackSmooth,

@@ -598,6 +598,7 @@ mod tests {
         assert_eq!(SurfaceKind::Panel.optics().amount, 24.0);
         assert_eq!(SurfaceKind::Capsule.optics().bloom, 0.14);
         assert_eq!(SurfaceKind::Capsule.optics().dispersion, 0.0);
+        assert_eq!(SurfaceKind::Dock.optics().dispersion, 0.0);
         assert_eq!(SurfaceKind::Thumb.optics().stroke_alpha, 0.0);
         assert_eq!(SurfaceKind::Sheet.optics().displacement_scale(), 48.0);
     }

@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,11 +80,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.GlassCoreBridge
-import com.glassdesign.glass.BottomBarSquircleShape
 import com.glassdesign.glass.CombinedCrystalBackdrop
 import com.glassdesign.glass.CrystalLensEffectCache
 import com.glassdesign.glass.CrystalShaderPool
 import com.glassdesign.glass.LocalCrystalBackdrop
+import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.computeVerticalHighlightDirection
 import com.glassdesign.glass.drawCrystalLensPill
 import com.glassdesign.glass.glassCapsuleShape
@@ -137,7 +136,7 @@ fun GlassButton(
         ButtonVariant.Tonal -> colors.accent
         ButtonVariant.Plain, ButtonVariant.Default -> colors.textPrimary
     }
-    val shape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+    val shape = glassCapsuleShape()
 
     Box(
         modifier = modifier
@@ -592,7 +591,9 @@ fun GlassSegmented(
     val backdrop = LocalCrystalBackdrop.current
 
     val heightDp = if (compact) 34.dp else 40.dp
-    val outerShape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+    val outerShape = glassCapsuleShape()
+    val pillSmoothing = if (GlassTheme.optics.cornerTrackSmooth) 0.6f else 0f
+    val segDispersion = GlassTheme.optics.opticsFor(SurfaceKind.Capsule).dispersion.toFloat().coerceIn(0f, 1f)
     val outerFill = colors.glassRgb.copy(alpha = if (isDark) 0.18f else 0.22f)
     val selectedTextColor = colors.textPrimary
     val unselectedTextColor = colors.textSecondary.copy(alpha = 0.84f)
@@ -627,9 +628,9 @@ fun GlassSegmented(
     val tiltState = rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
     val pillGlassLayer = rememberGraphicsLayer()
     var pillCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val pillLensCache33 = remember(resolvedTier) {
+    val pillLensCache33 = remember(resolvedTier, segDispersion > 0.005f) {
         if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            CrystalLensEffectCache(useDispersion = true)
+            CrystalLensEffectCache(useDispersion = segDispersion > 0.005f)
         } else {
             null
         }
@@ -659,7 +660,7 @@ fun GlassSegmented(
             highlightAlpha = if (isDark) 0.96f else 1.02f,
             drawShadow = false,
             depthEffect = 0.28f,
-            chromaticAberration = 0.28f,
+            chromaticAberration = segDispersion,
         )
     } else {
         Modifier.liquidGlassSurface(
@@ -822,8 +823,9 @@ fun GlassSegmented(
                             pillBloomPaint = pillBloomPaint,
                             refractionHMax = refractionHMax,
                             refractionAmtMax = refractionAmtMax,
-                            chromaticAberration = 0.5f,
+                            chromaticAberration = segDispersion,
                             restPillColor = if (isDark) Color.White.copy(alpha = 0.17f) else Color.White.copy(alpha = 0.90f),
+                            smoothing = pillSmoothing,
                         )
                     },
             )
@@ -938,7 +940,7 @@ fun GlassChip(
     onRemove: (() -> Unit)? = null,
 ) {
     val colors = GlassTheme.colors
-    val shape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+    val shape = glassCapsuleShape()
     val pressState = rememberLiquidPressState()
     val bg by animateColorAsState(
         targetValue = if (selected) colors.accentSoft else colors.surfaceControl,

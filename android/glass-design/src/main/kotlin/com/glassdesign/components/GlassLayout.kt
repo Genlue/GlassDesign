@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -73,7 +72,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.glassdesign.glass.BottomBarSquircleShape
 import com.glassdesign.glass.CrystalBlurEffectCache
 import com.glassdesign.glass.GlassBackdropStage
 import com.glassdesign.glass.LocalCrystalBackdrop
@@ -429,7 +427,7 @@ fun GlassFloatingCapsule(
     val shape: Shape = if (circle) {
         CircleShape
     } else {
-        remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+        glassCapsuleShape()
     }
     val tint = if (crystalBackdrop != null) {
         // 统一从 GlassTheme.colors.glassRgb 语义令牌派生涂层，不再硬编码字面色值
@@ -449,7 +447,7 @@ fun GlassFloatingCapsule(
             highlightAlpha = if (isDark) 0.92f else 1.0f,
             drawShadow = false,
             depthEffect = 0.24f,
-            chromaticAberration = optics.dispersion.toFloat().coerceIn(0.18f, 0.34f),
+            chromaticAberration = optics.dispersion.toFloat().coerceIn(0f, 1f),
             innerGlowAlpha = 0.90f,
         )
     } else {

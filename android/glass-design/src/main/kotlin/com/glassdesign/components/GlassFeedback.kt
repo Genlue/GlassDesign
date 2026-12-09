@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.glassdesign.glass.BottomBarSquircleShape
 import com.glassdesign.glass.LocalCrystalBackdrop
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
@@ -129,7 +128,7 @@ fun GlassToastHost(
                 }
                 val colors = GlassTheme.colors
                 val crystalBackdrop = LocalCrystalBackdrop.current
-                val toastShape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+                val toastShape = glassCapsuleShape()
                 val toastOptics = GlassTheme.optics.opticsFor(SurfaceKind.Toast)
                 val toastTint = if (crystalBackdrop != null) {
                     colors.glassRgb.copy(alpha = if (colors.isDark) 0.56f else 0.68f)

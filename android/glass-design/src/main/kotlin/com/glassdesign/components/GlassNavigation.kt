@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.FfiDocumentTab
 import com.glassdesign.ffi.FfiToolbarField
 import com.glassdesign.ffi.GlassCoreBridge
-import com.glassdesign.glass.BottomBarSquircleShape
 import com.glassdesign.glass.GlassCrystalTabItem
 import com.glassdesign.glass.GlassLiquidBottomTabs
 import com.glassdesign.glass.GlassLiquidVerticalDock
@@ -381,8 +380,8 @@ fun GlassTabs(
     onClose: ((String) -> Unit)? = null,
 ) {
     val colors = GlassTheme.colors
-    val shape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
-    val pillShape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+    val shape = glassCapsuleShape()
+    val pillShape = glassCapsuleShape()
     Row(
         modifier = modifier
             .fillMaxWidth()

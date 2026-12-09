@@ -1,4 +1,5 @@
 use leptos::html;
+use leptos::portal::Portal;
 use leptos::prelude::*;
 
 use crate::base::i18n::t;
@@ -162,69 +163,75 @@ pub fn Drawer(
     };
 
     let show_grip = side == DrawerSide::Bottom;
+    // Portal 的 children 必须是 `Fn`：`Children` 是 FnOnce，只能取出一次交给抽屉内容。
+    let children_store = StoredValue::new_local(children);
 
     view! {
-        <div
-            class="c-drawer c-drawer--fixed"
-            data-side=side.token()
-            // `data-open` 跟着 open 走（不是退场态）：退场一开始遮罩就不再吃点击，
-            // 这 140ms 里点背景不会被一层正在淡出的遮罩吞掉。
-            data-open=move || is_open().then_some("1")
-            data-dragging=move || dragging.get().then_some("1")
-            // 退场态给 CSS 用；收起时刻看栈句柄（下一段 style）。
-            data-state=move || {
-                if closing.get() {
-                    Some("closing")
-                } else if layer.get().is_some() {
-                    Some("open")
-                } else {
-                    None
-                }
-            }
-            style=move || if layer.get().is_some() {
-                let z = layer
-                    .get()
-                    .map(|id| host.z(id))
-                    .unwrap_or(OverlayKind::Drawer.base_z());
-                format!("--dw-size:{width}px;--dw-p:{};z-index:{z}", progress.get())
-            } else {
-                "display:none".to_string()
-            }
-        >
+        <Portal>
             <div
-                class="c-drawer__scrim"
-                on:pointerdown=move |ev| {
-                    // 只有点到遮罩本身才算「点外」：sheet 是它的子节点。
-                    if ev.target() == ev.current_target() {
-                        close();
+                class="c-drawer c-drawer--fixed"
+                data-side=side.token()
+                // `data-open` 跟着 open 走（不是退场态）：退场一开始遮罩就不再吃点击，
+                // 这 140ms 里点背景不会被一层正在淡出的遮罩吞掉。
+                data-open=move || is_open().then_some("1")
+                data-dragging=move || dragging.get().then_some("1")
+                // 退场态给 CSS 用；收起时刻看栈句柄（下一段 style）。
+                data-state=move || {
+                    if closing.get() {
+                        Some("closing")
+                    } else if layer.get().is_some() {
+                        Some("open")
+                    } else {
+                        None
                     }
+                }
+                style=move || if layer.get().is_some() {
+                    let z = layer
+                        .get()
+                        .map(|id| host.z(id))
+                        .unwrap_or(OverlayKind::Drawer.base_z());
+                    format!("--dw-size:{width}px;--dw-p:{};z-index:{z}", progress.get())
+                } else {
+                    "display:none".to_string()
                 }
             >
                 <div
-                    class="c-drawer__sheet c-glass-sheet"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label=move || t().drawer_label.to_string()
-                    tabindex="-1"
-                    node_ref=sheet_ref
+                    class="c-drawer__scrim"
+                    on:pointerdown=move |ev| {
+                        // 只有点到遮罩本身才算「点外」：sheet 是它的子节点。
+                        if ev.target() == ev.current_target() {
+                            close();
+                        }
+                    }
                 >
-                    {show_grip.then(|| view! {
-                        <button
-                            class="c-drawer__grip"
-                            type="button"
-                            aria-label=move || t().drag_close.to_string()
-                            node_ref=grip_ref
-                            on:pointerdown=on_down
-                            on:pointermove=on_move
-                            on:pointerup=move |_| finish(false)
-                            on:pointercancel=move |_| finish(true)
-                        >
-                            <i class="c-drawer__bar"></i>
-                        </button>
-                    })}
-                    <div class="c-drawer__body">{children.map(|c| c())}</div>
+                    <div
+                        class="c-drawer__sheet c-glass-sheet"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label=move || t().drawer_label.to_string()
+                        tabindex="-1"
+                        node_ref=sheet_ref
+                    >
+                        {show_grip.then(|| view! {
+                            <button
+                                class="c-drawer__grip"
+                                type="button"
+                                aria-label=move || t().drag_close.to_string()
+                                node_ref=grip_ref
+                                on:pointerdown=on_down
+                                on:pointermove=on_move
+                                on:pointerup=move |_| finish(false)
+                                on:pointercancel=move |_| finish(true)
+                            >
+                                <i class="c-drawer__bar"></i>
+                            </button>
+                        })}
+                        <div class="c-drawer__body">
+                            {children_store.try_update_value(|c| c.take()).flatten().map(|c| c())}
+                        </div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </Portal>
     }
 }

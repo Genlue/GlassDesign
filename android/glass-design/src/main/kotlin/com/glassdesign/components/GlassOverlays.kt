@@ -253,22 +253,20 @@ fun GlassDrawer(
     )
     if (!open && progress <= 0.004f) return
 
-    val drawerShape = remember(side) {
-        if (side == DrawerSide.Left) {
-            glassAsymmetricShape(
-                topStart = 0.dp,
-                topEnd = GlassGeneratedTokens.Radii.xl,
-                bottomEnd = GlassGeneratedTokens.Radii.xl,
-                bottomStart = 0.dp,
-            )
-        } else {
-            glassAsymmetricShape(
-                topStart = GlassGeneratedTokens.Radii.xl,
-                topEnd = 0.dp,
-                bottomEnd = 0.dp,
-                bottomStart = GlassGeneratedTokens.Radii.xl,
-            )
-        }
+    val drawerShape = if (side == DrawerSide.Left) {
+        glassAsymmetricShape(
+            topStart = 0.dp,
+            topEnd = GlassGeneratedTokens.Radii.xl,
+            bottomEnd = GlassGeneratedTokens.Radii.xl,
+            bottomStart = 0.dp,
+        )
+    } else {
+        glassAsymmetricShape(
+            topStart = GlassGeneratedTokens.Radii.xl,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = GlassGeneratedTokens.Radii.xl,
+        )
     }
 
     Box(modifier = Modifier.fillMaxSize().zIndex(z)) {

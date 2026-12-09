@@ -29,6 +29,7 @@ pub mod lyric_view;
 pub mod media_icons;
 pub mod media_tile;
 pub mod menu;
+pub mod morph_sheet;
 pub mod nav_card;
 pub mod nav_dock;
 pub mod nav_info;

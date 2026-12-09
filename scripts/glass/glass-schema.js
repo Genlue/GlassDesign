@@ -77,7 +77,7 @@ export const GLASS_SURFACE_DEFAULTS = Object.freeze({
     blurK: 0.75,
   }),
   dock: Object.freeze({
-    band: 24, amount: 20, depth: 0.72, dispersion: 0.32, coating: 0.18, vibrancy: 1.85,
+    band: 24, amount: 20, depth: 0.72, dispersion: 0, coating: 0.18, vibrancy: 1.85,
     strokeAlpha: 0.58, strokeHalf: 0.85, strokeFeather: 0.30,
     sheen: 0.18, sheenDepth: 6.0, darkWidth: 0.55, darkAlpha: 0.22,
     cornerK: 1.0, blurK: 0.35, bloom: 0.12,

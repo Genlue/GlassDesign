@@ -101,6 +101,27 @@ function buildOne(s) {
   const dUri = `data:image/png;base64,${encodePng(dw, dh, dmap).toString('base64')}`;
   const scale = optics.glassDisplacementScale(p.amount, p.band);
 
+  // 真实光学色散：按不同折射率分别对 R/G/B 三通道执行 feDisplacementMap，再用 screen 重组。
+  // 均匀纯色背景上三个通道采样值相同，不会凭空刷出“左黄右蓝”；只有真实高对比边缘才会随折射方向自然裂出彩边。
+  const hasDispersion = p.dispersion > 0.01 && scale > 0.01;
+  const buildRefractionPrimitives = (outName) => {
+    if (!hasDispersion) {
+      return `  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scale.toFixed(3)}"${outName ? ` result="${outName}"` : ''}/>`;
+    }
+    const d = p.dispersion * 0.14;
+    const scaleR = scale * (1 + d);
+    const scaleG = scale;
+    const scaleB = scale * (1 - d);
+    return `  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scaleR.toFixed(3)}" result="dispR"/>
+  <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rCh"/>
+  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scaleG.toFixed(3)}" result="dispG"/>
+  <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gCh"/>
+  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scaleB.toFixed(3)}" result="dispB"/>
+  <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bCh"/>
+  <feBlend in="rCh" in2="gCh" mode="screen" result="rg"/>
+  <feBlend in="rg" in2="bCh" mode="screen"${outName ? ` result="${outName}"` : ''}/>`;
+  };
+
   // 胶囊高光完全归 CSS 单一真相源管理，SVG 仅负责边缘液态折射（去除高光贴图冗余，杜绝双轨外观分裂）
   const refractionOnly = s.surface === 'capsule';
   let hw = 0;
@@ -109,7 +130,7 @@ function buildOne(s) {
   if (refractionOnly) {
     filter = `<filter id="gd-glass-${s.id}" x="0" y="0" width="${s.w}" height="${s.h}" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
   <feImage href="${dUri}" result="dmap" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
-  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scale.toFixed(3)}"/>
+${buildRefractionPrimitives(null)}
 </filter>`;
   } else {
     [hw, hh] = optics.glassMapSize(shape, MAX_HMAP);
@@ -117,7 +138,7 @@ function buildOne(s) {
     const hUri = `data:image/png;base64,${encodePng(hw, hh, hmap).toString('base64')}`;
     filter = `<filter id="gd-glass-${s.id}" x="0" y="0" width="${s.w}" height="${s.h}" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
   <feImage href="${dUri}" result="dmap" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
-  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scale.toFixed(3)}" result="lens"/>
+${buildRefractionPrimitives('lens')}
   <feImage href="${hUri}" result="hl" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
   <feComposite in="hl" in2="lens" operator="over"/>
 </filter>`;

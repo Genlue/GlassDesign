@@ -83,7 +83,7 @@
   --lg-amount: 20;
   --lg-amount-k: 1.000;
   --lg-depth: 0.72;
-  --lg-dispersion: 0.32;
+  --lg-dispersion: 0;
   --lg-vibrancy: 1.85;
   --lg-coating: 0.18;
   --lg-coating-color: rgb(var(--glass-rgb));

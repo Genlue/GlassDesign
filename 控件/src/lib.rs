@@ -69,6 +69,7 @@ pub mod prelude {
     pub use crate::widgets::media_icons::media_icons;
     pub use crate::widgets::media_tile::MediaTile;
     pub use crate::widgets::menu::{Menu, MenuButton, MenuItem};
+    pub use crate::widgets::morph_sheet::{MorphSheet, MorphSpringSpec};
     pub use crate::widgets::nav_card::NavCard;
     pub use crate::widgets::nav_dock::{DockItem, DockOrientation, NavDock};
     pub use crate::widgets::nav_info::NavInfo;

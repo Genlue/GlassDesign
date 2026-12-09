@@ -361,15 +361,15 @@ fun Path.addBottomBarSquircle(
     val brCtrl = br * controlRatio
     val blCtrl = bl * controlRatio
 
-    // 长条胶囊（模仿 SwiftUI Liquid Glass）：上下长边带有机水滴微微鼓起（4.2% 短边），
-    // 严格落在包围盒内（中点恰贴顶底边，绝不被 clipPath 裁平），随长宽比逼近 1:1 平滑归零。
+    // 长条胶囊（模仿 SwiftUI Liquid Glass）：仅在平滑超椭圆轨道（strength > 0）时，
+    // 上下长边带有机水滴微微鼓起（4.2% 短边），用两段切线连续的三次贝塞尔消除端点折角。
     val isHorizontalPill = allFullRadius && width > height + 1f
     val isVerticalPill = allFullRadius && height > width + 1f
     val minDim = min(width, height).coerceAtLeast(1f)
     val aspectRatio = max(width, height) / minDim
     val dropletFactor = ((aspectRatio - 1.15f) / 0.85f).coerceIn(0f, 1f)
-    val peakH = if (isHorizontalPill) minDim * 0.042f * dropletFactor else 0f
-    val peakV = if (isVerticalPill) minDim * 0.042f * dropletFactor else 0f
+    val peakH = if (isHorizontalPill && strength > 0.01f) minDim * 0.042f * dropletFactor else 0f
+    val peakV = if (isVerticalPill && strength > 0.01f) minDim * 0.042f * dropletFactor else 0f
 
     val topY = offsetY + peakH
     val botY = offsetY + height - peakH
@@ -386,8 +386,12 @@ fun Path.addBottomBarSquircle(
 
     moveTo(leftX + effTl, topY)
     if (peakH > 0.05f && (rightX - leftX) - effTl - effTr > 2f) {
+        val x0 = leftX + effTl
+        val x1 = rightX - effTr
         val midX = offsetX + width * 0.5f
-        quadraticTo(midX, offsetY - peakH, rightX - effTr, topY)
+        val c = (x1 - x0) * 0.225f
+        cubicTo(x0 + c, topY, midX - c, offsetY, midX, offsetY)
+        cubicTo(midX + c, offsetY, x1 - c, topY, x1, topY)
     } else {
         lineTo(rightX - effTr, topY)
     }
@@ -399,8 +403,12 @@ fun Path.addBottomBarSquircle(
         )
     }
     if (peakV > 0.05f && (botY - topY) - effTr - effBr > 2f) {
+        val y0 = topY + effTr
+        val y1 = botY - effBr
         val midY = offsetY + height * 0.5f
-        quadraticTo(offsetX + width + peakV, midY, rightX, botY - effBr)
+        val c = (y1 - y0) * 0.225f
+        cubicTo(rightX, y0 + c, offsetX + width, midY - c, offsetX + width, midY)
+        cubicTo(offsetX + width, midY + c, rightX, y1 - c, rightX, y1)
     } else {
         lineTo(rightX, botY - effBr)
     }
@@ -412,8 +420,12 @@ fun Path.addBottomBarSquircle(
         )
     }
     if (peakH > 0.05f && (rightX - leftX) - effBl - effBr > 2f) {
+        val x0 = rightX - effBr
+        val x1 = leftX + effBl
         val midX = offsetX + width * 0.5f
-        quadraticTo(midX, offsetY + height + peakH, leftX + effBl, botY)
+        val c = (x0 - x1) * 0.225f
+        cubicTo(x0 - c, botY, midX + c, offsetY + height, midX, offsetY + height)
+        cubicTo(midX - c, offsetY + height, x1 + c, botY, x1, botY)
     } else {
         lineTo(leftX + effBl, botY)
     }
@@ -425,8 +437,12 @@ fun Path.addBottomBarSquircle(
         )
     }
     if (peakV > 0.05f && (botY - topY) - effTl - effBl > 2f) {
+        val y0 = botY - effBl
+        val y1 = topY + effTl
         val midY = offsetY + height * 0.5f
-        quadraticTo(offsetX - peakV, midY, leftX, topY + effTl)
+        val c = (y0 - y1) * 0.225f
+        cubicTo(leftX, y0 - c, offsetX, midY + c, offsetX, midY)
+        cubicTo(offsetX, midY - c, leftX, y1 + c, leftX, y1)
     } else {
         lineTo(leftX, topY + effTl)
     }
@@ -800,7 +816,9 @@ half4 main(float2 coord) {
 """
 
 internal const val BLOOM_STROKE_DUAL_AGSL = """
-uniform float2 halfView;
+uniform float2 center;
+uniform float2 halfSize;
+uniform float cornerRadius;
 uniform float highlightAlpha;
 layout(color) uniform half4 strokeColor;
 uniform float strokeAlphaMul;
@@ -811,13 +829,20 @@ uniform float3 lightDir2;
 layout(color) uniform half4 lightColor2;
 uniform float lightIntensity2;
 
+$ROUNDED_RECT_SDF_AGSL
+
 half4 main(float2 fragCoord) {
-    float2 delta = fragCoord - halfView;
-    float2 n = delta / max(length(delta), 0.001);
+    float2 delta = fragCoord - center;
+    float r = min(cornerRadius, min(halfSize.x, halfSize.y));
+    float2 n = gradSdRoundedRect(delta, halfSize, r);
+    float nLen = length(n);
+    n = nLen > 0.001 ? (n / nLen) : float2(0.0, -1.0);
     float l1 = max(0.0, dot(n, normalize(lightDir1.xy)));
     float l2 = max(0.0, dot(n, normalize(lightDir2.xy)));
-    float topSpec = l1 * l1 * lightIntensity1;
-    float botSpec = l2 * l2 * lightIntensity2;
+    float xNorm = clamp(abs(delta.x) / max(halfSize.x, 1.0), 0.0, 1.0);
+    float spanFalloff = 0.84 + 0.16 * (1.0 - xNorm * xNorm);
+    float topSpec = pow(l1, 1.55) * spanFalloff * lightIntensity1;
+    float botSpec = pow(l2, 1.55) * spanFalloff * lightIntensity2;
     half3 rgb = strokeColor.rgb * half(strokeAlphaMul)
         + half(topSpec) * lightColor1.rgb
         + half(botSpec) * lightColor2.rgb;
@@ -1104,6 +1129,10 @@ fun Modifier.liquidGlass(
             outlineCache.ensure(shape, size, layoutDirection, this)
             val outline = outlineCache.outline
             val outlinePath = outlineCache.path
+            val cornerPx = when (outline) {
+                is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
+                else -> resolveCrystalShapeCornerPx(shape, size, this)
+            }
 
             if (activeBackdrop != null && glassLayer != null) {
                 val dstCoords = selfCoords
@@ -1120,10 +1149,6 @@ fun Modifier.liquidGlass(
                         width = (size.width + samplePadPx * 2f).roundToInt().coerceAtLeast(1),
                         height = (size.height + samplePadPx * 2f).roundToInt().coerceAtLeast(1),
                     )
-                    val cornerPx = when (outline) {
-                        is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
-                        else -> resolveCrystalShapeCornerPx(shape, size, this)
-                    }
 
                     val drawDensity = this
                     glassLayer.record(paddedIntSize) {
@@ -1216,7 +1241,9 @@ fun Modifier.liquidGlass(
                 highlightAlpha > 0.01f
             ) {
                 val rimAlpha = ((if (isDark) 0.54f else 0.88f) * highlightAlpha).coerceIn(0f, 1f)
-                rimBloomShader.setFloatUniform("halfView", center.x, center.y)
+                rimBloomShader.setFloatUniform("center", center.x, center.y)
+                rimBloomShader.setFloatUniform("halfSize", size.width * 0.5f, size.height * 0.5f)
+                rimBloomShader.setFloatUniform("cornerRadius", cornerPx)
                 rimBloomShader.setFloatUniform("highlightAlpha", rimAlpha)
                 rimBloomShader.setColorUniform("strokeColor", android.graphics.Color.WHITE)
                 rimBloomShader.setFloatUniform("strokeAlphaMul", if (isDark) 0.08f else 0.14f)
@@ -1528,6 +1555,7 @@ internal fun DrawScope.drawCrystalLensPill(
     refractionAmtMax: Float,
     chromaticAberration: Float,
     restPillColor: Color,
+    smoothing: Float = 0.6f,
 ) {
     val cornerR = min(drawW, drawH) * 0.5f
     val pillCenter = Offset(dx + drawW * 0.5f, dy + drawH * 0.5f)
@@ -1538,7 +1566,7 @@ internal fun DrawScope.drawCrystalLensPill(
             width = drawW,
             height = drawH,
             radius = cornerR,
-            smoothing = 0.6f,
+            smoothing = smoothing,
             offsetX = dx,
             offsetY = dy,
         )
@@ -1622,7 +1650,9 @@ internal fun DrawScope.drawCrystalLensPill(
         val rimAlpha = curPress * (if (isDark) 0.58f else 0.92f)
         val bottomDir = Offset(-pillLightDir.x, -pillLightDir.y)
         if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pillBloomShader != null) {
-            pillBloomShader.setFloatUniform("halfView", pillCenter.x, pillCenter.y)
+            pillBloomShader.setFloatUniform("center", pillCenter.x, pillCenter.y)
+            pillBloomShader.setFloatUniform("halfSize", drawW * 0.5f, drawH * 0.5f)
+            pillBloomShader.setFloatUniform("cornerRadius", cornerR)
             pillBloomShader.setFloatUniform("highlightAlpha", rimAlpha)
             pillBloomShader.setColorUniform("strokeColor", android.graphics.Color.WHITE)
             pillBloomShader.setFloatUniform("strokeAlphaMul", 0.10f)
@@ -1709,7 +1739,9 @@ fun GlassLiquidBottomTabs(
 
     val barHeightDp = 58.dp
     val indicatorHeightDp = 50.dp
-    val barShape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+    val barShape = glassCapsuleShape()
+    val pillSmoothing = if (GlassTheme.optics.cornerTrackSmooth) 0.6f else 0f
+    val dockDispersion = dockOptics.dispersion.toFloat().coerceIn(0f, 1f)
 
     val configuredTint = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
         val alpha = GlassCoreBridge.computeTierAlpha(
@@ -1755,9 +1787,9 @@ fun GlassLiquidBottomTabs(
 
     val pillGlassLayer = rememberGraphicsLayer()
     var pillCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val pillLensCache33 = remember(resolvedTier) {
+    val pillLensCache33 = remember(resolvedTier, dockDispersion > 0.005f) {
         if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            CrystalLensEffectCache(useDispersion = true)
+            CrystalLensEffectCache(useDispersion = dockDispersion > 0.005f)
         } else {
             null
         }
@@ -1813,7 +1845,7 @@ fun GlassLiquidBottomTabs(
                     highlightAlpha = if (isDark) 1.0f else 1.05f,
                     drawShadow = false,
                     depthEffect = 0.32f,
-                    chromaticAberration = dockOptics.dispersion.toFloat().coerceIn(0.22f, 0.50f),
+                    chromaticAberration = dockDispersion,
                     innerGlowAlpha = 1f,
                 )
                 .interactiveHighlight(
@@ -1920,7 +1952,7 @@ fun GlassLiquidBottomTabs(
         if (slotWidthPx > 0f && (hasValidSelection || dragging || pressedIndex != null)) {
             val refractionHMax = with(density) { 10.dp.toPx() }
             val refractionAmtMax = with(density) { 14.dp.toPx() }
-            val dispersion = dockOptics.dispersion.toFloat().coerceIn(0.35f, 0.85f)
+            val dispersion = dockDispersion
 
             Box(
                 modifier = Modifier
@@ -1965,6 +1997,7 @@ fun GlassLiquidBottomTabs(
                             refractionAmtMax = refractionAmtMax,
                             chromaticAberration = dispersion,
                             restPillColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                            smoothing = pillSmoothing,
                         )
                     },
             )
@@ -2080,7 +2113,9 @@ fun GlassLiquidVerticalDock(
     val dockWidthDp = 62.dp
     val slotHeightDp = 54.dp
     val barHeightDp = slotHeightDp * count + 8.dp
-    val barShape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+    val barShape = glassCapsuleShape()
+    val pillSmoothing = if (GlassTheme.optics.cornerTrackSmooth) 0.6f else 0f
+    val dockDispersion = dockOptics.dispersion.toFloat().coerceIn(0f, 1f)
 
     val configuredTint = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
         val alpha = GlassCoreBridge.computeTierAlpha(
@@ -2125,9 +2160,9 @@ fun GlassLiquidVerticalDock(
     val tiltState = rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
     val pillGlassLayer = rememberGraphicsLayer()
     var pillCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val pillLensCache33 = remember(resolvedTier) {
+    val pillLensCache33 = remember(resolvedTier, dockDispersion > 0.005f) {
         if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            CrystalLensEffectCache(useDispersion = true)
+            CrystalLensEffectCache(useDispersion = dockDispersion > 0.005f)
         } else {
             null
         }
@@ -2177,7 +2212,7 @@ fun GlassLiquidVerticalDock(
                     highlightAlpha = if (isDark) 1.0f else 1.05f,
                     drawShadow = false,
                     depthEffect = 0.32f,
-                    chromaticAberration = dockOptics.dispersion.toFloat().coerceIn(0.22f, 0.50f),
+                    chromaticAberration = dockDispersion,
                     innerGlowAlpha = 1f,
                 )
                 .interactiveHighlight(
@@ -2332,7 +2367,7 @@ fun GlassLiquidVerticalDock(
         if (slotHeightPx > 0f && (hasValidSelection || dragging || pressedIndex != null)) {
             val refractionHMax = with(density) { 10.dp.toPx() }
             val refractionAmtMax = with(density) { 14.dp.toPx() }
-            val dispersion = dockOptics.dispersion.toFloat().coerceIn(0.35f, 0.85f)
+            val dispersion = dockDispersion
 
             Box(
                 modifier = Modifier
@@ -2377,6 +2412,7 @@ fun GlassLiquidVerticalDock(
                             refractionAmtMax = refractionAmtMax,
                             chromaticAberration = dispersion,
                             restPillColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                            smoothing = pillSmoothing,
                         )
                     },
             )

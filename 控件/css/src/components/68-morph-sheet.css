@@ -1,0 +1,121 @@
+/* 68 · MorphSheet — 胶囊到全屏液态弹簧抽拉容器（B+A 融合弹簧：k=315, c=30.17, ζ=0.85） */
+
+.c-morph-sheet {
+  --ms-p: 0;
+  --ms-p-clamped: 0;
+  --ms-inset-top: 82%;
+  --ms-inset-right: 14%;
+  --ms-inset-bottom: 18px;
+  --ms-inset-left: 14%;
+  --ms-radius: 28px;
+  --ms-shell-alpha: 0;
+  --ms-content-alpha: 0;
+  --ms-content-y: 24px;
+  --ms-content-scale: 0.955;
+  --ms-overshoot-scale: 1;
+
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  visibility: hidden;
+  contain: layout style;
+}
+
+.c-morph-sheet[data-state="open"],
+.c-morph-sheet[data-state="dragging"],
+.c-morph-sheet[data-state="closing"] {
+  visibility: visible;
+}
+
+.c-morph-sheet[data-open="1"],
+.c-morph-sheet[data-dragging="1"] {
+  pointer-events: auto;
+}
+
+.c-morph-sheet__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 10, 16, 0.42);
+  opacity: var(--ms-p-clamped, 0);
+  will-change: opacity;
+}
+
+.c-morph-sheet__surface {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  opacity: var(--ms-shell-alpha, 0);
+  clip-path: inset(
+    var(--ms-inset-top) var(--ms-inset-right) var(--ms-inset-bottom) var(--ms-inset-left)
+    round var(--ms-radius)
+  );
+  transform: scale(var(--ms-overshoot-scale, 1));
+  transform-origin: center center;
+  will-change: clip-path, transform, opacity;
+  background: var(--bg-elevated, rgba(24, 26, 34, 0.92));
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.32);
+}
+
+.c-morph-sheet__grabber {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  flex-shrink: 0;
+}
+
+.c-morph-sheet__grabber:active {
+  cursor: grabbing;
+}
+
+.c-morph-sheet__grabber > span {
+  display: block;
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.34);
+  transition: width 160ms ease, background-color 160ms ease;
+}
+
+.c-morph-sheet__grabber:hover > span {
+  width: 56px;
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.c-morph-sheet__body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  opacity: var(--ms-content-alpha, 1);
+  transform: translate3d(0, var(--ms-content-y, 0px), 0) scale(var(--ms-content-scale, 1));
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+/* 底层壳体景深微缩与锚点胶囊显隐/微弹钩子（由 MorphSheet 运行时直写 CSS 变量） */
+.l-shell[data-morph-active="1"] .l-main,
+.l-shell[data-morph-active="1"] .l-nav {
+  transform: scale(calc(1 - 0.032 * var(--gd-morph-p, 0)));
+  transform-origin: center center;
+  border-radius: calc(18px * var(--gd-morph-p, 0));
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-morph-sheet__surface,
+  .c-morph-sheet__body {
+    will-change: auto;
+  }
+}

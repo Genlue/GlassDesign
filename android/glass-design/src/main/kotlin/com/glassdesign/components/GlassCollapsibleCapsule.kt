@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,10 +56,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.glassdesign.glass.BottomBarSquircleShape
 import com.glassdesign.glass.CrystalBackdrop
 import com.glassdesign.glass.LocalCrystalBackdrop
 import com.glassdesign.glass.SurfaceKind
+import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.interactiveHighlight
 import com.glassdesign.glass.liquidGlass
 import com.glassdesign.glass.liquidGlassSurface
@@ -245,7 +244,7 @@ fun GlassCollapsibleCapsule(
     val optics = GlassTheme.optics.opticsFor(SurfaceKind.Capsule)
     val haptics = LocalHapticFeedback.current
     val pressState = rememberLiquidPressState()
-    val shape = remember { BottomBarSquircleShape(CornerSize(50), smoothing = 0.6f) }
+    val shape = glassCapsuleShape()
 
     val tint = if (backdrop != null) {
         colors.glassRgb.copy(alpha = if (isDark) 0.20f else 0.24f)
@@ -286,7 +285,7 @@ fun GlassCollapsibleCapsule(
             highlightAlpha = if (isDark) 0.98f else 1.04f,
             drawShadow = false,
             depthEffect = 0.30f,
-            chromaticAberration = optics.dispersion.toFloat().coerceIn(0.24f, 0.44f),
+            chromaticAberration = optics.dispersion.toFloat().coerceIn(0f, 1f),
             innerGlowAlpha = 1f,
         )
     } else {

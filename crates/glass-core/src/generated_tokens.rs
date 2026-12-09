@@ -279,7 +279,7 @@ impl GlassOptics {
         band: 24.00,
         amount: 20.00,
         depth: 0.72,
-        dispersion: 0.32,
+        dispersion: 0.00,
         vibrancy: 1.85,
         coating: 0.18,
         stroke_half: 0.85,

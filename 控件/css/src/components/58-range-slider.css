@@ -173,8 +173,6 @@
     0 1.5px 4px rgb(0 0 0 / calc(0.26 * var(--shadow-k))),
     0 0.5px 1px rgb(0 0 0 / calc(0.18 * var(--shadow-k))),
     0 0 0 0.75px rgb(0 0 0 / calc(0.16 * var(--shadow-k))),
-    inset 0.9px 0 0 rgb(255 214 168 / calc(0.9 * var(--lg-css-dispersion, var(--lg-dispersion)))),
-    inset -0.9px 0 0 rgb(168 216 255 / calc(0.9 * var(--lg-css-dispersion, var(--lg-dispersion)))),
     inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
     inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     inset 0 -1px 2px rgb(0 0 0 / calc(0.12 * var(--shadow-k)));

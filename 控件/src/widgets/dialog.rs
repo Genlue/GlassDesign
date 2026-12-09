@@ -1,4 +1,5 @@
 use leptos::html;
+use leptos::portal::Portal;
 use leptos::prelude::*;
 
 use crate::base::icon::{Icon, IconName};
@@ -90,59 +91,65 @@ pub fn Dialog(
         }
     });
 
-    let has_head = !title.is_empty() || !description.is_empty();
+    let title_store = StoredValue::new_local(title);
+    let desc_store = StoredValue::new_local(description);
+    let children_store = StoredValue::new_local(children);
+    let actions_store = StoredValue::new_local(actions);
+    let has_head = title_store.with_value(|t| !t.is_empty()) || desc_store.with_value(|d| !d.is_empty());
 
     view! {
-        <div
-                    class="c-dialog-scrim"
-                    // 「在场上」判栈句柄而不是 open：关闭后遮罩与面板要留 EXIT_MS 播退场。
-                    style=move || if layer.get().is_some() {
-                        let z = layer.get().map(|id| host.z(id)).unwrap_or(OverlayKind::Dialog.base_z());
-                        format!("z-index:{z}")
+        <Portal>
+            <div
+                class="c-dialog-scrim"
+                // 「在场上」判栈句柄而不是 open：关闭后遮罩与面板要留 EXIT_MS 播退场。
+                style=move || if layer.get().is_some() {
+                    let z = layer.get().map(|id| host.z(id)).unwrap_or(OverlayKind::Dialog.base_z());
+                    format!("z-index:{z}")
+                } else {
+                    "display:none".to_string()
+                }
+                data-level=move || level.get().to_string()
+                data-state=move || {
+                    if closing.get() {
+                        Some("closing")
+                    } else if layer.get().is_some() {
+                        Some("open")
                     } else {
-                        "display:none".to_string()
+                        None
                     }
-                    data-level=move || level.get().to_string()
-                    data-state=move || {
-                        if closing.get() {
-                            Some("closing")
-                        } else if layer.get().is_some() {
-                            Some("open")
-                        } else {
-                            None
-                        }
+                }
+                on:pointerdown=move |ev| {
+                    if !dismissible {
+                        return;
                     }
-                    on:pointerdown=move |ev| {
-                        if !dismissible {
-                            return;
-                        }
-                        if ev.target() == ev.current_target() {
-                            close();
-                        }
+                    if ev.target() == ev.current_target() {
+                        close();
                     }
+                }
+            >
+                <div
+                    class="c-dialog c-glass-sheet"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label=title_store.get_value()
+                    data-level="1"
+                    style=format!("--dlg-w:{width}px")
+                    tabindex="-1"
+                    node_ref=dialog_ref
                 >
-                    <div
-                        class="c-dialog c-glass-sheet"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label=title.clone()
-                        data-level="1"
-                        style=format!("--dlg-w:{width}px")
-                        tabindex="-1"
-                        node_ref=dialog_ref
-                    >
-                        {has_head.then(|| view! {
-                            <div class="c-dialog__head">
-                                <span class="c-dialog__icon"><Icon name=IconName::INFO size=17 /></span>
-                                <div class="l-fill">
-                                    {(!title.is_empty()).then(|| view! { <div class="c-dialog__title">{title.clone()}</div> })}
-                                    {(!description.is_empty()).then(|| view! { <div class="c-dialog__desc">{description.clone()}</div> })}
-                                </div>
+                    {has_head.then(|| view! {
+                        <div class="c-dialog__head">
+                            <span class="c-dialog__icon"><Icon name=IconName::INFO size=17 /></span>
+                            <div class="l-fill">
+                                {title_store.with_value(|t| (!t.is_empty()).then(|| view! { <div class="c-dialog__title">{t.clone()}</div> }))}
+                                {desc_store.with_value(|d| (!d.is_empty()).then(|| view! { <div class="c-dialog__desc">{d.clone()}</div> }))}
                             </div>
-                        })}
-                        {children.map(|c| view! { <div class="c-dialog__body">{c()}</div> })}
-                        {actions.map(|a| view! { <div class="c-dialog__actions">{a()}</div> })}
-                    </div>
-        </div>
+                        </div>
+                    })}
+                    {children_store.try_update_value(|c| c.take()).flatten().map(|c| view! { <div class="c-dialog__body">{c()}</div> })}
+                    {actions_store.try_update_value(|a| a.take()).flatten().map(|a| view! { <div class="c-dialog__actions">{a()}</div> })}
+                </div>
+            </div>
+        </Portal>
     }
 }

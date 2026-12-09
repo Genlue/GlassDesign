@@ -1,4 +1,5 @@
 use leptos::html;
+use leptos::portal::Portal;
 use leptos::prelude::*;
 
 use crate::base::i18n::t;
@@ -128,86 +129,93 @@ pub fn Sheet(
         }
     });
 
-    let has_title = !title.is_empty();
-    let has_desc = !description.is_empty();
+    let title_store = StoredValue::new_local(title);
+    let desc_store = StoredValue::new_local(description);
+    let children_store = StoredValue::new_local(children);
+    let footer_store = StoredValue::new_local(footer);
+    let has_title = title_store.with_value(|t| !t.is_empty());
+    let has_desc = desc_store.with_value(|d| !d.is_empty());
     // 有标题就用标题当可访问名；没有时给个兜底，别让读屏念出空名字。
     // 兜底查文案表，且放在闭包里 —— 切语言时这个属性要跟着变。
-    let title_for_label = title.clone();
     let sheet_label = move || {
         if has_title {
-            title_for_label.clone()
+            title_store.get_value()
         } else {
             t().sheet_label.to_string()
         }
     };
 
     view! {
-        <div
-            class="c-sheet-scrim"
-            // 「在场上」判栈句柄而不是 open：关闭后遮罩与面板要留 EXIT_MS 播退场。
-            style=move || if layer.get().is_some() {
-                let z = layer
-                    .get()
-                    .map(|id| host.z(id))
-                    .unwrap_or(OverlayKind::Sheet.base_z());
-                format!("z-index:{z}")
-            } else {
-                "display:none".to_string()
-            }
-            data-level=move || level.get().to_string()
-            data-state=move || {
-                if closing.get() {
-                    Some("closing")
-                } else if layer.get().is_some() {
-                    Some("open")
-                } else {
-                    None
-                }
-            }
-            on:pointerdown=move |ev| {
-                if !dismissible {
-                    return;
-                }
-                // 只有点到遮罩本身才算「点外」：面板内部的 pointerdown 会冒泡上来。
-                if ev.target() == ev.current_target() {
-                    close();
-                }
-            }
-        >
+        <Portal>
             <div
-                class="c-sheet c-glass-sheet"
-                role="dialog"
-                aria-modal="true"
-                aria-label=sheet_label
-                tabindex="-1"
-                data-size=size.token()
-                data-glass=size.glass()
-                style=format!("--sheet-w:{width}px")
-                node_ref=sheet_ref
+                class="c-sheet-scrim"
+                // 「在场上」判栈句柄而不是 open：关闭后遮罩与面板要留 EXIT_MS 播退场。
+                style=move || if layer.get().is_some() {
+                    let z = layer
+                        .get()
+                        .map(|id| host.z(id))
+                        .unwrap_or(OverlayKind::Sheet.base_z());
+                    format!("z-index:{z}")
+                } else {
+                    "display:none".to_string()
+                }
+                data-level=move || level.get().to_string()
+                data-state=move || {
+                    if closing.get() {
+                        Some("closing")
+                    } else if layer.get().is_some() {
+                        Some("open")
+                    } else {
+                        None
+                    }
+                }
+                on:pointerdown=move |ev| {
+                    if !dismissible {
+                        return;
+                    }
+                    // 只有点到遮罩本身才算「点外」：面板内部的 pointerdown 会冒泡上来。
+                    if ev.target() == ev.current_target() {
+                        close();
+                    }
+                }
             >
-                <div class="c-sheet__head">
-                    {has_title.then(|| view! { <h2 class="c-sheet__title">{title.clone()}</h2> })}
-                    {dismissible.then(|| view! {
-                        <button
-                            class="c-sheet__close"
-                            type="button"
-                            aria-label=move || t().close.to_string()
-                            on:click=move |_| close()
-                        >
-                            <span class="c-sheet__close-icon">
-                                <Icon name=IconName::X size=13 />
-                            </span>
-                        </button>
-                    })}
-                    {has_desc.then(|| view! { <p class="c-sheet__desc">{description.clone()}</p> })}
+                <div
+                    class="c-sheet c-glass-sheet"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label=sheet_label
+                    tabindex="-1"
+                    data-size=size.token()
+                    data-glass=size.glass()
+                    style=format!("--sheet-w:{width}px")
+                    node_ref=sheet_ref
+                >
+                    <div class="c-sheet__head">
+                        {has_title.then(|| view! { <h2 class="c-sheet__title">{title_store.get_value()}</h2> })}
+                        {dismissible.then(|| view! {
+                            <button
+                                class="c-sheet__close"
+                                type="button"
+                                aria-label=move || t().close.to_string()
+                                on:click=move |_| close()
+                            >
+                                <span class="c-sheet__close-icon">
+                                    <Icon name=IconName::X size=13 />
+                                </span>
+                            </button>
+                        })}
+                        {has_desc.then(|| view! { <p class="c-sheet__desc">{desc_store.get_value()}</p> })}
+                    </div>
+                    // 面板里放表单 / 下拉是常态：动作区与身体都归这一层管，
+                    // 里面再开下拉时新层挂在本面板下面，不会反过来把面板请出。
+                    <ParentScope id=layer>
+                        <div class="c-sheet__body">
+                            {children_store.try_update_value(|c| c.take()).flatten().map(|c| c())}
+                        </div>
+                        {footer_store.try_update_value(|f| f.take()).flatten().map(|f| view! { <div class="c-sheet__foot">{f()}</div> })}
+                    </ParentScope>
                 </div>
-                // 面板里放表单 / 下拉是常态：动作区与身体都归这一层管，
-                // 里面再开下拉时新层挂在本面板下面，不会反过来把面板请出。
-                <ParentScope id=layer>
-                    <div class="c-sheet__body">{children.map(|c| c())}</div>
-                    {footer.map(|f| view! { <div class="c-sheet__foot">{f()}</div> })}
-                </ParentScope>
             </div>
-        </div>
+        </Portal>
     }
 }
