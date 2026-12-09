@@ -58,6 +58,7 @@ jobs:
               git fetch origin main
               git tag -f -a "${TAG}" origin/main -m "${TAG}"
               git push origin "refs/tags/${TAG}" --force
+              git reset --hard origin/main
             fi
           fi
 
