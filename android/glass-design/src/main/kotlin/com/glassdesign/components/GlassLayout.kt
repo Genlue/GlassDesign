@@ -47,31 +47,46 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassdesign.glass.GlassBackdropStage
+import com.glassdesign.glass.LocalCrystalBackdrop
+import com.glassdesign.glass.NativeBackdropBlur
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
@@ -83,9 +98,12 @@ import com.glassdesign.glass.restrainedLiquidGlass
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.theme.ResolvedGlassTier
 import com.glassdesign.tokens.GlassGeneratedTokens
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 @Composable
 fun GlassSectionTitle(
@@ -299,8 +317,8 @@ private fun RowLabelBlock(
     }
 }
 
-private val ProgressiveTopBlurBand = 44.dp
-private val ProgressiveTopBlurRadius = 12.dp
+private val ProgressiveTopBlurBand = 84.dp
+private val ProgressiveTopBlurRadius = 18.dp
 private val ProgressiveTopFadeDistance = 48.dp
 
 private const val PROGRESSIVE_TOP_EDGE_AGSL = """
@@ -323,9 +341,9 @@ half4 main(float2 p) {
 """
 
 /**
- * Unbounded progressive top veil (`GlassTopVeil`): smoothly fades from the status-bar edge into
- * full transparency with no hard bottom divider line, and fades in organically only as content
- * scrolls underneath ([scrollProgress] from `0f` at top to `1f` when scrolled).
+ * Unbounded progressive top veil (`GlassTopVeil`): combines a feathered real backdrop blur with
+ * a rich progressive mist gradient extending generously past the toolbar so floating titles never
+ * collide with scrolling text underneath, while fading seamlessly to transparency with no hard line.
  */
 @Composable
 fun GlassTopVeil(
@@ -335,29 +353,131 @@ fun GlassTopVeil(
 ) {
     if (height <= 0.dp) return
     val colors = GlassTheme.colors
+    val resolvedTier = GlassTheme.resolvedTier
+    val stageBackdrop = GlassTheme.backdrop
+    val crystalBackdrop = LocalCrystalBackdrop.current
     val base = colors.wallpaperStops.firstOrNull() ?: colors.surfaceWindow
-    val topAlpha = if (colors.isDark) 0.72f else 0.78f
-    val midAlpha = if (colors.isDark) 0.36f else 0.42f
+    val topAlpha = if (colors.isDark) 0.94f else 0.96f
+    val upperMidAlpha = if (colors.isDark) 0.86f else 0.90f
+    val lowerMidAlpha = if (colors.isDark) 0.58f else 0.64f
+    val tailAlpha = if (colors.isDark) 0.20f else 0.24f
+    val totalHeight = height + 40.dp
+    val useStageBlur = stageBackdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback
+    val useCrystalBlur = !useStageBlur && crystalBackdrop != null &&
+        resolvedTier != ResolvedGlassTier.SolidFallback &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(height + 18.dp)
-            .drawBehind {
-                val progress = scrollProgress().coerceIn(0f, 1f)
-                if (progress <= 0.005f || size.height <= 1f) return@drawBehind
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to base.copy(alpha = topAlpha * progress),
-                        0.52f to base.copy(alpha = midAlpha * progress),
-                        0.82f to base.copy(alpha = midAlpha * 0.25f * progress),
-                        1.0f to Color.Transparent,
-                        startY = 0f,
-                        endY = size.height,
+            .height(totalHeight),
+    ) {
+        if (useStageBlur) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        val progress = scrollProgress().coerceIn(0f, 1f)
+                        if (progress <= 0.005f || size.height <= 1f) return@drawWithContent
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = progress),
+                                0.56f to Color.Black.copy(alpha = 0.90f * progress),
+                                0.80f to Color.Black.copy(alpha = 0.36f * progress),
+                                1.0f to Color.Transparent,
+                                startY = 0f,
+                                endY = size.height,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                    .drawBackdrop(
+                        backdrop = stageBackdrop,
+                        shape = { RectangleShape },
+                        effects = {
+                            val p = scrollProgress().coerceIn(0f, 1f)
+                            if (p > 0.01f) {
+                                blur(16.dp.toPx() * p)
+                            }
+                        },
                     ),
-                )
-            },
-    )
+            )
+        } else if (useCrystalBlur && crystalBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blurLayer = rememberGraphicsLayer()
+            var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) selfCoords = coords
+                    }
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        val progress = scrollProgress().coerceIn(0f, 1f)
+                        val dstCoords = selfCoords
+                        if (progress <= 0.005f || dstCoords == null || !dstCoords.isAttached || size.width <= 1f || size.height <= 1f) {
+                            return@drawWithContent
+                        }
+                        val blurPx = 16.dp.toPx() * progress
+                        val padPx = NativeBackdropBlur.padding(blurPx, 0f)
+                        val paddedSize = IntSize(
+                            width = (size.width + padPx * 2f).roundToInt().coerceAtLeast(1),
+                            height = (size.height + padPx * 2f).roundToInt().coerceAtLeast(1),
+                        )
+                        val drawDensity = this
+                        blurLayer.record(paddedSize) {
+                            val prevDensity = drawContext.density
+                            drawContext.density = drawDensity
+                            try {
+                                drawRect(base)
+                                with(crystalBackdrop) {
+                                    drawSourceAt(dstCoords, padPx)
+                                }
+                            } finally {
+                                drawContext.density = prevDensity
+                            }
+                        }
+                        blurLayer.renderEffect = NativeBackdropBlur.effect(blurPx, 1.12f).asComposeRenderEffect()
+                        translate(-padPx, -padPx) {
+                            drawLayer(blurLayer)
+                        }
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = progress),
+                                0.56f to Color.Black.copy(alpha = 0.90f * progress),
+                                0.80f to Color.Black.copy(alpha = 0.36f * progress),
+                                1.0f to Color.Transparent,
+                                startY = 0f,
+                                endY = size.height,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val progress = scrollProgress().coerceIn(0f, 1f)
+                    if (progress <= 0.005f || size.height <= 1f) return@drawBehind
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to base.copy(alpha = topAlpha * progress),
+                            0.44f to base.copy(alpha = upperMidAlpha * progress),
+                            0.68f to base.copy(alpha = lowerMidAlpha * progress),
+                            0.86f to base.copy(alpha = tailAlpha * progress),
+                            1.0f to Color.Transparent,
+                            startY = 0f,
+                            endY = size.height,
+                        ),
+                    )
+                },
+        )
+    }
 }
 
 /**
@@ -448,26 +568,44 @@ fun GlassToolbar(
     subtitle: String? = null,
     applyStatusBarInsets: Boolean = true,
     wrapActionsInCapsule: Boolean = true,
+    centerTitle: Boolean = true,
     navigationAction: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = GlassTheme.colors
-    Row(
+    val density = LocalDensity.current
+    var leadingWidthPx by remember { mutableIntStateOf(0) }
+    var trailingWidthPx by remember { mutableIntStateOf(0) }
+    val leadingDp = with(density) { leadingWidthPx.toDp() }
+    val trailingDp = with(density) { trailingWidthPx.toDp() }
+    val symmetricClearance = maxOf(leadingDp, trailingDp).let { if (it > 0.dp) it + 10.dp else 0.dp }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .then(if (applyStatusBarInsets) Modifier.statusBarsPadding() else Modifier)
             .height(GlassGeneratedTokens.Metrics.toolbarHeight + 8.dp)
             .padding(horizontal = GlassGeneratedTokens.Spacing.s6),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s5),
     ) {
         if (navigationAction != null) {
-            GlassFloatingCapsule(circle = true) {
-                navigationAction()
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .onSizeChanged { leadingWidthPx = it.width },
+            ) {
+                GlassFloatingCapsule(circle = true) {
+                    navigationAction()
+                }
             }
         }
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .align(if (centerTitle) Alignment.Center else Alignment.CenterStart)
+                .padding(
+                    start = if (centerTitle) symmetricClearance else if (leadingDp > 0.dp) leadingDp + 12.dp else 0.dp,
+                    end = if (centerTitle) symmetricClearance else if (trailingDp > 0.dp) trailingDp + 12.dp else 0.dp,
+                ),
+            horizontalAlignment = if (centerTitle) Alignment.CenterHorizontally else Alignment.Start,
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
@@ -476,6 +614,7 @@ fun GlassToolbar(
                 fontSize = GlassGeneratedTokens.Typography.fs17,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.3).sp,
+                textAlign = if (centerTitle) TextAlign.Center else TextAlign.Start,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -484,19 +623,26 @@ fun GlassToolbar(
                     text = subtitle,
                     color = colors.textGlass3,
                     fontSize = GlassGeneratedTokens.Typography.fs11,
+                    textAlign = if (centerTitle) TextAlign.Center else TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (wrapActionsInCapsule) {
-            GlassFloatingCapsule(circle = false, content = actions)
-        } else {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3),
-                verticalAlignment = Alignment.CenterVertically,
-                content = actions,
-            )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .onSizeChanged { trailingWidthPx = it.width },
+        ) {
+            if (wrapActionsInCapsule) {
+                GlassFloatingCapsule(circle = false, content = actions)
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
         }
     }
 }

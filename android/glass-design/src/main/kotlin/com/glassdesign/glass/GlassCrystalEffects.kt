@@ -77,6 +77,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
@@ -89,6 +90,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -1831,7 +1833,11 @@ fun GlassLiquidBottomTabs(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        Row(
+        val showPill = slotWidthPx > 0f && (hasValidSelection || dragging || pressedIndex != null)
+        val lensActive = useLiveBackdrop && fullRefraction && pressProgress > 0.01f && showPill
+
+        // Layer 0: Frosted liquid glass capsule shell
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .onGloballyPositioned {
@@ -1843,7 +1849,55 @@ fun GlassLiquidBottomTabs(
                     state = barHighlightState,
                     shape = barShape,
                     enableJelly = false,
+                ),
+        )
+
+        // Layer 1: Resting selection pill underneath icons (fades out cleanly as lens lifts)
+        if (showPill && (!useLiveBackdrop || !fullRefraction || pressProgress < 0.99f)) {
+            val slotWidthDp = with(density) { slotWidthPx.toDp() }
+            val restAlpha = if (useLiveBackdrop && fullRefraction) (1f - pressProgress).coerceIn(0f, 1f) else 1f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(slotWidthDp)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            val jelly = abs(dragVelocity.value)
+                            translationX = settledIndex * slotWidthPx
+                            scaleX = 1f + 0.16f * pressProgress + jelly * 0.20f
+                            scaleY = (1f + 0.24f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
+                        }
+                        .drawWithContent {
+                            if (restAlpha <= 0.005f) return@drawWithContent
+                            val outline = barShape.createOutline(size, layoutDirection, this)
+                            val path = buildCrystalOutlinePath(outline)
+                            clipPath(path) {
+                                drawRect(restPillColor.copy(alpha = restPillColor.alpha * restAlpha))
+                            }
+                            drawOutline(
+                                outline = outline,
+                                brush = Brush.verticalGradient(
+                                    0.0f to Color.White.copy(alpha = (if (isDark) 0.14f else 0.30f) * restAlpha),
+                                    0.4f to Color.Transparent,
+                                    1.0f to Color.White.copy(alpha = (if (isDark) 0.07f else 0.12f) * restAlpha),
+                                ),
+                                style = Stroke(width = 0.6.dp.toPx()),
+                            )
+                        },
                 )
+            }
+        }
+
+        // Layer 2: Interactive tab icons & labels. When the lifted lens is active, punch out the
+        // exact pill silhouette via DstOut so pre-refraction icons never ghost behind the lens.
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
                 .pointerInput(count, slotWidthPx) {
                     if (slotWidthPx <= 0f) return@pointerInput
                     detectHorizontalDragGestures(
@@ -1878,7 +1932,34 @@ fun GlassLiquidBottomTabs(
                         scope.launch { dragVelocity.snapTo(normVel) }
                     }
                 }
-                .padding(4.dp),
+                .padding(4.dp)
+                .graphicsLayer {
+                    if (lensActive) {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (lensActive && slotWidthPx > 0f && size.height > 1f) {
+                        val jelly = abs(dragVelocity.value)
+                        val pillScaleX = 1f + 0.16f * pressProgress + jelly * 0.20f
+                        val pillScaleY = (1f + 0.24f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
+                        val scaledW = slotWidthPx * pillScaleX
+                        val scaledH = size.height * pillScaleY
+                        val cx = settledIndex * slotWidthPx + slotWidthPx * 0.5f
+                        val cy = size.height * 0.5f
+                        val cutoutOutline = barShape.createOutline(Size(scaledW, scaledH), layoutDirection, this)
+                        withTransform({
+                            translate(left = cx - scaledW * 0.5f, top = cy - scaledH * 0.5f)
+                        }) {
+                            drawOutline(
+                                outline = cutoutOutline,
+                                color = Color.Black,
+                                blendMode = BlendMode.DstOut,
+                            )
+                        }
+                    }
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LiquidTabRowContent(
@@ -1902,7 +1983,7 @@ fun GlassLiquidBottomTabs(
             )
         }
 
-        // Offscreen magnified active-state layer sampled by the lifted pill lens during press/drag
+        // Layer 3: Offscreen magnified active-state layer sampled only by the lifted pill lens
         if (useLiveBackdrop && fullRefraction) {
             Row(
                 modifier = Modifier
@@ -1927,7 +2008,8 @@ fun GlassLiquidBottomTabs(
             }
         }
 
-        if (slotWidthPx > 0f && (hasValidSelection || dragging || pressedIndex != null)) {
+        // Layer 4: Lifted refractive lens pill (only drawn while pressed/dragging, directly inside the cutout)
+        if (lensActive) {
             val slotWidthDp = with(density) { slotWidthPx.toDp() }
             Box(
                 modifier = Modifier
@@ -1935,84 +2017,48 @@ fun GlassLiquidBottomTabs(
                     .padding(4.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                val pillBaseMod = Modifier
-                    .width(slotWidthDp)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        val jelly = abs(dragVelocity.value)
-                        translationX = settledIndex * slotWidthPx
-                        scaleX = 1f + 0.16f * pressProgress + jelly * 0.20f
-                        scaleY = (1f + 0.24f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
-                    }
-                if (useLiveBackdrop && fullRefraction) {
-                    Box(
-                        modifier = pillBaseMod.drawBackdrop(
+                Box(
+                    modifier = Modifier
+                        .width(slotWidthDp)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            val jelly = abs(dragVelocity.value)
+                            translationX = settledIndex * slotWidthPx
+                            scaleX = 1f + 0.16f * pressProgress + jelly * 0.20f
+                            scaleY = (1f + 0.24f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
+                        }
+                        .drawBackdrop(
                             backdrop = tabsBackdrop,
                             shape = { barShape },
                             effects = {
                                 val p = pressProgress
-                                if (p > 0.01f) {
-                                    lens(
-                                        refractionHeight = 10.dp.toPx() * p * glassIntensity,
-                                        refractionAmount = 14.dp.toPx() * p * glassIntensity,
-                                        depthEffect = false,
-                                        chromaticAberration = true,
-                                    )
-                                }
+                                lens(
+                                    refractionHeight = 10.dp.toPx() * p * glassIntensity,
+                                    refractionAmount = 14.dp.toPx() * p * glassIntensity,
+                                    depthEffect = false,
+                                    chromaticAberration = true,
+                                )
                             },
-                            highlight = { if (pressProgress > 0.01f && isDark) Highlight.Default else null },
+                            highlight = { if (isDark) Highlight.Default else null },
                             onDrawSurface = {
                                 val p = pressProgress
-                                drawRect(restPillColor.copy(alpha = restPillColor.alpha * (1f - p)))
                                 val outline = barShape.createOutline(size, layoutDirection, this)
-                                if (p > 0.005f) {
-                                    drawRect(
-                                        Brush.verticalGradient(
-                                            0.0f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.16f) * p),
-                                            0.6f to Color.Transparent,
-                                        ),
-                                    )
-                                    if (!isDark) {
-                                        drawOutline(
-                                            outline = outline,
-                                            color = Color.Black.copy(alpha = 0.06f * p),
-                                            style = Stroke(width = 0.5.dp.toPx()),
-                                        )
-                                    }
-                                } else {
+                                drawRect(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.16f) * p),
+                                        0.6f to Color.Transparent,
+                                    ),
+                                )
+                                if (!isDark) {
                                     drawOutline(
                                         outline = outline,
-                                        brush = Brush.verticalGradient(
-                                            0.0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.30f),
-                                            0.4f to Color.Transparent,
-                                            1.0f to Color.White.copy(alpha = if (isDark) 0.07f else 0.12f),
-                                        ),
-                                        style = Stroke(width = 0.6.dp.toPx()),
+                                        color = Color.Black.copy(alpha = 0.06f * p),
+                                        style = Stroke(width = 0.5.dp.toPx()),
                                     )
                                 }
                             },
                         ),
-                    )
-                } else {
-                    Box(
-                        modifier = pillBaseMod.drawWithContent {
-                            val outline = barShape.createOutline(size, layoutDirection, this)
-                            val path = buildCrystalOutlinePath(outline)
-                            clipPath(path) {
-                                drawRect(restPillColor)
-                            }
-                            drawOutline(
-                                outline = outline,
-                                brush = Brush.verticalGradient(
-                                    0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.30f),
-                                    0.4f to Color.Transparent,
-                                    1.0f to Color.White.copy(alpha = if (isDark) 0.08f else 0.12f),
-                                ),
-                                style = Stroke(width = 0.65.dp.toPx()),
-                            )
-                        },
-                    )
-                }
+                )
             }
         }
     }
@@ -2209,7 +2255,11 @@ fun GlassLiquidVerticalDock(
             },
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(
+        val showPill = slotHeightPx > 0f && (hasValidSelection || dragging || pressedIndex != null)
+        val lensActive = useLiveBackdrop && fullRefraction && pressProgress > 0.01f && showPill
+
+        // Layer 0: Frosted liquid glass capsule shell
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(shellGlassMod)
@@ -2217,7 +2267,53 @@ fun GlassLiquidVerticalDock(
                     state = barHighlightState,
                     shape = barShape,
                     enableJelly = false,
+                ),
+        )
+
+        // Layer 1: Resting selection pill underneath icons
+        if (showPill && (!useLiveBackdrop || !fullRefraction || pressProgress < 0.99f)) {
+            val restAlpha = if (useLiveBackdrop && fullRefraction) (1f - pressProgress).coerceIn(0f, 1f) else 1f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(slotHeightDp)
+                        .graphicsLayer {
+                            val jelly = abs(dragVelocity.value)
+                            translationY = settledIndex * slotHeightPx
+                            scaleX = (1f + 0.18f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
+                            scaleY = 1f + 0.16f * pressProgress + jelly * 0.20f
+                        }
+                        .drawWithContent {
+                            if (restAlpha <= 0.005f) return@drawWithContent
+                            val outline = barShape.createOutline(size, layoutDirection, this)
+                            val path = buildCrystalOutlinePath(outline)
+                            clipPath(path) {
+                                drawRect(restPillColor.copy(alpha = restPillColor.alpha * restAlpha))
+                            }
+                            drawOutline(
+                                outline = outline,
+                                brush = Brush.verticalGradient(
+                                    0.0f to Color.White.copy(alpha = (if (isDark) 0.14f else 0.30f) * restAlpha),
+                                    0.4f to Color.Transparent,
+                                    1.0f to Color.White.copy(alpha = (if (isDark) 0.07f else 0.12f) * restAlpha),
+                                ),
+                                style = Stroke(width = 0.6.dp.toPx()),
+                            )
+                        },
                 )
+            }
+        }
+
+        // Layer 2: Interactive vertical dock icons with DstOut lens cutout when pressed/dragging
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .pointerInput(count, slotHeightPx) {
                     if (slotHeightPx <= 0f) return@pointerInput
                     detectVerticalDragGestures(
@@ -2252,7 +2348,34 @@ fun GlassLiquidVerticalDock(
                         scope.launch { dragVelocity.snapTo(normVel) }
                     }
                 }
-                .padding(4.dp),
+                .padding(4.dp)
+                .graphicsLayer {
+                    if (lensActive) {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (lensActive && slotHeightPx > 0f && size.width > 1f) {
+                        val jelly = abs(dragVelocity.value)
+                        val pillScaleX = (1f + 0.18f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
+                        val pillScaleY = 1f + 0.16f * pressProgress + jelly * 0.20f
+                        val scaledW = size.width * pillScaleX
+                        val scaledH = slotHeightPx * pillScaleY
+                        val cx = size.width * 0.5f
+                        val cy = settledIndex * slotHeightPx + slotHeightPx * 0.5f
+                        val cutoutOutline = barShape.createOutline(Size(scaledW, scaledH), layoutDirection, this)
+                        withTransform({
+                            translate(left = cx - scaledW * 0.5f, top = cy - scaledH * 0.5f)
+                        }) {
+                            drawOutline(
+                                outline = cutoutOutline,
+                                color = Color.Black,
+                                blendMode = BlendMode.DstOut,
+                            )
+                        }
+                    }
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             tabs.forEachIndexed { idx, item ->
@@ -2314,7 +2437,7 @@ fun GlassLiquidVerticalDock(
             }
         }
 
-        // Offscreen magnified active-state column sampled by the lifted pill lens during press/drag
+        // Layer 3: Offscreen magnified active-state column sampled by the lifted pill lens
         if (useLiveBackdrop && fullRefraction) {
             Column(
                 modifier = Modifier
@@ -2351,91 +2474,56 @@ fun GlassLiquidVerticalDock(
             }
         }
 
-        if (slotHeightPx > 0f && (hasValidSelection || dragging || pressedIndex != null)) {
+        // Layer 4: Lifted refractive lens pill (only drawn while pressed/dragging)
+        if (lensActive) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(4.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                val pillBaseMod = Modifier
-                    .fillMaxWidth()
-                    .height(slotHeightDp)
-                    .graphicsLayer {
-                        val jelly = abs(dragVelocity.value)
-                        translationY = settledIndex * slotHeightPx
-                        scaleX = (1f + 0.18f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
-                        scaleY = 1f + 0.16f * pressProgress + jelly * 0.20f
-                    }
-                if (useLiveBackdrop && fullRefraction) {
-                    Box(
-                        modifier = pillBaseMod.drawBackdrop(
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(slotHeightDp)
+                        .graphicsLayer {
+                            val jelly = abs(dragVelocity.value)
+                            translationY = settledIndex * slotHeightPx
+                            scaleX = (1f + 0.18f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
+                            scaleY = 1f + 0.16f * pressProgress + jelly * 0.20f
+                        }
+                        .drawBackdrop(
                             backdrop = tabsBackdrop,
                             shape = { barShape },
                             effects = {
                                 val p = pressProgress
-                                if (p > 0.01f) {
-                                    lens(
-                                        refractionHeight = 10.dp.toPx() * p * glassIntensity,
-                                        refractionAmount = 14.dp.toPx() * p * glassIntensity,
-                                        depthEffect = false,
-                                        chromaticAberration = true,
-                                    )
-                                }
+                                lens(
+                                    refractionHeight = 10.dp.toPx() * p * glassIntensity,
+                                    refractionAmount = 14.dp.toPx() * p * glassIntensity,
+                                    depthEffect = false,
+                                    chromaticAberration = true,
+                                )
                             },
-                            highlight = { if (pressProgress > 0.01f && isDark) Highlight.Default else null },
+                            highlight = { if (isDark) Highlight.Default else null },
                             onDrawSurface = {
                                 val p = pressProgress
-                                drawRect(restPillColor.copy(alpha = restPillColor.alpha * (1f - p)))
                                 val outline = barShape.createOutline(size, layoutDirection, this)
-                                if (p > 0.005f) {
-                                    drawRect(
-                                        Brush.verticalGradient(
-                                            0.0f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.16f) * p),
-                                            0.6f to Color.Transparent,
-                                        ),
-                                    )
-                                    if (!isDark) {
-                                        drawOutline(
-                                            outline = outline,
-                                            color = Color.Black.copy(alpha = 0.06f * p),
-                                            style = Stroke(width = 0.5.dp.toPx()),
-                                        )
-                                    }
-                                } else {
+                                drawRect(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.16f) * p),
+                                        0.6f to Color.Transparent,
+                                    ),
+                                )
+                                if (!isDark) {
                                     drawOutline(
                                         outline = outline,
-                                        brush = Brush.verticalGradient(
-                                            0.0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.30f),
-                                            0.4f to Color.Transparent,
-                                            1.0f to Color.White.copy(alpha = if (isDark) 0.07f else 0.12f),
-                                        ),
-                                        style = Stroke(width = 0.6.dp.toPx()),
+                                        color = Color.Black.copy(alpha = 0.06f * p),
+                                        style = Stroke(width = 0.5.dp.toPx()),
                                     )
                                 }
                             },
                         ),
-                    )
-                } else {
-                    Box(
-                        modifier = pillBaseMod.drawWithContent {
-                            val outline = barShape.createOutline(size, layoutDirection, this)
-                            val path = buildCrystalOutlinePath(outline)
-                            clipPath(path) {
-                                drawRect(restPillColor)
-                            }
-                            drawOutline(
-                                outline = outline,
-                                brush = Brush.verticalGradient(
-                                    0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.30f),
-                                    0.4f to Color.Transparent,
-                                    1.0f to Color.White.copy(alpha = if (isDark) 0.08f else 0.12f),
-                                ),
-                                style = Stroke(width = 0.65.dp.toPx()),
-                            )
-                        },
-                    )
-                }
+                )
             }
         }
     }
