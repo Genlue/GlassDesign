@@ -297,7 +297,7 @@ fun GlassWallpaperBackground(
  * - Clean neutral surface tint + adaptive highlight (crisp subtle hairline in light mode,
  *   soft default specular rim in dark mode) and optional elevation shadow
  */
-internal fun Modifier.restrainedLiquidGlass(
+fun Modifier.restrainedLiquidGlass(
     backdrop: Backdrop?,
     shape: () -> Shape,
     tint: Color = Color.Unspecified,
