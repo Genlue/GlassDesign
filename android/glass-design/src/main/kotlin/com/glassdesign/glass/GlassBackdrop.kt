@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,8 +19,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.FfiGlassOptics
 import com.glassdesign.ffi.FfiSurfaceKind
@@ -32,7 +37,14 @@ import com.glassdesign.theme.ResolvedGlassTier
 import com.glassdesign.theme.resolveGlassTier
 import com.glassdesign.tokens.GlassGeneratedTokens
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import com.kyant.capsule.Continuity
 import com.kyant.capsule.continuities.G2Continuity
 import com.kyant.capsule.continuities.G2ContinuityProfile
@@ -162,13 +174,13 @@ fun glassCapsuleShape(
 }
 
 /**
- * Root stage providing an AndroidLiquidGlass [Backdrop] recording the `#wallpaper` accent-linked
- * gradient plus scrolling content underneath floating liquid glass overlays (Chrome, Dock, Menus,
- * Sheets, Toasts).
+ * Root stage providing a single-pass [Backdrop] recording the ambient wallpaper plus scrolling
+ * content underneath floating liquid glass overlays (top capsules, floating dock, collapsible
+ * capsules, drawer, toasts).
  *
- * Floating glass elements should be placed in [overlayContent] (siblings above the recorded
- * [backgroundContent]) so they refract both the wallpaper and scrolled content without cyclic
- * self-recording.
+ * Floating glass elements live in [overlayContent] as siblings above the recorded
+ * [backgroundContent] so they sample live scrolling content directly without cyclic self-recording
+ * or redundant double-blur passes.
  */
 @Composable
 fun GlassBackdropStage(
@@ -179,28 +191,26 @@ fun GlassBackdropStage(
 ) {
     val colors = GlassTheme.colors
     val needsBackdrop = GlassTheme.resolvedTier != ResolvedGlassTier.SolidFallback
-    // Keep a single shared gravity tilt listener for the entire stage rather than one per glass node.
-    val sharedTilt = rememberStandaloneDeviceTilt(enabled = needsBackdrop)
-    // Non-null sentinel for LocalGlassBackdrop (without attaching redundant `.layerBackdrop()` recorders
-    // that would double-record the full screen every scroll frame).
-    val backdropSentinel = rememberLayerBackdrop()
-    // Layer 0 (leaf wallpaper only): safe for in-page elements inside `backgroundContent`
-    // so they can refract ambient canvas without forming cyclic RenderNode graphs.
+    // Static vertical highlight direction to avoid continuous gravity-sensor wakeups and redraws.
+    val staticTilt = remember { mutableStateOf(DeviceTiltState()) }
+    // Layer 0 (leaf wallpaper only): safe for in-page elements inside `backgroundContent`.
+    val wallpaperBackdrop = rememberLayerBackdrop()
     val wallpaperCrystalBackdrop = rememberCrystalLayerBackdrop()
-    // Layer 1 (wallpaper + scrolling page content): sampled only by `overlayContent`
-    // (floating toolbar, uniform top bar, bottom dock, drawer, toasts).
-    val stageCrystalBackdrop = rememberCrystalLayerBackdrop()
+    // Layer 1 (wallpaper + scrolling page content): sampled directly by `overlayContent`
+    // in a single pass without secondary veil re-recording.
+    val stageBackdrop = rememberLayerBackdrop()
 
-    CompositionLocalProvider(LocalDeviceTilt provides sharedTilt) {
+    CompositionLocalProvider(LocalDeviceTilt provides staticTilt) {
         Box(modifier = modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .crystalBackdropSource(stageCrystalBackdrop, enabled = needsBackdrop),
+                    .then(if (needsBackdrop) Modifier.layerBackdrop(stageBackdrop) else Modifier),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (needsBackdrop) Modifier.layerBackdrop(wallpaperBackdrop) else Modifier)
                         .crystalBackdropSource(
                             backdrop = wallpaperCrystalBackdrop,
                             enabled = needsBackdrop,
@@ -214,15 +224,15 @@ fun GlassBackdropStage(
                     )
                 }
                 CompositionLocalProvider(
-                    LocalGlassBackdrop provides backdropSentinel,
+                    LocalGlassBackdrop provides if (needsBackdrop) wallpaperBackdrop else null,
                     LocalCrystalBackdrop provides wallpaperCrystalBackdrop,
                 ) {
                     backgroundContent()
                 }
             }
             CompositionLocalProvider(
-                LocalGlassBackdrop provides backdropSentinel,
-                LocalCrystalBackdrop provides stageCrystalBackdrop,
+                LocalGlassBackdrop provides if (needsBackdrop) stageBackdrop else null,
+                LocalCrystalBackdrop provides wallpaperCrystalBackdrop,
             ) {
                 overlayContent()
             }
@@ -251,8 +261,6 @@ fun GlassWallpaperBackground(
         if (showAmbientOrbs && size.width > 0f && size.height > 0f) {
             val w = size.width
             val h = size.height
-            // Keep the backdrop calm and refined: only a whisper of neutral/accent light lift,
-            // never loud multi-color rainbow gradients.
             val accentWhisper = if (colors.isDark) 0.055f else 0.032f
             val neutralWhisper = if (colors.isDark) 0.060f else 0.28f
 
@@ -283,12 +291,88 @@ fun GlassWallpaperBackground(
 }
 
 /**
- * Applies the GlassDesign Liquid Glass material pipeline to any Composable using Kyant0's
- * `AndroidLiquidGlass` (`io.github.kyant0:backdrop`) + G2 continuous corners (`io.github.kyant0:capsule`),
- * with automatic progressive degradation across Android API levels and accessibility settings:
+ * Lightweight, restrained Liquid Glass surface built directly on `drawBackdrop`:
+ * - Balanced Gaussian blur (`6–12dp`) + subtle edge lens refraction (`12–20dp`)
+ * - No permanent chromatic dispersion at rest (preserving crisp foreground legibility)
+ * - Clean neutral surface tint + adaptive highlight (crisp subtle hairline in light mode,
+ *   soft default specular rim in dark mode) and optional elevation shadow
+ */
+internal fun Modifier.restrainedLiquidGlass(
+    backdrop: Backdrop?,
+    shape: () -> Shape,
+    tint: Color = Color.Unspecified,
+    blurRadius: Dp = 8.dp,
+    refractionHeight: Dp = 14.dp,
+    refractionAmount: Dp = 20.dp,
+    intensity: Float = 1f,
+    fullRefraction: Boolean = true,
+    isDark: Boolean = true,
+    highlight: Highlight? = if (isDark) Highlight.Default else null,
+    shadow: Shadow? = null,
+): Modifier {
+    if (backdrop == null) return this
+    val clampedIntensity = intensity.coerceIn(0f, 1.5f)
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = shape,
+        effects = {
+            vibrancy()
+            val blurPx = blurRadius.toPx() * clampedIntensity
+            if (blurPx > 0.5f) {
+                blur(blurPx)
+            }
+            if (fullRefraction) {
+                val bandPx = refractionHeight.toPx() * clampedIntensity
+                val amountPx = refractionAmount.toPx() * clampedIntensity
+                if (bandPx > 0.5f && amountPx > 0.5f) {
+                    lens(
+                        refractionHeight = bandPx,
+                        refractionAmount = amountPx,
+                        depthEffect = false,
+                        chromaticAberration = false,
+                    )
+                }
+            }
+        },
+        highlight = highlight?.let { { it } },
+        shadow = shadow?.let { { it } },
+        onDrawSurface = {
+            if (tint.isSpecified) {
+                drawRect(tint)
+            }
+            // In light mode, replace heavy default specular bloom with a delicate hairline rim
+            // and subtle neutral contour so glass stays crisp and airy instead of chalky.
+            if (!isDark && highlight == null && size.width > 1f && size.height > 1f) {
+                val outline = shape().createOutline(size, layoutDirection, this)
+                drawOutline(
+                    outline = outline,
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = 0.40f),
+                        0.30f to Color.Transparent,
+                        0.72f to Color.Transparent,
+                        1.0f to Color.White.copy(alpha = 0.14f),
+                        startY = 0f,
+                        endY = size.height,
+                    ),
+                    style = Stroke(width = 0.75.dp.toPx()),
+                )
+                drawOutline(
+                    outline = outline,
+                    color = Color.Black.copy(alpha = 0.065f),
+                    style = Stroke(width = 0.5.dp.toPx()),
+                )
+            }
+        },
+    )
+}
+
+/**
+ * Applies the GlassDesign Liquid Glass material pipeline to any Composable using
+ * `io.github.kyant0:backdrop` with automatic progressive degradation across Android API levels
+ * and accessibility settings:
  *
- * - API 33+ & `Auto`: `vibrancy` + `blur` + AGSL `lens` refraction + `Highlight` + surface coating & rim
- * - API 31–32 or `Blur`: `vibrancy` + `blur` + surface coating & plain highlight (no AGSL lens)
+ * - API 33+ & `Auto`: `vibrancy` + readable `blur` + restrained AGSL `lens` refraction + soft highlight + legible coating
+ * - API 31–32 or `Blur`: `vibrancy` + `blur` + legible coating
  * - API <= 30, `Solid`, or reduced transparency: opaque `surfaceElevated` + 0.5dp border + shadow
  */
 @Composable
@@ -341,16 +425,8 @@ fun Modifier.glassSurface(
         }
     }
 
-    // If caller explicitly opted out of backdrop sampling (backdrop == null, e.g. Popup/Dialog
-    // windows that cannot sample the Activity layer), do not attach a cross-window CrystalBackdrop.
-    val activeCrystalBackdrop = if (backdrop == null && crystalBackdrop === LocalCrystalBackdrop.current) {
-        null
-    } else {
-        crystalBackdrop
-    }
-
-    if (effectiveTier == ResolvedGlassTier.SolidFallback || activeCrystalBackdrop == null) {
-        val isTranslucentWindowFallback = effectiveTier != ResolvedGlassTier.SolidFallback && activeCrystalBackdrop == null
+    if (effectiveTier == ResolvedGlassTier.SolidFallback || backdrop == null) {
+        val isTranslucentWindowFallback = effectiveTier != ResolvedGlassTier.SolidFallback && backdrop == null
         val solidColor = when (surface) {
             SurfaceKind.Chrome -> colors.surfaceContent
             SurfaceKind.Panel, SurfaceKind.Menu, SurfaceKind.Sheet -> colors.surfaceElevated
@@ -370,9 +446,9 @@ fun Modifier.glassSurface(
         }
         if (isTranslucentWindowFallback) {
             val fallbackAlpha = when (surface) {
-                SurfaceKind.Sheet -> if (colors.isDark) 0.84f else 0.82f
-                SurfaceKind.Menu -> if (colors.isDark) 0.82f else 0.80f
-                else -> if (colors.isDark) 0.72f else 0.70f
+                SurfaceKind.Sheet -> if (colors.isDark) 0.86f else 0.84f
+                SurfaceKind.Menu -> if (colors.isDark) 0.84f else 0.82f
+                else -> if (colors.isDark) 0.74f else 0.72f
             }
             return this
                 .then(
@@ -381,7 +457,7 @@ fun Modifier.glassSurface(
                 .liquidGlassSurface(
                     shape = resolvedShape,
                     tint = colors.glassRgb.copy(alpha = fallbackAlpha),
-                    highlightAlpha = if (colors.isDark) 0.92f else 1.05f,
+                    highlightAlpha = if (colors.isDark) 0.78f else 0.65f,
                 )
                 .clip(resolvedShape)
         }
@@ -396,40 +472,89 @@ fun Modifier.glassSurface(
 
     val isFullRefraction = effectiveTier == ResolvedGlassTier.FullRefraction
     val isDark = colors.isDark
+    val intensity = registry.glassIntensity.coerceIn(0.2f, 1.4f)
 
-    // Route ALL Android glass surfaces through Aria's bottom-bar crystal AGSL engine:
-    // ultra-low blur (2–5dp) + 7-band chromatic dispersion lens + dual-peak gravity bloom rim.
-    val baseCrystalBlur = when (surface) {
-        SurfaceKind.Capsule, SurfaceKind.Dock, SurfaceKind.Toast, SurfaceKind.Thumb -> 2.0f
-        SurfaceKind.Chrome, SurfaceKind.Panel -> 2.5f
-        SurfaceKind.Menu -> 4.0f
-        SurfaceKind.Sheet -> 5.0f
+    // Balanced blur radii for clear foreground readability without muddy over-blur.
+    val baseBlurDp = when (surface) {
+        SurfaceKind.Capsule -> 6.dp
+        SurfaceKind.Dock, SurfaceKind.Thumb -> 8.dp
+        SurfaceKind.Toast -> 10.dp
+        SurfaceKind.Chrome, SurfaceKind.Panel -> 10.dp
+        SurfaceKind.Menu -> 12.dp
+        SurfaceKind.Sheet -> 16.dp
     }
-    val blurDp = (baseCrystalBlur * (0.45f + 0.55f * optics.blurK.toFloat()))
-        .coerceIn(0f, if (isFullRefraction) 6.5f else 14f)
+    val blurDp = (baseBlurDp.value * (0.65f + 0.35f * optics.blurK.toFloat()))
+        .coerceIn(4f, 20f).dp
 
+    // Restrained edge refraction band & displacement.
+    val bandDp = when (surface) {
+        SurfaceKind.Capsule -> 12.dp
+        SurfaceKind.Dock -> 18.dp
+        SurfaceKind.Thumb -> 10.dp
+        SurfaceKind.Toast, SurfaceKind.Panel, SurfaceKind.Menu -> 12.dp
+        SurfaceKind.Sheet -> 16.dp
+        SurfaceKind.Chrome -> 0.dp
+    }
+    val amountDp = when (surface) {
+        SurfaceKind.Capsule -> 18.dp
+        SurfaceKind.Dock -> 22.dp
+        SurfaceKind.Thumb -> 14.dp
+        SurfaceKind.Toast, SurfaceKind.Panel, SurfaceKind.Menu -> 16.dp
+        SurfaceKind.Sheet -> 20.dp
+        SurfaceKind.Chrome -> 0.dp
+    }
+
+    // Legible neutral surface tint so icons and typography maintain strong contrast.
     val tierAlpha = GlassCoreBridge.computeTierAlpha(
         tier = tierSpec,
         isDark = isDark,
         intensity = registry.glassIntensity.toDouble(),
     ).toFloat()
-    val tintAlpha = (optics.coating.toFloat() * (0.55f + 0.45f * tierAlpha))
-        .coerceIn(0.10f, if (isFullRefraction) 0.34f else 0.56f)
+    val baseTintAlpha = when (surface) {
+        SurfaceKind.Capsule -> if (isDark) 0.44f else 0.52f
+        SurfaceKind.Dock -> if (isDark) 0.40f else 0.46f
+        SurfaceKind.Toast -> if (isDark) 0.56f else 0.64f
+        SurfaceKind.Menu -> if (isDark) 0.62f else 0.68f
+        SurfaceKind.Sheet -> if (isDark) 0.58f else 0.64f
+        SurfaceKind.Panel -> if (isDark) 0.48f else 0.54f
+        SurfaceKind.Thumb -> if (isDark) 0.24f else 0.30f
+        SurfaceKind.Chrome -> if (isDark) 0.48f else 0.54f
+    }
+    val tintAlpha = (baseTintAlpha * (0.78f + 0.22f * tierAlpha)).coerceIn(0.20f, 0.78f)
 
-    return this.liquidGlass(
-        backdrop = activeCrystalBackdrop,
-        shape = resolvedShape,
-        blurRadius = blurDp.dp,
-        refractionHeight = optics.band.toFloat().coerceIn(0f, 48f).dp,
-        refractionAmount = optics.amount.toFloat().coerceIn(0f, 48f).dp,
+    val shadowSpec = if (elevationShadow && registry.shadowMultiplier > 0.01f) {
+        val radiusDp = when (surface) {
+            SurfaceKind.Sheet -> 22.dp
+            SurfaceKind.Menu, SurfaceKind.Dock -> 16.dp
+            SurfaceKind.Toast, SurfaceKind.Capsule -> 14.dp
+            SurfaceKind.Panel -> 10.dp
+            SurfaceKind.Thumb -> 6.dp
+            SurfaceKind.Chrome -> 0.dp
+        }
+        if (radiusDp > 0.dp) {
+            Shadow(
+                radius = radiusDp,
+                offset = DpOffset(0.dp, radiusDp / 5f),
+                color = Color.Black.copy(alpha = if (isDark) 0.30f else 0.12f),
+                alpha = (0.65f * registry.shadowMultiplier).coerceIn(0f, 1.2f),
+            )
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+
+    return this.restrainedLiquidGlass(
+        backdrop = backdrop,
+        shape = { resolvedShape },
         tint = colors.glassRgb.copy(alpha = tintAlpha),
-        vibrancySaturation = optics.vibrancy.toFloat().coerceIn(0.8f, 2.2f),
-        highlightAlpha = (optics.strokeAlpha.toFloat() * registry.globalWeight * 1.65f).coerceIn(0f, 1.3f),
-        drawShadow = elevationShadow && registry.shadowMultiplier > 0.01f,
-        depthEffect = (optics.depth.toFloat() * 0.48f).coerceIn(0f, 0.85f),
-        chromaticAberration = optics.dispersion.toFloat().coerceIn(0f, 1f),
-        innerGlowAlpha = (optics.sheen.toFloat() * 5.2f).coerceIn(0f, 1.25f),
+        blurRadius = blurDp,
+        refractionHeight = bandDp,
+        refractionAmount = amountDp,
+        intensity = intensity,
+        fullRefraction = isFullRefraction,
+        isDark = isDark,
+        shadow = shadowSpec,
     )
 }
-
-

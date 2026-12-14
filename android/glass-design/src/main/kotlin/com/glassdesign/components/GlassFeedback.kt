@@ -45,14 +45,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.glassdesign.glass.LocalCrystalBackdrop
+import androidx.compose.ui.unit.DpOffset
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
-import com.glassdesign.glass.liquidGlass
 import com.glassdesign.glass.liquidGlassSurface
+import com.glassdesign.glass.restrainedLiquidGlass
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassTheme
+import com.glassdesign.theme.ResolvedGlassTier
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import com.glassdesign.tokens.GlassGeneratedTokens
 import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicLong
@@ -126,46 +129,43 @@ fun GlassToastHost(
                     MessageTone.Warning -> GlassGeneratedTokens.IconKey.TRIANGLE_ALERT to colors.warning
                     MessageTone.Danger -> GlassGeneratedTokens.IconKey.X_CIRCLE to colors.danger
                 }
-                val colors = GlassTheme.colors
-                val crystalBackdrop = LocalCrystalBackdrop.current
+                val stageBackdrop = GlassTheme.backdrop
+                val resolvedTier = GlassTheme.resolvedTier
+                val intensity = GlassTheme.optics.glassIntensity.coerceIn(0.2f, 1.4f)
                 val toastShape = glassCapsuleShape()
-                val toastOptics = GlassTheme.optics.opticsFor(SurfaceKind.Toast)
-                val toastTint = if (crystalBackdrop != null) {
-                    colors.glassRgb.copy(alpha = if (colors.isDark) 0.56f else 0.68f)
+                val useLiveGlass = stageBackdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback
+                val toastTint = if (useLiveGlass) {
+                    colors.glassRgb.copy(alpha = if (colors.isDark) 0.56f else 0.66f)
                 } else {
                     colors.surfaceControlSolid.copy(alpha = 0.94f)
                 }
-                val toastMod = if (crystalBackdrop != null) {
-                    Modifier.liquidGlass(
-                        backdrop = crystalBackdrop,
-                        shape = toastShape,
-                        blurRadius = 18.dp,
-                        refractionHeight = maxOf(8f, toastOptics.band.toFloat() * 0.65f).dp,
-                        refractionAmount = maxOf(8f, toastOptics.amount.toFloat() * 0.8f).dp,
+                val toastMod = if (useLiveGlass) {
+                    Modifier.restrainedLiquidGlass(
+                        backdrop = stageBackdrop,
+                        shape = { toastShape },
                         tint = toastTint,
-                        vibrancySaturation = 1.60f,
-                        highlightAlpha = if (colors.isDark) 0.90f else 1f,
-                        drawShadow = false,
-                        depthEffect = 0.16f,
-                        chromaticAberration = toastOptics.dispersion.toFloat().coerceIn(0f, 0.35f),
-                        innerGlowAlpha = 1f,
+                        blurRadius = 10.dp,
+                        refractionHeight = 12.dp,
+                        refractionAmount = 16.dp,
+                        intensity = intensity,
+                        fullRefraction = resolvedTier == ResolvedGlassTier.FullRefraction,
+                        isDark = colors.isDark,
+                        shadow = Shadow(
+                            radius = 14.dp,
+                            offset = DpOffset(0.dp, 3.dp),
+                            color = Color.Black.copy(alpha = if (colors.isDark) 0.30f else 0.12f),
+                            alpha = 0.65f,
+                        ),
                     )
                 } else {
                     Modifier.liquidGlassSurface(
                         shape = toastShape,
                         tint = toastTint,
-                        highlightAlpha = if (colors.isDark) 0.88f else 0.96f,
+                        highlightAlpha = if (colors.isDark) 0.78f else 0.65f,
                     )
                 }
                 Row(
                     modifier = Modifier
-                        .shadow(
-                            elevation = 10.dp,
-                            shape = toastShape,
-                            clip = false,
-                            ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.24f else 0.12f),
-                            spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.30f else 0.16f),
-                        )
                         .then(toastMod)
                         .padding(horizontal = GlassGeneratedTokens.Spacing.s7, vertical = GlassGeneratedTokens.Spacing.s4),
                     verticalAlignment = Alignment.CenterVertically,

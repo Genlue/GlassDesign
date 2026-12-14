@@ -56,16 +56,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpOffset
 import com.glassdesign.glass.CrystalBackdrop
 import com.glassdesign.glass.LocalCrystalBackdrop
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.interactiveHighlight
-import com.glassdesign.glass.liquidGlass
 import com.glassdesign.glass.liquidGlassSurface
 import com.glassdesign.glass.rememberLiquidPressState
+import com.glassdesign.glass.restrainedLiquidGlass
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassTheme
+import com.glassdesign.theme.ResolvedGlassTier
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import com.glassdesign.tokens.GlassGeneratedTokens
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.PI
@@ -241,13 +245,16 @@ fun GlassCollapsibleCapsule(
 ) {
     val colors = GlassTheme.colors
     val isDark = colors.isDark
-    val optics = GlassTheme.optics.opticsFor(SurfaceKind.Capsule)
+    val stageBackdrop = GlassTheme.backdrop
+    val resolvedTier = GlassTheme.resolvedTier
+    val intensity = GlassTheme.optics.glassIntensity.coerceIn(0.2f, 1.4f)
     val haptics = LocalHapticFeedback.current
     val pressState = rememberLiquidPressState()
     val shape = glassCapsuleShape()
+    val useLiveGlass = stageBackdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback
 
-    val tint = if (backdrop != null) {
-        colors.glassRgb.copy(alpha = if (isDark) 0.20f else 0.24f)
+    val tint = if (useLiveGlass) {
+        colors.glassRgb.copy(alpha = if (isDark) 0.44f else 0.52f)
     } else {
         colors.surfaceControlSolid.copy(alpha = 0.92f)
     }
@@ -273,26 +280,29 @@ fun GlassCollapsibleCapsule(
     // 展开/收缩中段产生微妙的液滴表面张力拉伸（横向微拉、纵向微收），起止精确回归 1.0
     val liquidPulse = sin(morphProgress.coerceIn(0f, 1f) * PI).toFloat()
 
-    val glassMod = if (backdrop != null) {
-        Modifier.liquidGlass(
-            backdrop = backdrop,
-            shape = shape,
-            blurRadius = 3.dp,
-            refractionHeight = maxOf(14f, optics.band.toFloat()).dp,
-            refractionAmount = maxOf(14f, optics.amount.toFloat()).dp,
+    val glassMod = if (useLiveGlass) {
+        Modifier.restrainedLiquidGlass(
+            backdrop = stageBackdrop,
+            shape = { shape },
             tint = tint,
-            vibrancySaturation = 1.65f,
-            highlightAlpha = if (isDark) 0.98f else 1.04f,
-            drawShadow = false,
-            depthEffect = 0.30f,
-            chromaticAberration = optics.dispersion.toFloat().coerceIn(0f, 1f),
-            innerGlowAlpha = 1f,
+            blurRadius = 6.dp,
+            refractionHeight = 12.dp,
+            refractionAmount = 18.dp,
+            intensity = intensity,
+            fullRefraction = resolvedTier == ResolvedGlassTier.FullRefraction,
+            isDark = isDark,
+            shadow = Shadow(
+                radius = 14.dp,
+                offset = DpOffset(0.dp, 3.dp),
+                color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.12f),
+                alpha = 0.6f,
+            ),
         )
     } else {
         Modifier.liquidGlassSurface(
             shape = shape,
             tint = tint,
-            highlightAlpha = if (isDark) 0.88f else 0.98f,
+            highlightAlpha = if (isDark) 0.78f else 0.65f,
         )
     }
 
@@ -335,12 +345,18 @@ fun GlassCollapsibleCapsule(
                     scaleX = 1f + liquidPulse * 0.032f
                     scaleY = 1f - liquidPulse * 0.024f
                 }
-                .shadow(
-                    elevation = 10.dp,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.22f else 0.14f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.18f),
+                .then(
+                    if (!useLiveGlass) {
+                        Modifier.shadow(
+                            elevation = 8.dp,
+                            shape = shape,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.22f else 0.14f),
+                            spotColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.18f),
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
                 .then(glassMod)
                 .interactiveHighlight(

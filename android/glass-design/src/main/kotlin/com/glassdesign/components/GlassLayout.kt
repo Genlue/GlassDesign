@@ -1,5 +1,7 @@
 package com.glassdesign.components
 
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -8,7 +10,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
@@ -52,44 +52,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.glassdesign.glass.CrystalBlurEffectCache
 import com.glassdesign.glass.GlassBackdropStage
-import com.glassdesign.glass.LocalCrystalBackdrop
-import com.glassdesign.glass.NativeBackdropBlur
 import com.glassdesign.glass.SurfaceKind
-import com.glassdesign.glass.crystalBackdropSource
-import com.glassdesign.glass.rememberCrystalLayerBackdrop
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
 import com.glassdesign.glass.glassSurface
 import com.glassdesign.glass.interactiveHighlight
-import com.glassdesign.glass.liquidGlass
 import com.glassdesign.glass.liquidGlassSurface
 import com.glassdesign.glass.rememberLiquidPressState
+import com.glassdesign.glass.restrainedLiquidGlass
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.theme.ResolvedGlassTier
 import com.glassdesign.tokens.GlassGeneratedTokens
-import kotlin.math.roundToInt
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
+import kotlin.math.min
 
 @Composable
 fun GlassSectionTitle(
@@ -303,113 +299,72 @@ private fun RowLabelBlock(
     }
 }
 
+private val ProgressiveTopBlurBand = 44.dp
+private val ProgressiveTopBlurRadius = 12.dp
+private val ProgressiveTopFadeDistance = 48.dp
+
+private const val PROGRESSIVE_TOP_EDGE_AGSL = """
+uniform shader content;
+uniform float band;
+uniform float radius;
+
+half4 main(float2 p) {
+    if (p.y >= band) return content.eval(p);
+    float t = clamp(1.0 - max(p.y, 0.0) / max(band, 1.0), 0.0, 1.0);
+    float r = radius * t * t;
+    half4 sum = content.eval(p);
+    for (int i = 1; i <= 12; i++) {
+        float a = float(i) * 2.39996;
+        float d = r * sqrt(float(i) / 12.0);
+        sum += content.eval(p + float2(cos(a), sin(a)) * d);
+    }
+    return sum / 13.0;
+}
+"""
+
 /**
- * Uniform frosted top bar (`GlassTopVeil` / CSS `.c-topveil`): true padded Gaussian blur
- * (`20.dp` radius with proper sample-edge padding so typography blurs smoothly without sharp
- * core + halo artifacts), neutral tint slightly grayer than background in light mode (`#F8F9FB`)
- * and slightly lighter than background in dark mode (`#222226`), and a 0.5dp bottom hairline.
+ * Unbounded progressive top veil (`GlassTopVeil`): smoothly fades from the status-bar edge into
+ * full transparency with no hard bottom divider line, and fades in organically only as content
+ * scrolls underneath ([scrollProgress] from `0f` at top to `1f` when scrolled).
  */
 @Composable
 fun GlassTopVeil(
     modifier: Modifier = Modifier,
     height: Dp = GlassTheme.optics.topVeilHeight,
+    scrollProgress: () -> Float = { 1f },
 ) {
     if (height <= 0.dp) return
     val colors = GlassTheme.colors
-    val tier = GlassTheme.resolvedTier
-    val crystalBackdrop = LocalCrystalBackdrop.current
-    val base = if (colors.isDark) Color(0xFF222226) else Color(0xFFF8F9FB)
-    val canBlur = crystalBackdrop != null &&
-        tier != ResolvedGlassTier.SolidFallback &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val tintAlpha = if (canBlur) {
-        if (colors.isDark) 0.64f else 0.62f
-    } else {
-        0.94f
-    }
-    val veilLayer = if (canBlur) rememberGraphicsLayer() else null
-    val blurCache = remember(canBlur) {
-        if (canBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            CrystalBlurEffectCache()
-        } else {
-            null
-        }
-    }
-    var selfCoords by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<LayoutCoordinates?>(null)
-    }
-    val density = LocalDensity.current
-    // Half-resolution Gaussian blur (8dp at 0.5x = 16dp visual equivalence at 1/4 pixel fillrate)
-    val blurScale = 0.5f
-    val fullBlurPx = with(density) { 16.dp.toPx() }
-    val scaledBlurPx = fullBlurPx * blurScale
-    val hairlineColor = colors.lineSoft
+    val base = colors.wallpaperStops.firstOrNull() ?: colors.surfaceWindow
+    val topAlpha = if (colors.isDark) 0.72f else 0.78f
+    val midAlpha = if (colors.isDark) 0.36f else 0.42f
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(height)
-            .onGloballyPositioned { coords ->
-                if (coords.isAttached) selfCoords = coords
-            }
-            .drawWithContent {
-                if (size.width <= 1f || size.height <= 1f) return@drawWithContent
-                if (canBlur && veilLayer != null && blurCache != null) {
-                    val dstCoords = selfCoords
-                    if (dstCoords != null && dstCoords.isAttached) {
-                        val samplePadPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            NativeBackdropBlur.padding(fullBlurPx, 0f)
-                        } else {
-                            0f
-                        }
-                        val downW = ((size.width + samplePadPx * 2f) * blurScale).roundToInt().coerceAtLeast(1)
-                        val downH = ((size.height + samplePadPx * 2f) * blurScale).roundToInt().coerceAtLeast(1)
-                        val drawDensity = this
-                        val backdropRef = crystalBackdrop
-                        val edgeFillColor = colors.wallpaperStops.firstOrNull() ?: colors.surfaceWindow
-                        veilLayer.record(IntSize(downW, downH)) {
-                            val prev = drawContext.density
-                            drawContext.density = drawDensity
-                            try {
-                                drawRect(edgeFillColor)
-                                drawContext.transform.scale(blurScale, blurScale, Offset.Zero)
-                                with(backdropRef) {
-                                    drawSourceAt(dstCoords, samplePadPx)
-                                }
-                            } finally {
-                                drawContext.density = prev
-                            }
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            veilLayer.renderEffect = blurCache.obtain(
-                                blurPx = scaledBlurPx,
-                                saturation = 1.22f,
-                            )
-                        }
-                        clipRect {
-                            translate(-samplePadPx, -samplePadPx) {
-                                drawContext.transform.scale(1f / blurScale, 1f / blurScale, Offset.Zero)
-                                drawLayer(veilLayer)
-                            }
-                        }
-                    }
-                }
-                drawRect(color = base.copy(alpha = tintAlpha))
-                val lineH = 0.5.dp.toPx()
-                drawLine(
-                    color = hairlineColor,
-                    start = Offset(0f, size.height - lineH * 0.5f),
-                    end = Offset(size.width, size.height - lineH * 0.5f),
-                    strokeWidth = lineH,
+            .height(height + 18.dp)
+            .drawBehind {
+                val progress = scrollProgress().coerceIn(0f, 1f)
+                if (progress <= 0.005f || size.height <= 1f) return@drawBehind
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to base.copy(alpha = topAlpha * progress),
+                        0.52f to base.copy(alpha = midAlpha * progress),
+                        0.82f to base.copy(alpha = midAlpha * 0.25f * progress),
+                        1.0f to Color.Transparent,
+                        startY = 0f,
+                        endY = size.height,
+                    ),
                 )
             },
     )
 }
 
 /**
- * Floating Liquid Glass crystal capsule (`SurfaceKind.Capsule` / CSS `.c-capsule`):
- * houses leading circular buttons or grouped topbar controls with real AGSL refraction,
- * specular bevel, subtle chromatic rim highlights, and clean touch feedback.
+ * Floating Liquid Glass capsule (`SurfaceKind.Capsule` / CSS `.c-capsule`):
+ * houses leading circular buttons or grouped topbar controls by sampling the live page backdrop
+ * directly in a single pass with balanced blur, restrained edge lens refraction, and clean
+ * foreground contrast.
  */
 @Composable
 fun GlassFloatingCapsule(
@@ -421,53 +376,49 @@ fun GlassFloatingCapsule(
 ) {
     val colors = GlassTheme.colors
     val isDark = colors.isDark
-    val crystalBackdrop = LocalCrystalBackdrop.current
-    val optics = GlassTheme.optics.opticsFor(SurfaceKind.Capsule)
+    val backdrop = GlassTheme.backdrop
+    val resolvedTier = GlassTheme.resolvedTier
+    val intensity = GlassTheme.optics.glassIntensity.coerceIn(0.2f, 1.4f)
     val pressState = rememberLiquidPressState()
     val shape: Shape = if (circle) {
         CircleShape
     } else {
         glassCapsuleShape()
     }
-    val tint = if (crystalBackdrop != null) {
-        // 统一从 GlassTheme.colors.glassRgb 语义令牌派生涂层，不再硬编码字面色值
-        colors.glassRgb.copy(alpha = if (isDark) 0.34f else 0.40f)
+    val tint = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
+        colors.glassRgb.copy(alpha = if (isDark) 0.44f else 0.52f)
     } else {
-        colors.surfaceControlSolid.copy(alpha = 0.90f)
+        colors.surfaceControlSolid.copy(alpha = 0.92f)
     }
-    val glassMod = if (crystalBackdrop != null) {
-        Modifier.liquidGlass(
-            backdrop = crystalBackdrop,
-            shape = shape,
-            blurRadius = 4.dp,
-            refractionHeight = maxOf(12f, optics.band.toFloat()).dp,
-            refractionAmount = maxOf(12f, optics.amount.toFloat()).dp,
+    val glassMod = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
+        Modifier.restrainedLiquidGlass(
+            backdrop = backdrop,
+            shape = { shape },
             tint = tint,
-            vibrancySaturation = 1.35f,
-            highlightAlpha = if (isDark) 0.92f else 1.0f,
-            drawShadow = false,
-            depthEffect = 0.24f,
-            chromaticAberration = optics.dispersion.toFloat().coerceIn(0f, 1f),
-            innerGlowAlpha = 0.90f,
+            blurRadius = 6.dp,
+            refractionHeight = 12.dp,
+            refractionAmount = 18.dp,
+            intensity = intensity,
+            fullRefraction = resolvedTier == ResolvedGlassTier.FullRefraction,
+            isDark = isDark,
+            shadow = Shadow(
+                radius = 14.dp,
+                offset = DpOffset(0.dp, 3.dp),
+                color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.12f),
+                alpha = 0.6f,
+            ),
         )
     } else {
         Modifier.liquidGlassSurface(
             shape = shape,
             tint = tint,
-            highlightAlpha = if (isDark) 0.88f else 0.98f,
+            highlightAlpha = if (isDark) 0.78f else 0.65f,
         )
     }
 
     Row(
         modifier = modifier
             .then(if (circle) Modifier.size(height) else Modifier.height(height))
-            .shadow(
-                elevation = 8.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.20f else 0.12f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.26f else 0.16f),
-            )
             .then(glassMod)
             .interactiveHighlight(
                 state = pressState,
@@ -863,6 +814,36 @@ fun GlassAppShell(
         label = "detailStartOffset",
     )
 
+    var topScrolledPx by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val fadeDistancePx = with(density) { ProgressiveTopFadeDistance.toPx() }
+    val topEdgeScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                topScrolledPx = if (available.y > 0.5f) {
+                    0f
+                } else {
+                    (topScrolledPx - consumed.y).coerceAtLeast(0f)
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    val topBlurEnabled = GlassTheme.resolvedTier == ResolvedGlassTier.FullRefraction &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val topBlurShader = remember(topBlurEnabled) {
+        if (topBlurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(PROGRESSIVE_TOP_EDGE_AGSL) }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val topVeilHeight = statusTop + GlassGeneratedTokens.Metrics.toolbarHeight + 8.dp
+
     GlassBackdropStage(
         modifier = modifier,
         backgroundContent = {
@@ -879,32 +860,42 @@ fun GlassAppShell(
                         }
                     }
                 }
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .nestedScroll(topEdgeScrollConnection)
+                        .graphicsLayer {
+                            if (topBlurShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val bandPx = min(topScrolledPx, (statusTop + ProgressiveTopBlurBand).toPx())
+                                renderEffect = if (bandPx < 1f) {
+                                    null
+                                } else {
+                                    val progress = (topScrolledPx / fadeDistancePx).coerceIn(0f, 1f)
+                                    topBlurShader.setFloatUniform("band", bandPx)
+                                    topBlurShader.setFloatUniform("radius", ProgressiveTopBlurRadius.toPx() * progress)
+                                    RenderEffect.createRuntimeShaderEffect(topBlurShader, "content").asComposeRenderEffect()
+                                }
+                            }
+                        },
+                ) {
                     content(contentPadding)
                 }
             }
         },
         overlayContent = {
-            val topVeilBackdrop = rememberCrystalLayerBackdrop()
-            val recordTopVeil = GlassTheme.resolvedTier != ResolvedGlassTier.SolidFallback &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(start = detailStartOffset),
             ) {
                 GlassTopVeil(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .crystalBackdropSource(topVeilBackdrop, enabled = recordTopVeil),
-                    height = statusTop + GlassGeneratedTokens.Metrics.toolbarHeight + 8.dp,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    height = topVeilHeight,
+                    scrollProgress = { (topScrolledPx / fadeDistancePx).coerceIn(0f, 1f) },
                 )
-                CompositionLocalProvider(
-                    LocalCrystalBackdrop provides if (recordTopVeil) topVeilBackdrop else LocalCrystalBackdrop.current,
-                ) {
-                    Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
-                        toolbar()
-                    }
+                Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                    toolbar()
                 }
                 if (!usePersistentSidebar) {
                     bottomDock()

@@ -16,6 +16,7 @@ import android.util.LruCache
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -65,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -107,14 +109,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassdesign.icons.GlassIcon
-import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.theme.ResolvedGlassTier
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -1006,16 +1014,16 @@ internal class CachedCrystalOutline {
 fun Modifier.liquidGlass(
     backdrop: CrystalBackdrop? = null,
     shape: Shape = RoundedCornerShape(22.dp),
-    blurRadius: Dp = 2.dp,
-    refractionHeight: Dp = 22.dp,
-    refractionAmount: Dp = 20.dp,
+    blurRadius: Dp = 6.dp,
+    refractionHeight: Dp = 12.dp,
+    refractionAmount: Dp = 16.dp,
     tint: Color = Color.Unspecified,
-    vibrancySaturation: Float = 1.75f,
-    highlightAlpha: Float = 1f,
+    vibrancySaturation: Float = 1.25f,
+    highlightAlpha: Float = 0.72f,
     drawShadow: Boolean = true,
-    depthEffect: Float = 0.32f,
-    chromaticAberration: Float = 0.32f,
-    innerGlowAlpha: Float = 1f,
+    depthEffect: Float = 0.12f,
+    chromaticAberration: Float = 0f,
+    innerGlowAlpha: Float = 0.45f,
     livePositionTracking: Boolean = true,
 ): Modifier = composed {
     val activeBackdrop = backdrop ?: LocalCrystalBackdrop.current
@@ -1194,10 +1202,10 @@ fun Modifier.liquidGlass(
                     val glow = innerGlowAlpha.coerceIn(0f, 1.5f)
                     drawRect(
                         Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = (if (isDark) 0.07f else 0.24f) * glow),
+                            0.0f to Color.White.copy(alpha = (if (isDark) 0.07f else 0.10f) * glow),
                             0.36f to Color.Transparent,
                             0.74f to Color.Transparent,
-                            1.0f to Color.White.copy(alpha = (if (isDark) 0.035f else 0.12f) * glow),
+                            1.0f to Color.White.copy(alpha = (if (isDark) 0.035f else 0.04f) * glow),
                             startY = 0f,
                             endY = size.height,
                         ),
@@ -1205,20 +1213,20 @@ fun Modifier.liquidGlass(
                     drawOutline(
                         outline = outline,
                         brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = (if (isDark) 0.14f else 0.36f) * glow),
+                            0.0f to Color.White.copy(alpha = (if (isDark) 0.14f else 0.16f) * glow),
                             0.28f to Color.Transparent,
                             0.74f to Color.Transparent,
-                            1.0f to Color.White.copy(alpha = (if (isDark) 0.08f else 0.22f) * glow),
+                            1.0f to Color.White.copy(alpha = (if (isDark) 0.08f else 0.07f) * glow),
                             startY = 0f,
                             endY = size.height,
                         ),
-                        style = Stroke(width = 1.dp.toPx()),
+                        style = Stroke(width = (if (isDark) 1.dp else 0.75.dp).toPx()),
                     )
                 }
             }
 
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
-            val strokePx = 1.0.dp.toPx()
+            val strokePx = (if (isDark) 1.0.dp else 0.8.dp).toPx()
             val topDir = computeVerticalHighlightDirection(tiltState.value)
             val bottomDir = Offset(-topDir.x, -topDir.y)
             if (resolvedTier == ResolvedGlassTier.FullRefraction &&
@@ -1226,19 +1234,19 @@ fun Modifier.liquidGlass(
                 rimBloomShader != null &&
                 highlightAlpha > 0.01f
             ) {
-                val rimAlpha = ((if (isDark) 0.54f else 0.88f) * highlightAlpha).coerceIn(0f, 1f)
+                val rimAlpha = ((if (isDark) 0.54f else 0.38f) * highlightAlpha).coerceIn(0f, 1f)
                 rimBloomShader.setFloatUniform("center", center.x, center.y)
                 rimBloomShader.setFloatUniform("halfSize", size.width * 0.5f, size.height * 0.5f)
                 rimBloomShader.setFloatUniform("cornerRadius", cornerPx)
                 rimBloomShader.setFloatUniform("highlightAlpha", rimAlpha)
                 rimBloomShader.setColorUniform("strokeColor", android.graphics.Color.WHITE)
-                rimBloomShader.setFloatUniform("strokeAlphaMul", if (isDark) 0.08f else 0.14f)
+                rimBloomShader.setFloatUniform("strokeAlphaMul", if (isDark) 0.08f else 0.06f)
                 rimBloomShader.setFloatUniform("lightDir1", topDir.x, topDir.y, -0.05f)
                 rimBloomShader.setColorUniform("lightColor1", android.graphics.Color.WHITE)
-                rimBloomShader.setFloatUniform("lightIntensity1", if (isDark) 0.80f else 0.96f)
+                rimBloomShader.setFloatUniform("lightIntensity1", if (isDark) 0.80f else 0.62f)
                 rimBloomShader.setFloatUniform("lightDir2", bottomDir.x, bottomDir.y, -0.05f)
                 rimBloomShader.setColorUniform("lightColor2", android.graphics.Color.WHITE)
-                rimBloomShader.setFloatUniform("lightIntensity2", if (isDark) 0.48f else 0.62f)
+                rimBloomShader.setFloatUniform("lightIntensity2", if (isDark) 0.48f else 0.28f)
                 rimBloomPaint.strokeWidth = strokePx
                 rimBloomPaint.shader = rimBloomShader
                 drawIntoCanvas { canvas ->
@@ -1246,10 +1254,10 @@ fun Modifier.liquidGlass(
                 }
             } else if (highlightAlpha > 0.01f) {
                 val rimBrush = Brush.verticalGradient(
-                    0.0f to Color.White.copy(alpha = (if (isDark) 0.52f else 0.86f) * highlightAlpha),
-                    0.26f to Color.White.copy(alpha = (if (isDark) 0.06f else 0.12f) * highlightAlpha),
-                    0.74f to Color.White.copy(alpha = (if (isDark) 0.05f else 0.10f) * highlightAlpha),
-                    1.0f to Color.White.copy(alpha = (if (isDark) 0.32f else 0.56f) * highlightAlpha),
+                    0.0f to Color.White.copy(alpha = (if (isDark) 0.52f else 0.40f) * highlightAlpha),
+                    0.26f to Color.White.copy(alpha = (if (isDark) 0.06f else 0.04f) * highlightAlpha),
+                    0.74f to Color.White.copy(alpha = (if (isDark) 0.05f else 0.03f) * highlightAlpha),
+                    1.0f to Color.White.copy(alpha = (if (isDark) 0.32f else 0.16f) * highlightAlpha),
                     startY = 0f,
                     endY = size.height,
                 )
@@ -1259,20 +1267,27 @@ fun Modifier.liquidGlass(
                     style = Stroke(width = strokePx),
                 )
             }
-            // Delicate, thin outer side hairline opposite the top/bottom specular highlights
-            val sideDarkAlpha = if (isDark) 0.085f else 0.042f
-            drawOutline(
-                outline = outline,
-                brush = Brush.horizontalGradient(
-                    0.0f to Color.Black.copy(alpha = sideDarkAlpha),
-                    0.22f to Color.Transparent,
-                    0.78f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = sideDarkAlpha),
-                    startX = 0f,
-                    endX = size.width,
-                ),
-                style = Stroke(width = 0.35.dp.toPx()),
-            )
+            // Delicate outer hairline: subtle neutral contour in light mode for crisp separation
+            if (!isDark) {
+                drawOutline(
+                    outline = outline,
+                    color = Color.Black.copy(alpha = 0.06f),
+                    style = Stroke(width = 0.5.dp.toPx()),
+                )
+            } else {
+                drawOutline(
+                    outline = outline,
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.085f),
+                        0.22f to Color.Transparent,
+                        0.78f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.085f),
+                        startX = 0f,
+                        endX = size.width,
+                    ),
+                    style = Stroke(width = 0.35.dp.toPx()),
+                )
+            }
 
             drawContent()
         }
@@ -1296,10 +1311,9 @@ fun Modifier.liquidGlassSurface(
         else -> colors.surfaceControl
     }
     val outlineCache = remember { CachedCrystalOutline() }
-    val topSpecular = if (isDark) Color.White.copy(alpha = 0.22f * highlightAlpha) else Color.White.copy(alpha = 0.86f * highlightAlpha)
-    val midSpecular = if (isDark) Color.White.copy(alpha = 0.04f * highlightAlpha) else Color.White.copy(alpha = 0.14f * highlightAlpha)
-    val bottomSpecular = if (isDark) Color.White.copy(alpha = 0.13f * highlightAlpha) else Color.White.copy(alpha = 0.52f * highlightAlpha)
-    val sideDarkAlpha = if (isDark) 0.07f else 0.035f
+    val topSpecular = if (isDark) Color.White.copy(alpha = 0.22f * highlightAlpha) else Color.White.copy(alpha = (0.40f * highlightAlpha).coerceAtMost(0.52f))
+    val midSpecular = if (isDark) Color.White.copy(alpha = 0.04f * highlightAlpha) else Color.White.copy(alpha = (0.05f * highlightAlpha).coerceAtMost(0.08f))
+    val bottomSpecular = if (isDark) Color.White.copy(alpha = 0.13f * highlightAlpha) else Color.White.copy(alpha = (0.16f * highlightAlpha).coerceAtMost(0.24f))
 
     this.drawWithContent {
         if (size.width > 1f && size.height > 1f) {
@@ -1311,10 +1325,10 @@ fun Modifier.liquidGlassSurface(
                 if (innerGlow) {
                     drawRect(
                         Brush.verticalGradient(
-                            0.0f to (if (isDark) Color.White.copy(alpha = 0.06f * highlightAlpha) else Color.White.copy(alpha = 0.28f * highlightAlpha)),
+                            0.0f to (if (isDark) Color.White.copy(alpha = 0.06f * highlightAlpha) else Color.White.copy(alpha = (0.10f * highlightAlpha).coerceAtMost(0.14f))),
                             0.45f to Color.Transparent,
                             0.75f to Color.Transparent,
-                            1.0f to (if (isDark) Color.White.copy(alpha = 0.025f * highlightAlpha) else Color.White.copy(alpha = 0.10f * highlightAlpha)),
+                            1.0f to (if (isDark) Color.White.copy(alpha = 0.025f * highlightAlpha) else Color.White.copy(alpha = (0.03f * highlightAlpha).coerceAtMost(0.05f))),
                             startY = 0f,
                             endY = size.height,
                         ),
@@ -1322,14 +1336,14 @@ fun Modifier.liquidGlassSurface(
                     drawOutline(
                         outline = outline,
                         brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = (if (isDark) 0.10f else 0.30f) * highlightAlpha),
+                            0.0f to Color.White.copy(alpha = (if (isDark) 0.10f else 0.14f) * highlightAlpha),
                             0.30f to Color.Transparent,
                             0.74f to Color.Transparent,
-                            1.0f to Color.White.copy(alpha = (if (isDark) 0.06f else 0.18f) * highlightAlpha),
+                            1.0f to Color.White.copy(alpha = (if (isDark) 0.06f else 0.06f) * highlightAlpha),
                             startY = 0f,
                             endY = size.height,
                         ),
-                        style = Stroke(width = 1.dp.toPx()),
+                        style = Stroke(width = (if (isDark) 1.dp else 0.7.dp).toPx()),
                     )
                 }
             }
@@ -1343,20 +1357,28 @@ fun Modifier.liquidGlassSurface(
                     startY = 0f,
                     endY = size.height,
                 ),
-                style = Stroke(width = borderWidth.toPx()),
+                style = Stroke(width = (if (isDark) borderWidth else borderWidth.coerceAtMost(0.75.dp)).toPx()),
             )
-            drawOutline(
-                outline = outline,
-                brush = Brush.horizontalGradient(
-                    0.0f to Color.Black.copy(alpha = sideDarkAlpha),
-                    0.24f to Color.Transparent,
-                    0.76f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = sideDarkAlpha),
-                    startX = 0f,
-                    endX = size.width,
-                ),
-                style = Stroke(width = 0.35.dp.toPx()),
-            )
+            if (!isDark) {
+                drawOutline(
+                    outline = outline,
+                    color = Color.Black.copy(alpha = 0.06f),
+                    style = Stroke(width = 0.5.dp.toPx()),
+                )
+            } else {
+                drawOutline(
+                    outline = outline,
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.07f),
+                        0.24f to Color.Transparent,
+                        0.76f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.07f),
+                        startX = 0f,
+                        endX = size.width,
+                    ),
+                    style = Stroke(width = 0.35.dp.toPx()),
+                )
+            }
         }
         drawContent()
     }
@@ -1633,7 +1655,7 @@ internal fun DrawScope.drawCrystalLensPill(
     }
 
     if (curPress > 0.01f) {
-        val rimAlpha = curPress * (if (isDark) 0.58f else 0.92f)
+        val rimAlpha = curPress * (if (isDark) 0.58f else 0.42f)
         val bottomDir = Offset(-pillLightDir.x, -pillLightDir.y)
         if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pillBloomShader != null) {
             pillBloomShader.setFloatUniform("center", pillCenter.x, pillCenter.y)
@@ -1641,13 +1663,13 @@ internal fun DrawScope.drawCrystalLensPill(
             pillBloomShader.setFloatUniform("cornerRadius", cornerR)
             pillBloomShader.setFloatUniform("highlightAlpha", rimAlpha)
             pillBloomShader.setColorUniform("strokeColor", android.graphics.Color.WHITE)
-            pillBloomShader.setFloatUniform("strokeAlphaMul", 0.10f)
+            pillBloomShader.setFloatUniform("strokeAlphaMul", if (isDark) 0.10f else 0.05f)
             pillBloomShader.setFloatUniform("lightDir1", pillLightDir.x, pillLightDir.y, -0.05f)
             pillBloomShader.setColorUniform("lightColor1", android.graphics.Color.WHITE)
-            pillBloomShader.setFloatUniform("lightIntensity1", 0.95f)
+            pillBloomShader.setFloatUniform("lightIntensity1", if (isDark) 0.95f else 0.60f)
             pillBloomShader.setFloatUniform("lightDir2", bottomDir.x, bottomDir.y, -0.05f)
             pillBloomShader.setColorUniform("lightColor2", android.graphics.Color.WHITE)
-            pillBloomShader.setFloatUniform("lightIntensity2", 0.58f)
+            pillBloomShader.setFloatUniform("lightIntensity2", if (isDark) 0.58f else 0.28f)
             pillBloomPaint.strokeWidth = strokePx
             pillBloomPaint.shader = pillBloomShader
             drawIntoCanvas { canvas ->
@@ -1671,14 +1693,14 @@ internal fun DrawScope.drawCrystalLensPill(
         drawPath(
             path = pillPath,
             brush = Brush.verticalGradient(
-                0.0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.52f),
+                0.0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.28f),
                 0.35f to Color.Transparent,
                 0.70f to Color.Transparent,
-                1.0f to Color.White.copy(alpha = if (isDark) 0.08f else 0.30f),
+                1.0f to Color.White.copy(alpha = if (isDark) 0.08f else 0.12f),
                 startY = dy,
                 endY = dy + drawH,
             ),
-            style = Stroke(width = 0.7.dp.toPx()),
+            style = Stroke(width = 0.65.dp.toPx()),
         )
     }
 }
@@ -1692,12 +1714,11 @@ data class GlassCrystalTabItem(
 )
 
 /**
- * Floating Aria-parity LiquidTab bottom navigation capsule:
- * - Continuous squircle (`BottomBarSquircleShape(29.dp, 0.6f)`), 58dp height, max 380dp width
- * - Outer `liquidGlass` shell tuned by `GlassTheme.optics.opticsFor(SurfaceKind.Dock)`
- * - Gravity-rotated specular rim highlight + touch `interactiveHighlight` additive bloom
- * - Combined dual-layer backdrop + magnified tab row + horizontal drag sliding crystal indicator
- *   with 7-band chromatic dispersion and damped jelly deformation.
+ * Floating Liquid Glass bottom navigation capsule:
+ * - Restrained single-pass backdrop glass (`blur = 8dp`, subtle edge lens refraction, legible neutral tint)
+ * - Clean resting pill indicator with zero extra GPU overhead at rest
+ * - On press/drag: damped panel follow (`EaseOut`), magnified offscreen active tab layer, and
+ *   lifted refractive indicator pill with subtle jelly stretch.
  */
 @Composable
 fun GlassLiquidBottomTabs(
@@ -1705,6 +1726,7 @@ fun GlassLiquidBottomTabs(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER")
     backdrop: CrystalBackdrop? = LocalCrystalBackdrop.current,
     applyNavBarInsets: Boolean = true,
 ) {
@@ -1712,10 +1734,10 @@ fun GlassLiquidBottomTabs(
     val count = tabs.size
     val colors = GlassTheme.colors
     val isDark = colors.isDark
+    val stageBackdrop = GlassTheme.backdrop
     val resolvedTier = GlassTheme.resolvedTier
     val fullRefraction = resolvedTier == ResolvedGlassTier.FullRefraction
-    val dockOptics = GlassTheme.optics.opticsFor(SurfaceKind.Dock)
-    val dockTier = GlassTheme.optics.tierFor(SurfaceKind.Dock)
+    val glassIntensity = GlassTheme.optics.glassIntensity.coerceIn(0.2f, 1.4f)
     val accent = colors.accent
     val unselectedColor = colors.textPrimary.copy(alpha = if (isDark) 0.72f else 0.68f)
     val haptics = LocalHapticFeedback.current
@@ -1726,24 +1748,15 @@ fun GlassLiquidBottomTabs(
     val barHeightDp = 58.dp
     val indicatorHeightDp = 50.dp
     val barShape = glassCapsuleShape()
-    val pillSmoothing = if (GlassTheme.optics.cornerTrackSmooth) 0.6f else 0f
-    val dockDispersion = dockOptics.dispersion.toFloat().coerceIn(0f, 1f)
-
-    val configuredTint = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
-        val alpha = GlassCoreBridge.computeTierAlpha(
-            tier = dockTier,
-            isDark = isDark,
-            intensity = GlassTheme.optics.glassIntensity.toDouble(),
-        ).toFloat().coerceIn(0.14f, 0.34f)
-        colors.glassRgb.copy(alpha = (alpha * 0.78f).coerceIn(0.14f, 0.26f))
+    val useLiveBackdrop = stageBackdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback
+    val configuredTint = if (useLiveBackdrop) {
+        colors.glassRgb.copy(alpha = if (isDark) 0.42f else 0.48f)
     } else {
-        colors.surfaceControlSolid.copy(alpha = 0.90f)
+        colors.surfaceControlSolid.copy(alpha = 0.92f)
     }
+    val restPillColor = if (isDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.08f)
 
-    val tabsBackdrop = rememberCrystalLayerBackdrop()
-    val combinedBackdrop = remember(backdrop, tabsBackdrop) {
-        if (backdrop != null) CombinedCrystalBackdrop(backdrop, tabsBackdrop) else tabsBackdrop
-    }
+    val tabsBackdrop = rememberLayerBackdrop()
     val barHighlightState = rememberLiquidPressState()
 
     var slotWidthPx by remember { mutableFloatStateOf(0f) }
@@ -1769,33 +1782,39 @@ fun GlassLiquidBottomTabs(
         label = "liquidTabSelection",
     )
 
-    val tiltState = rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
-
-    val pillGlassLayer = rememberGraphicsLayer()
-    var pillCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val pillLensCache33 = remember(resolvedTier, dockDispersion > 0.005f) {
-        if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            CrystalLensEffectCache(useDispersion = dockDispersion > 0.005f)
-        } else {
-            null
-        }
-    }
-    val pillBloomShader = remember(resolvedTier) {
-        if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            CrystalShaderPool.bloomStrokeShader()
-        } else {
-            null
-        }
-    }
-    val pillBloomPaint = remember {
-        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            style = AndroidPaint.Style.STROKE
-        }
+    val panelFollowPx = if (dragging && count > 1) {
+        val norm = ((dragIndex / (count - 1).toFloat()) * 2f - 1f).coerceIn(-1f, 1f)
+        val damped = EaseOut.transform(abs(norm)) * if (norm < 0f) -1f else 1f
+        with(density) { 4.dp.toPx() } * damped * pressProgress
+    } else {
+        0f
     }
 
-    val refractionHeightDp = max(8f, dockOptics.band.toFloat()).dp
-    val refractionAmountDp = max(8f, dockOptics.amount.toFloat()).dp
-    val vibrancy = dockOptics.vibrancy.toFloat().coerceIn(0.8f, 2.0f)
+    val shellGlassMod = if (useLiveBackdrop) {
+        Modifier.restrainedLiquidGlass(
+            backdrop = stageBackdrop,
+            shape = { barShape },
+            tint = configuredTint,
+            blurRadius = 8.dp,
+            refractionHeight = 16.dp,
+            refractionAmount = 20.dp,
+            intensity = glassIntensity,
+            fullRefraction = fullRefraction,
+            isDark = isDark,
+            shadow = Shadow(
+                radius = 16.dp,
+                offset = DpOffset(0.dp, 4.dp),
+                color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.12f),
+                alpha = 0.65f,
+            ),
+        )
+    } else {
+        Modifier.liquidGlassSurface(
+            shape = barShape,
+            tint = configuredTint,
+            highlightAlpha = if (isDark) 0.78f else 0.65f,
+        )
+    }
 
     Box(
         modifier = modifier
@@ -1803,7 +1822,13 @@ fun GlassLiquidBottomTabs(
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .widthIn(max = 380.dp)
             .fillMaxWidth()
-            .height(barHeightDp),
+            .height(barHeightDp)
+            .graphicsLayer {
+                translationX = panelFollowPx
+                val grow = if (size.width > 1f) (8.dp.toPx() / size.width) * pressProgress else 0f
+                scaleX = 1f + grow
+                scaleY = 1f + grow
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -1813,27 +1838,7 @@ fun GlassLiquidBottomTabs(
                     val innerPx = (it.size.width - with(density) { 8.dp.roundToPx() }).coerceAtLeast(1)
                     slotWidthPx = innerPx / count.toFloat()
                 }
-                .shadow(
-                    elevation = 10.dp,
-                    shape = barShape,
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.18f else 0.16f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.20f),
-                )
-                .liquidGlass(
-                    backdrop = backdrop,
-                    shape = barShape,
-                    blurRadius = 2.dp,
-                    refractionHeight = refractionHeightDp,
-                    refractionAmount = refractionAmountDp,
-                    tint = configuredTint,
-                    vibrancySaturation = vibrancy,
-                    highlightAlpha = if (isDark) 1.0f else 1.05f,
-                    drawShadow = false,
-                    depthEffect = 0.32f,
-                    chromaticAberration = dockDispersion,
-                    innerGlowAlpha = 1f,
-                )
+                .then(shellGlassMod)
                 .interactiveHighlight(
                     state = barHighlightState,
                     shape = barShape,
@@ -1897,96 +1902,118 @@ fun GlassLiquidBottomTabs(
             )
         }
 
-        // Magnified accent layer sampled by the lifted crystal lens pill (only recorded while pressed/dragging)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(indicatorHeightDp)
-                .recordCrystalBackdropOnly(
-                    backdrop = tabsBackdrop,
-                    enabled = { pressProgress > 0.005f },
-                ) {
-                    @Suppress("UNUSED_EXPRESSION")
-                    pressProgress
-                    @Suppress("UNUSED_EXPRESSION")
-                    settledIndex
-                    @Suppress("UNUSED_EXPRESSION")
-                    dragIndex
-                    @Suppress("UNUSED_EXPRESSION")
-                    selectedIndex
-                    @Suppress("UNUSED_EXPRESSION")
-                    tabs
-                    @Suppress("UNUSED_EXPRESSION")
-                    accent
-                }
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LiquidTabRowContent(
-                tabs = tabs,
-                selectedIndex = -1,
-                activeFrac = settledIndex,
-                selectedColor = accent,
-                unselectedColor = accent,
-                onSelected = {},
-                onPressedChange = { _, _ -> },
-                interactive = false,
-                tabScale = 1f + 0.18f * pressProgress,
-            )
+        // Offscreen magnified active-state layer sampled by the lifted pill lens during press/drag
+        if (useLiveBackdrop && fullRefraction) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(indicatorHeightDp)
+                    .alpha(0f)
+                    .layerBackdrop(tabsBackdrop)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LiquidTabRowContent(
+                    tabs = tabs,
+                    selectedIndex = -1,
+                    activeFrac = settledIndex,
+                    selectedColor = accent,
+                    unselectedColor = accent,
+                    onSelected = {},
+                    onPressedChange = { _, _ -> },
+                    interactive = false,
+                    tabScale = 1f + 0.16f * pressProgress,
+                )
+            }
         }
 
         if (slotWidthPx > 0f && (hasValidSelection || dragging || pressedIndex != null)) {
-            val refractionHMax = with(density) { 10.dp.toPx() }
-            val refractionAmtMax = with(density) { 14.dp.toPx() }
-            val dispersion = dockDispersion
-
+            val slotWidthDp = with(density) { slotWidthPx.toDp() }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(4.dp)
-                    .onGloballyPositioned { coords ->
-                        if (coords.isAttached) pillCoords = coords
+                    .padding(4.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                val pillBaseMod = Modifier
+                    .width(slotWidthDp)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        val jelly = abs(dragVelocity.value)
+                        translationX = settledIndex * slotWidthPx
+                        scaleX = 1f + 0.16f * pressProgress + jelly * 0.20f
+                        scaleY = (1f + 0.24f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
                     }
-                    .drawWithContent {
-                        if (size.width <= 1f || size.height <= 1f || slotWidthPx <= 1f) return@drawWithContent
-                        val curIndex = settledIndex
-                        val curPress = pressProgress
-                        val jellyStretch = abs(dragVelocity.value)
-                        val pillLightDir = computeVerticalHighlightDirection(tiltState.value)
-
-                        val pillBaseW = slotWidthPx
-                        val pillBaseH = size.height
-                        val scaleX = 1f + 0.22f * curPress + jellyStretch * 0.24f
-                        val scaleY = (1f + 0.34f * curPress - jellyStretch * 0.12f).coerceAtLeast(0.85f)
-                        val drawW = pillBaseW * scaleX
-                        val drawH = pillBaseH * scaleY
-                        val pillX = curIndex * slotWidthPx
-                        val dx = pillX + (pillBaseW - drawW) * 0.5f
-                        val dy = (pillBaseH - drawH) * 0.5f
-
-                        drawCrystalLensPill(
-                            dx = dx,
-                            dy = dy,
-                            drawW = drawW,
-                            drawH = drawH,
-                            curPress = curPress,
-                            isDark = isDark,
-                            fullRefraction = fullRefraction,
-                            pillLightDir = pillLightDir,
-                            pillCoords = pillCoords,
-                            combinedBackdrop = combinedBackdrop,
-                            pillGlassLayer = pillGlassLayer,
-                            pillLensCache33 = pillLensCache33,
-                            pillBloomShader = pillBloomShader,
-                            pillBloomPaint = pillBloomPaint,
-                            refractionHMax = refractionHMax,
-                            refractionAmtMax = refractionAmtMax,
-                            chromaticAberration = dispersion,
-                            restPillColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
-                            smoothing = pillSmoothing,
-                        )
-                    },
-            )
+                if (useLiveBackdrop && fullRefraction) {
+                    Box(
+                        modifier = pillBaseMod.drawBackdrop(
+                            backdrop = tabsBackdrop,
+                            shape = { barShape },
+                            effects = {
+                                val p = pressProgress
+                                if (p > 0.01f) {
+                                    lens(
+                                        refractionHeight = 10.dp.toPx() * p * glassIntensity,
+                                        refractionAmount = 14.dp.toPx() * p * glassIntensity,
+                                        depthEffect = false,
+                                        chromaticAberration = true,
+                                    )
+                                }
+                            },
+                            highlight = { if (pressProgress > 0.01f && isDark) Highlight.Default else null },
+                            onDrawSurface = {
+                                val p = pressProgress
+                                drawRect(restPillColor.copy(alpha = restPillColor.alpha * (1f - p)))
+                                val outline = barShape.createOutline(size, layoutDirection, this)
+                                if (p > 0.005f) {
+                                    drawRect(
+                                        Brush.verticalGradient(
+                                            0.0f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.16f) * p),
+                                            0.6f to Color.Transparent,
+                                        ),
+                                    )
+                                    if (!isDark) {
+                                        drawOutline(
+                                            outline = outline,
+                                            color = Color.Black.copy(alpha = 0.06f * p),
+                                            style = Stroke(width = 0.5.dp.toPx()),
+                                        )
+                                    }
+                                } else {
+                                    drawOutline(
+                                        outline = outline,
+                                        brush = Brush.verticalGradient(
+                                            0.0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.30f),
+                                            0.4f to Color.Transparent,
+                                            1.0f to Color.White.copy(alpha = if (isDark) 0.07f else 0.12f),
+                                        ),
+                                        style = Stroke(width = 0.6.dp.toPx()),
+                                    )
+                                }
+                            },
+                        ),
+                    )
+                } else {
+                    Box(
+                        modifier = pillBaseMod.drawWithContent {
+                            val outline = barShape.createOutline(size, layoutDirection, this)
+                            val path = buildCrystalOutlinePath(outline)
+                            clipPath(path) {
+                                drawRect(restPillColor)
+                            }
+                            drawOutline(
+                                outline = outline,
+                                brush = Brush.verticalGradient(
+                                    0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.30f),
+                                    0.4f to Color.Transparent,
+                                    1.0f to Color.White.copy(alpha = if (isDark) 0.08f else 0.12f),
+                                ),
+                                style = Stroke(width = 0.65.dp.toPx()),
+                            )
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -2070,8 +2097,8 @@ private fun RowScope.LiquidTabRowContent(
 
 /**
  * Vertical floating Liquid Glass navigation pill (`DockOrientation.Left` / `Right`),
- * sharing the exact same crystal optical material, continuous squircle, gravity specular rim,
- * and sliding lifted crystal lens indicator as [GlassLiquidBottomTabs].
+ * sharing the same restrained single-pass glass material, damped panel follow, and
+ * lifted refractive indicator pill as [GlassLiquidBottomTabs].
  */
 @Composable
 fun GlassLiquidVerticalDock(
@@ -2079,16 +2106,17 @@ fun GlassLiquidVerticalDock(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER")
     backdrop: CrystalBackdrop? = LocalCrystalBackdrop.current,
 ) {
     if (tabs.isEmpty()) return
     val count = tabs.size
     val colors = GlassTheme.colors
     val isDark = colors.isDark
+    val stageBackdrop = GlassTheme.backdrop
     val resolvedTier = GlassTheme.resolvedTier
     val fullRefraction = resolvedTier == ResolvedGlassTier.FullRefraction
-    val dockOptics = GlassTheme.optics.opticsFor(SurfaceKind.Dock)
-    val dockTier = GlassTheme.optics.tierFor(SurfaceKind.Dock)
+    val glassIntensity = GlassTheme.optics.glassIntensity.coerceIn(0.2f, 1.4f)
     val accent = colors.accent
     val unselectedColor = colors.textPrimary.copy(alpha = if (isDark) 0.72f else 0.68f)
     val haptics = LocalHapticFeedback.current
@@ -2100,24 +2128,15 @@ fun GlassLiquidVerticalDock(
     val slotHeightDp = 54.dp
     val barHeightDp = slotHeightDp * count + 8.dp
     val barShape = glassCapsuleShape()
-    val pillSmoothing = if (GlassTheme.optics.cornerTrackSmooth) 0.6f else 0f
-    val dockDispersion = dockOptics.dispersion.toFloat().coerceIn(0f, 1f)
-
-    val configuredTint = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
-        val alpha = GlassCoreBridge.computeTierAlpha(
-            tier = dockTier,
-            isDark = isDark,
-            intensity = GlassTheme.optics.glassIntensity.toDouble(),
-        ).toFloat().coerceIn(0.14f, 0.34f)
-        colors.glassRgb.copy(alpha = (alpha * 0.78f).coerceIn(0.14f, 0.26f))
+    val useLiveBackdrop = stageBackdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback
+    val configuredTint = if (useLiveBackdrop) {
+        colors.glassRgb.copy(alpha = if (isDark) 0.42f else 0.48f)
     } else {
-        colors.surfaceControlSolid.copy(alpha = 0.90f)
+        colors.surfaceControlSolid.copy(alpha = 0.92f)
     }
+    val restPillColor = if (isDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.08f)
 
-    val tabsBackdrop = rememberCrystalLayerBackdrop()
-    val combinedBackdrop = remember(backdrop, tabsBackdrop) {
-        if (backdrop != null) CombinedCrystalBackdrop(backdrop, tabsBackdrop) else tabsBackdrop
-    }
+    val tabsBackdrop = rememberLayerBackdrop()
     val barHighlightState = rememberLiquidPressState()
 
     val slotHeightPx = with(density) { slotHeightDp.toPx() }
@@ -2143,64 +2162,57 @@ fun GlassLiquidVerticalDock(
         label = "verticalDockSelection",
     )
 
-    val tiltState = rememberDeviceTilt(enabled = resolvedTier != ResolvedGlassTier.SolidFallback)
-    val pillGlassLayer = rememberGraphicsLayer()
-    var pillCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val pillLensCache33 = remember(resolvedTier, dockDispersion > 0.005f) {
-        if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            CrystalLensEffectCache(useDispersion = dockDispersion > 0.005f)
-        } else {
-            null
-        }
-    }
-    val pillBloomShader = remember(resolvedTier) {
-        if (fullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            CrystalShaderPool.bloomStrokeShader()
-        } else {
-            null
-        }
-    }
-    val pillBloomPaint = remember {
-        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            style = AndroidPaint.Style.STROKE
-        }
+    val panelFollowPx = if (dragging && count > 1) {
+        val norm = ((dragIndex / (count - 1).toFloat()) * 2f - 1f).coerceIn(-1f, 1f)
+        val damped = EaseOut.transform(abs(norm)) * if (norm < 0f) -1f else 1f
+        with(density) { 4.dp.toPx() } * damped * pressProgress
+    } else {
+        0f
     }
 
-    val refractionHeightDp = max(8f, dockOptics.band.toFloat()).dp
-    val refractionAmountDp = max(8f, dockOptics.amount.toFloat()).dp
-    val vibrancy = dockOptics.vibrancy.toFloat().coerceIn(0.8f, 2.0f)
+    val shellGlassMod = if (useLiveBackdrop) {
+        Modifier.restrainedLiquidGlass(
+            backdrop = stageBackdrop,
+            shape = { barShape },
+            tint = configuredTint,
+            blurRadius = 8.dp,
+            refractionHeight = 16.dp,
+            refractionAmount = 20.dp,
+            intensity = glassIntensity,
+            fullRefraction = fullRefraction,
+            isDark = isDark,
+            shadow = Shadow(
+                radius = 16.dp,
+                offset = DpOffset(0.dp, 4.dp),
+                color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.12f),
+                alpha = 0.65f,
+            ),
+        )
+    } else {
+        Modifier.liquidGlassSurface(
+            shape = barShape,
+            tint = configuredTint,
+            highlightAlpha = if (isDark) 0.78f else 0.65f,
+        )
+    }
 
     Box(
         modifier = modifier
             .padding(horizontal = 14.dp, vertical = 14.dp)
             .width(dockWidthDp)
-            .height(barHeightDp),
+            .height(barHeightDp)
+            .graphicsLayer {
+                translationY = panelFollowPx
+                val grow = if (size.height > 1f) (8.dp.toPx() / size.height) * pressProgress else 0f
+                scaleX = 1f + grow
+                scaleY = 1f + grow
+            },
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .shadow(
-                    elevation = 10.dp,
-                    shape = barShape,
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.18f else 0.16f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.20f),
-                )
-                .liquidGlass(
-                    backdrop = backdrop,
-                    shape = barShape,
-                    blurRadius = 2.dp,
-                    refractionHeight = refractionHeightDp,
-                    refractionAmount = refractionAmountDp,
-                    tint = configuredTint,
-                    vibrancySaturation = vibrancy,
-                    highlightAlpha = if (isDark) 1.0f else 1.05f,
-                    drawShadow = false,
-                    depthEffect = 0.32f,
-                    chromaticAberration = dockDispersion,
-                    innerGlowAlpha = 1f,
-                )
+                .then(shellGlassMod)
                 .interactiveHighlight(
                     state = barHighlightState,
                     shape = barShape,
@@ -2302,106 +2314,129 @@ fun GlassLiquidVerticalDock(
             }
         }
 
-        // Magnified accent column sampled by the lifted crystal pill when pressed/dragging
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .recordCrystalBackdropOnly(
-                    backdrop = tabsBackdrop,
-                    enabled = { pressProgress > 0.005f },
-                ) {
-                    @Suppress("UNUSED_EXPRESSION")
-                    pressProgress
-                    @Suppress("UNUSED_EXPRESSION")
-                    settledIndex
-                    @Suppress("UNUSED_EXPRESSION")
-                    selectedIndex
-                    @Suppress("UNUSED_EXPRESSION")
-                    tabs
-                    @Suppress("UNUSED_EXPRESSION")
-                    accent
-                }
-                .padding(4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            tabs.forEach { item ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(slotHeightDp)
-                        .graphicsLayer {
-                            val s = 1f + 0.16f * pressProgress
-                            scaleX = s
-                            scaleY = s
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                ) {
-                    GlassIcon(key = item.iconKey, contentDescription = null, size = 20.dp, tint = accent)
-                    Text(
-                        text = item.label,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        // Offscreen magnified active-state column sampled by the lifted pill lens during press/drag
+        if (useLiveBackdrop && fullRefraction) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(0f)
+                    .layerBackdrop(tabsBackdrop)
+                    .padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                tabs.forEach { item ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(slotHeightDp)
+                            .graphicsLayer {
+                                val s = 1f + 0.16f * pressProgress
+                                scaleX = s
+                                scaleY = s
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    ) {
+                        GlassIcon(key = item.iconKey, contentDescription = null, size = 20.dp, tint = accent)
+                        Text(
+                            text = item.label,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
 
         if (slotHeightPx > 0f && (hasValidSelection || dragging || pressedIndex != null)) {
-            val refractionHMax = with(density) { 10.dp.toPx() }
-            val refractionAmtMax = with(density) { 14.dp.toPx() }
-            val dispersion = dockDispersion
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(4.dp)
-                    .onGloballyPositioned { coords ->
-                        if (coords.isAttached) pillCoords = coords
+                    .padding(4.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                val pillBaseMod = Modifier
+                    .fillMaxWidth()
+                    .height(slotHeightDp)
+                    .graphicsLayer {
+                        val jelly = abs(dragVelocity.value)
+                        translationY = settledIndex * slotHeightPx
+                        scaleX = (1f + 0.18f * pressProgress - jelly * 0.10f).coerceAtLeast(0.88f)
+                        scaleY = 1f + 0.16f * pressProgress + jelly * 0.20f
                     }
-                    .drawWithContent {
-                        if (size.width <= 1f || size.height <= 1f || slotHeightPx <= 1f) return@drawWithContent
-                        val curIndex = settledIndex
-                        val curPress = pressProgress
-                        val jellyStretch = abs(dragVelocity.value)
-                        val pillLightDir = computeVerticalHighlightDirection(tiltState.value)
-
-                        val pillBaseW = size.width
-                        val pillBaseH = slotHeightPx
-                        val scaleX = (1f + 0.24f * curPress - jellyStretch * 0.10f).coerceAtLeast(0.86f)
-                        val scaleY = 1f + 0.22f * curPress + jellyStretch * 0.24f
-                        val drawW = pillBaseW * scaleX
-                        val drawH = pillBaseH * scaleY
-                        val pillY = curIndex * slotHeightPx
-                        val dx = (pillBaseW - drawW) * 0.5f
-                        val dy = pillY + (pillBaseH - drawH) * 0.5f
-
-                        drawCrystalLensPill(
-                            dx = dx,
-                            dy = dy,
-                            drawW = drawW,
-                            drawH = drawH,
-                            curPress = curPress,
-                            isDark = isDark,
-                            fullRefraction = fullRefraction,
-                            pillLightDir = pillLightDir,
-                            pillCoords = pillCoords,
-                            combinedBackdrop = combinedBackdrop,
-                            pillGlassLayer = pillGlassLayer,
-                            pillLensCache33 = pillLensCache33,
-                            pillBloomShader = pillBloomShader,
-                            pillBloomPaint = pillBloomPaint,
-                            refractionHMax = refractionHMax,
-                            refractionAmtMax = refractionAmtMax,
-                            chromaticAberration = dispersion,
-                            restPillColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
-                            smoothing = pillSmoothing,
-                        )
-                    },
-            )
+                if (useLiveBackdrop && fullRefraction) {
+                    Box(
+                        modifier = pillBaseMod.drawBackdrop(
+                            backdrop = tabsBackdrop,
+                            shape = { barShape },
+                            effects = {
+                                val p = pressProgress
+                                if (p > 0.01f) {
+                                    lens(
+                                        refractionHeight = 10.dp.toPx() * p * glassIntensity,
+                                        refractionAmount = 14.dp.toPx() * p * glassIntensity,
+                                        depthEffect = false,
+                                        chromaticAberration = true,
+                                    )
+                                }
+                            },
+                            highlight = { if (pressProgress > 0.01f && isDark) Highlight.Default else null },
+                            onDrawSurface = {
+                                val p = pressProgress
+                                drawRect(restPillColor.copy(alpha = restPillColor.alpha * (1f - p)))
+                                val outline = barShape.createOutline(size, layoutDirection, this)
+                                if (p > 0.005f) {
+                                    drawRect(
+                                        Brush.verticalGradient(
+                                            0.0f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.16f) * p),
+                                            0.6f to Color.Transparent,
+                                        ),
+                                    )
+                                    if (!isDark) {
+                                        drawOutline(
+                                            outline = outline,
+                                            color = Color.Black.copy(alpha = 0.06f * p),
+                                            style = Stroke(width = 0.5.dp.toPx()),
+                                        )
+                                    }
+                                } else {
+                                    drawOutline(
+                                        outline = outline,
+                                        brush = Brush.verticalGradient(
+                                            0.0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.30f),
+                                            0.4f to Color.Transparent,
+                                            1.0f to Color.White.copy(alpha = if (isDark) 0.07f else 0.12f),
+                                        ),
+                                        style = Stroke(width = 0.6.dp.toPx()),
+                                    )
+                                }
+                            },
+                        ),
+                    )
+                } else {
+                    Box(
+                        modifier = pillBaseMod.drawWithContent {
+                            val outline = barShape.createOutline(size, layoutDirection, this)
+                            val path = buildCrystalOutlinePath(outline)
+                            clipPath(path) {
+                                drawRect(restPillColor)
+                            }
+                            drawOutline(
+                                outline = outline,
+                                brush = Brush.verticalGradient(
+                                    0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.30f),
+                                    0.4f to Color.Transparent,
+                                    1.0f to Color.White.copy(alpha = if (isDark) 0.08f else 0.12f),
+                                ),
+                                style = Stroke(width = 0.65.dp.toPx()),
+                            )
+                        },
+                    )
+                }
+            }
         }
     }
 }
