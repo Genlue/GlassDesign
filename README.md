@@ -171,6 +171,7 @@ pub fn start() { bootstrap(App); }
 | [`docs/08-FFI与构建指南.md`](docs/08-FFI与构建指南.md) | `glass-core`、`glass-ffi` (UniFFI)、`build-tokens.mjs` 与三端构建验收流程 |
 | [`docs/09-AI审美与布局规范.md`](docs/09-AI审美与布局规范.md) | **AI 强制约束**：上下无界、胶囊化悬浮化、统一同心圆角、克制基底与纯净触控规范 |
 | [`控件/README.md`](控件/README.md) | Windows 控件库的四种引用方式与 API 概览 |
+| [GlassDesign Skill](https://github.com/Lesiure-cloud/GlassDesign-Skill)（第三方 Codex 工具） | 按项目使用的 GlassDesign 版本查找控件声明与示例，检查设置页的数值联动和配置保存 |
 
 ---
 
