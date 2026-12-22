@@ -7,9 +7,8 @@ import com.glassdesign.theme.GlassRolloutChannel
 import com.glassdesign.theme.GlassRuntimeResourceBundle
 import com.glassdesign.theme.GlassSemVer
 import com.glassdesign.theme.GlassTierOverride
-import com.glassdesign.theme.applyRuntimeColorOverrides
-import com.glassdesign.theme.applyRuntimeOpticsAndTierOverrides
-import com.glassdesign.theme.parseHexColor
+import com.glassdesign.theme.isSafeSvgFragment
+import com.glassdesign.theme.parseRuntimeHexColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -266,7 +265,7 @@ class GlassRuntimeResourcesTest {
     @Test
     fun eightDigitHexCssRgbaOrderAndSvgSanitizer() {
         // #RRGGBBAA: red=0xFF, green=0x00, blue=0x00, alpha=0x80 (~0.502)
-        val c = parseHexColor("#FF000080")
+        val c = parseRuntimeHexColor("#FF000080")
         assertNotNull(c)
         assertEquals(1.0f, c!!.red, 0.01f)
         assertEquals(0.0f, c.green, 0.01f)
@@ -274,11 +273,11 @@ class GlassRuntimeResourcesTest {
         assertEquals(128f / 255f, c.alpha, 0.01f)
 
         // SVG sanitizer allowlist
-        assertTrue(GlassResourceManager.isSafeSvgFragment("<path d=\"M0 0L24 24\"/>"))
-        assertTrue(GlassResourceManager.isSafeSvgFragment("M12 2L15 9Z"))
-        assertFalse(GlassResourceManager.isSafeSvgFragment("<script>alert(1)</script>"))
-        assertFalse(GlassResourceManager.isSafeSvgFragment("<path d=\"M0 0\" onclick=\"alert(1)\"/>"))
-        assertFalse(GlassResourceManager.isSafeSvgFragment("<foreignObject><body>x</body></foreignObject>"))
-        assertFalse(GlassResourceManager.isSafeSvgFragment("<image href=\"javascript:alert(1)\"/>"))
+        assertTrue(isSafeSvgFragment("<path d=\"M0 0L24 24\"/>"))
+        assertTrue(isSafeSvgFragment("M12 2L15 9Z"))
+        assertFalse(isSafeSvgFragment("<script>alert(1)</script>"))
+        assertFalse(isSafeSvgFragment("<path d=\"M0 0\" onclick=\"alert(1)\"/>"))
+        assertFalse(isSafeSvgFragment("<foreignObject><body>x</body></foreignObject>"))
+        assertFalse(isSafeSvgFragment("<image href=\"javascript:alert(1)\"/>"))
     }
 }
