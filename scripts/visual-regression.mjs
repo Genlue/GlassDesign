@@ -208,6 +208,51 @@ function parseArgs(argv) {
   return args;
 }
 
+function listPngFilesRecursive(dir, baseDir = dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...listPngFilesRecursive(full, baseDir));
+    } else if (entry.isFile() && entry.name.endsWith(".png")) {
+      out.push(path.relative(baseDir, full).replace(/\\/g, "/"));
+    }
+  }
+  return out.sort();
+}
+
+function buildDiffHeatmapPng(a, b, channelTolerance = 4) {
+  const w = Math.min(a.width, b.width);
+  const h = Math.min(a.height, b.height);
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const ia = (y * a.width + x) * 4;
+      const ib = (y * b.width + x) * 4;
+      const io = (y * w + x) * 4;
+      const dr = Math.abs(a.rgba[ia] - b.rgba[ib]);
+      const dg = Math.abs(a.rgba[ia + 1] - b.rgba[ib + 1]);
+      const db = Math.abs(a.rgba[ia + 2] - b.rgba[ib + 2]);
+      const da = Math.abs(a.rgba[ia + 3] - b.rgba[ib + 3]);
+      if (dr > channelTolerance || dg > channelTolerance || db > channelTolerance || da > channelTolerance) {
+        out[io] = 255;
+        out[io + 1] = 45;
+        out[io + 2] = 85;
+        out[io + 3] = 255;
+      } else {
+        const luma = Math.round(0.299 * a.rgba[ia] + 0.587 * a.rgba[ia + 1] + 0.114 * a.rgba[ia + 2]);
+        const dimmed = Math.round(luma * 0.35);
+        out[io] = dimmed;
+        out[io + 1] = dimmed;
+        out[io + 2] = dimmed;
+        out[io + 3] = 255;
+      }
+    }
+  }
+  return encodeSyntheticRgbaPng(w, h, out);
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.verifySelf) {
@@ -220,16 +265,18 @@ function main() {
     process.exit(1);
   }
 
-  const files = fs.readdirSync(args.actual).filter((f) => f.endsWith(".png")).sort();
+  const files = listPngFilesRecursive(args.actual);
   if (args.updateBaseline) {
-    fs.mkdirSync(args.baseline, { recursive: true });
     for (const f of files) {
-      fs.copyFileSync(path.join(args.actual, f), path.join(args.baseline, f));
+      const dst = path.join(args.baseline, f);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(path.join(args.actual, f), dst);
     }
     console.log(`[OK] Updated ${files.length} visual baseline(s) in ${args.baseline}`);
     return;
   }
 
+  const diffDir = path.join(path.dirname(args.report), "visual-diffs");
   const results = [];
   let failed = 0;
   for (const f of files) {
@@ -240,13 +287,21 @@ function main() {
       failed++;
       continue;
     }
-    const stat = diffImages(
-      decodePng(fs.readFileSync(basePath)),
-      decodePng(fs.readFileSync(actualPath))
-    );
+    const baseImg = decodePng(fs.readFileSync(basePath));
+    const actualImg = decodePng(fs.readFileSync(actualPath));
+    const stat = diffImages(baseImg, actualImg);
     const pass = !stat.dimensionMismatch && stat.mismatchRatio <= args.threshold;
-    if (!pass) failed++;
-    results.push({ file: f, status: pass ? "pass" : "fail", ...stat });
+    let diffImage = null;
+    if (!pass) {
+      failed++;
+      if (!stat.dimensionMismatch) {
+        const diffPath = path.join(diffDir, f);
+        fs.mkdirSync(path.dirname(diffPath), { recursive: true });
+        fs.writeFileSync(diffPath, buildDiffHeatmapPng(baseImg, actualImg));
+        diffImage = diffPath.replace(/\\/g, "/");
+      }
+    }
+    results.push({ file: f, status: pass ? "pass" : "fail", diffImage, ...stat });
   }
 
   fs.mkdirSync(path.dirname(args.report), { recursive: true });
