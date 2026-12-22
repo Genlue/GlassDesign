@@ -28,6 +28,12 @@ pub mod prelude {
         InstallReport, VERSION,
     };
     pub use crate::base::overlay::{OverlayHost, OverlayId, OverlayKind, Z_TOAST};
+    pub use crate::base::resources::{
+        is_eligible_for_rollout, is_sdk_compatible, sha256_hex, ActivationReceipt,
+        BundleValidationError, HmacVerifier, ResourceConsent, ResourceManager, RollbackResult,
+        RolloutChannel, RuntimeResourceBundle, RuntimeResources, SignatureVerifier, TierOverride,
+        RUNTIME_RESOURCE_SCHEMA_VERSION,
+    };
     pub use crate::base::scrollbar::{attach as attach_scrollbar, ScrollbarHandle};
     pub use crate::base::theme::{Theme, ThemeMode};
     pub use crate::base::types::Size;
@@ -111,6 +117,7 @@ pub mod prelude {
     pub use crate::widgets::tree_view::{TreeNode, TreeState, TreeView};
 
     pub use crate::layout::columns::{Column, ColumnTone, Columns};
+    pub use crate::layout::framework::{GlassFrameworkApp, GlassScreen};
     pub use crate::layout::glass_panel::{GlassPanel, GlassPanelSize};
     pub use crate::layout::primitives::*;
     pub use crate::layout::shell::{

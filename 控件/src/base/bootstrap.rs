@@ -31,6 +31,7 @@ use leptos::prelude::*;
 use crate::base::i18n::{provide_locale, Locale};
 use crate::base::install::{install, restore_effects_preference};
 use crate::base::overlay::OverlayHost;
+use crate::base::resources::RuntimeResources;
 use crate::base::theme::{Theme, ThemeMode};
 
 /// 入口的默认值。字段少但都常用：主题三态、强调色、界面语言。
@@ -71,6 +72,7 @@ pub fn GlassApp(children: Children) -> impl IntoView {
     install();
     let _theme = Theme::provide();
     let _host = OverlayHost::use_or_provide();
+    let _resources = RuntimeResources::use_or_provide();
     children()
 }
 
@@ -110,6 +112,7 @@ where
         // 也就不给挂在它上面的组件加约束。
         provide_locale(RwSignal::new_local(opts.locale));
         let _host = OverlayHost::use_or_provide();
+        let _resources = RuntimeResources::use_or_provide();
         app()
     });
 }
