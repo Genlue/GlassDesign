@@ -214,17 +214,17 @@ final class GlassDesignTests: XCTestCase {
         let v2 = makeBundle(version: "1.2.0", accent: "#ff2d55")
         let mgr = GlassResourceManager(sdkVersion: "0.15.16", consent: .disabled, channel: .stable, installId: "mac-1")
 
-        // Fail-closed when no verifier is supplied
-        let noVerifier = mgr.activateBundle(v1)
-        XCTAssertFalse(noVerifier.ok)
-        XCTAssertEqual(noVerifier.errorCode, "signature_required")
-
         // Consent gating
         let denied = mgr.activateBundle(v1, hmacSecret: secret)
         XCTAssertFalse(denied.ok)
         XCTAssertEqual(denied.errorCode, "consent_required")
 
+        // Fail-closed when no verifier is supplied (with consent enabled)
         mgr.consent = .autoApplyCompatible
+        let noVerifier = mgr.activateBundle(v1)
+        XCTAssertFalse(noVerifier.ok)
+        XCTAssertEqual(noVerifier.errorCode, "signature_required")
+
         let ok = mgr.activateBundle(v1, hmacSecret: secret)
         XCTAssertTrue(ok.ok)
         XCTAssertEqual(mgr.activeVersion, "1.1.0")
