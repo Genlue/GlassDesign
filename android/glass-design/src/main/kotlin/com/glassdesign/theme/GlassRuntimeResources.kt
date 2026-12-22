@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.tokens.GlassGeneratedTokens
 import java.nio.ByteBuffer
@@ -313,6 +314,47 @@ class GlassResourceManager(
 }
 
 val LocalGlassResources = staticCompositionLocalOf { GlassResourceManager() }
+
+private fun parseRuntimeHexColor(raw: String): Color? {
+    val clean = raw.trim().removePrefix("#")
+    val argb = when (clean.length) {
+        6 -> ("FF$clean").toLongOrNull(16)
+        8 -> clean.toLongOrNull(16)
+        else -> null
+    } ?: return null
+    return Color(argb)
+}
+
+internal fun applyRuntimeColorOverrides(
+    base: GlassColors,
+    bundle: GlassRuntimeResourceBundle?,
+    isDark: Boolean,
+): GlassColors {
+    if (bundle == null) return base
+    val overrides = if (isDark) bundle.darkColorOverrides else bundle.lightColorOverrides
+    if (overrides.isEmpty()) return base
+    fun pick(key: String, fallback: Color): Color =
+        overrides[key]?.let(::parseRuntimeHexColor) ?: fallback
+
+    return base.copy(
+        surfaceWindow = pick("surfaceWindow", base.surfaceWindow),
+        surfaceContent = pick("surfaceContent", base.surfaceContent),
+        surfaceElevated = pick("surfaceElevated", base.surfaceElevated),
+        surfaceSunken = pick("surfaceSunken", base.surfaceSunken),
+        surfaceCard = pick("surfaceCard", base.surfaceCard),
+        surfaceCardHover = pick("surfaceCardHover", base.surfaceCardHover),
+        textPrimary = pick("textPrimary", base.textPrimary),
+        textSecondary = pick("textSecondary", base.textSecondary),
+        textTertiary = pick("textTertiary", base.textTertiary),
+        textGlass1 = pick("textGlass1", base.textGlass1),
+        textGlass2 = pick("textGlass2", base.textGlass2),
+        accent = pick("accent", base.accent),
+        accentHover = pick("accentHover", base.accentHover),
+        danger = pick("danger", base.danger),
+        warning = pick("warning", base.warning),
+        success = pick("success", base.success),
+    )
+}
 
 @Composable
 fun rememberGlassResourceManager(

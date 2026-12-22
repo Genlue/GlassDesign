@@ -100,3 +100,23 @@ pub fn GlassScreen(
         </section>
     }
 }
+
+/// Declarative grouped settings section (`SectionTitle` + `Card`) eliminating layout boilerplate.
+#[component]
+pub fn GlassSettingsGroup(
+    #[prop(into)] title: String,
+    #[prop(into, optional)] description: String,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <section class="l-stack" style="gap: var(--s-3); margin-bottom: var(--s-6);">
+            <div class="l-stack" style="gap: var(--s-1);">
+                <crate::layout::surfaces::SectionTitle>{title}</crate::layout::surfaces::SectionTitle>
+                {(!description.is_empty()).then(|| view! { <p class="t-sub">{description}</p> })}
+            </div>
+            <crate::layout::surfaces::Card>
+                {children()}
+            </crate::layout::surfaces::Card>
+        </section>
+    }
+}

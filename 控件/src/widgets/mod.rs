@@ -41,6 +41,7 @@ pub mod popover;
 pub mod progress;
 pub mod radio_group;
 pub mod range_slider;
+pub mod runtime_resources_setting;
 pub mod search_field;
 pub mod section_wave;
 pub mod segmented;

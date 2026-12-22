@@ -166,4 +166,64 @@ final class GlassDesignTests: XCTestCase {
         darkTheme.resetOptics(for: .panel)
         XCTAssertNotEqual(darkTheme.optics(for: .panel).dispersion, 0.85, accuracy: 0.001)
     }
+
+    func testRuntimeResourcesLifecycleAndRollback() {
+        let secret = Data("macos-signing-secret".utf8)
+        let unsigned = GlassRuntimeResourceBundle(
+            bundleId: "gd-macos-test",
+            version: "1.1.0",
+            minSdkVersion: "0.15.0",
+            maxSdkVersion: "0.99.0",
+            channel: .stable,
+            rolloutPercent: 100,
+            publishedAtEpochSeconds: 1_766_000_000,
+            sha256: "",
+            signatureAlg: "hmac-sha256",
+            signature: "",
+            accentDefault: "#bf5af2",
+            opticsOverrides: ["dispersion": 0.30],
+            customIcons: ["brand_spark": "M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z"]
+        )
+        let payload = Data(unsigned.canonicalPayload().utf8)
+        let bundle = GlassRuntimeResourceBundle(
+            bundleId: unsigned.bundleId,
+            version: unsigned.version,
+            minSdkVersion: unsigned.minSdkVersion,
+            maxSdkVersion: unsigned.maxSdkVersion,
+            channel: unsigned.channel,
+            rolloutPercent: unsigned.rolloutPercent,
+            publishedAtEpochSeconds: unsigned.publishedAtEpochSeconds,
+            sha256: GlassResourceManager.sha256Hex(payload),
+            signatureAlg: "hmac-sha256",
+            signature: GlassResourceManager.hmacSha256Hex(key: secret, message: payload),
+            accentDefault: unsigned.accentDefault,
+            opticsOverrides: unsigned.opticsOverrides,
+            customIcons: unsigned.customIcons
+        )
+
+        let mgr = GlassResourceManager(sdkVersion: "0.15.16", consent: .disabled, channel: .stable, installId: "mac-1")
+        let denied = mgr.activateBundle(bundle, hmacSecret: secret)
+        XCTAssertFalse(denied.ok)
+        XCTAssertEqual(denied.errorCode, "consent_required")
+
+        mgr.consent = .autoApplyCompatible
+        let ok = mgr.activateBundle(bundle, hmacSecret: secret)
+        XCTAssertTrue(ok.ok)
+        XCTAssertEqual(mgr.activeVersion, "1.1.0")
+        XCTAssertFalse(mgr.isUsingEmbeddedFallback)
+
+        let theme = GlassTheme(themeMode: .dark)
+        theme.applyRuntimeBundle(mgr.activeBundle)
+        XCTAssertEqual(theme.accentHex, "#bf5af2")
+        XCTAssertEqual(theme.optics(for: .capsule).dispersion, 0.30, accuracy: 0.001)
+
+        XCTAssertFalse(mgr.reportRenderFailure())
+        XCTAssertFalse(mgr.reportRenderFailure())
+        XCTAssertTrue(mgr.reportRenderFailure())
+        XCTAssertTrue(mgr.isUsingEmbeddedFallback)
+        XCTAssertTrue(mgr.circuitBreakerTripped)
+
+        theme.applyRuntimeBundle(mgr.activeBundle)
+        XCTAssertEqual(theme.accentHex, GlassGeneratedTokens.defaultAccentHex)
+    }
 }

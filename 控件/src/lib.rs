@@ -89,6 +89,7 @@ pub mod prelude {
     };
     pub use crate::widgets::radio_group::{RadioGroup, RadioOption};
     pub use crate::widgets::range_slider::RangeSlider;
+    pub use crate::widgets::runtime_resources_setting::RuntimeResourcesSetting;
     pub use crate::widgets::search_field::SearchField;
     pub use crate::widgets::section_wave::{SectionWave, WaveItem};
     pub use crate::widgets::segmented::{Segmented, SegmentedOption, SegmentedSize};
@@ -117,7 +118,7 @@ pub mod prelude {
     pub use crate::widgets::tree_view::{TreeNode, TreeState, TreeView};
 
     pub use crate::layout::columns::{Column, ColumnTone, Columns};
-    pub use crate::layout::framework::{GlassFrameworkApp, GlassScreen};
+    pub use crate::layout::framework::{GlassFrameworkApp, GlassScreen, GlassSettingsGroup};
     pub use crate::layout::glass_panel::{GlassPanel, GlassPanelSize};
     pub use crate::layout::primitives::*;
     pub use crate::layout::shell::{

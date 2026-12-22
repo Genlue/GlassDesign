@@ -283,6 +283,11 @@ object GlassTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalGlassBackdrop.current
+
+    val resources: GlassResourceManager
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGlassResources.current
 }
 
 @Composable
@@ -380,7 +385,12 @@ fun GlassTheme(
         )
     }
 
-    val colors = remember(isDark, accentHex) { buildGlassColors(isDark, accentHex) }
+    val resources = LocalGlassResources.current
+    val activeBundle = resources.activeBundle
+    val effectiveAccentHex = activeBundle?.accentDefault ?: accentHex
+    val colors = remember(isDark, effectiveAccentHex, activeBundle) {
+        applyRuntimeColorOverrides(buildGlassColors(isDark, effectiveAccentHex), activeBundle, isDark)
+    }
     val strings = remember(locale) { GlassStrings(GlassCoreBridge.strings(locale.toFfi())) }
 
     val materialScheme = remember(colors) {

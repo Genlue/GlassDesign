@@ -118,6 +118,40 @@ public final class GlassTheme {
         }
     }
 
+    /// Applies an active `GlassRuntimeResourceBundle` (accent & optics overrides) to this theme,
+    /// or restores embedded defaults when `bundle` is `nil` (rollback / offline fallback).
+    public func applyRuntimeBundle(_ bundle: GlassRuntimeResourceBundle?) {
+        guard let bundle else {
+            resetOptics()
+            accentHex = GlassGeneratedTokens.defaultAccentHex
+            return
+        }
+        if let accent = bundle.accentDefault {
+            setAccentHex(accent)
+        }
+        if !bundle.opticsOverrides.isEmpty {
+            let surfaces: [FfiSurfaceKind] = [.chrome, .panel, .capsule, .dock, .menu, .toast, .sheet, .thumb]
+            for surface in surfaces {
+                var o = GlassOpticsEngine.optics(for: surface)
+                for (k, v) in bundle.opticsOverrides where v.isFinite {
+                    switch k {
+                    case "band": o.band = v
+                    case "amount": o.amount = v
+                    case "depth": o.depth = v
+                    case "dispersion": o.dispersion = v
+                    case "vibrancy": o.vibrancy = v
+                    case "coating": o.coating = v
+                    case "bloom": o.bloom = v
+                    case "blur_k", "blurK": o.blurK = v
+                    case "corner_k", "cornerK": o.cornerK = v
+                    default: break
+                    }
+                }
+                setOptics(o, for: surface)
+            }
+        }
+    }
+
     private static func normalizedAccentHex(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
