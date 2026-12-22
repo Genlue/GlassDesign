@@ -170,7 +170,7 @@ fun GlassNavigationStack(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         GlassIcon(
-                            name = "chevron-left",
+                            key = "chevron-left",
                             tint = colors.textPrimary,
                             size = 14.dp,
                         )
@@ -279,7 +279,7 @@ fun GlassInspector(
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                GlassIcon(name = "x", tint = colors.textSecondary, size = 14.dp)
+                                GlassIcon(key = "x", tint = colors.textSecondary, size = 14.dp)
                             }
                         }
                     }
@@ -347,7 +347,7 @@ fun GlassTabBar(
                     ) {
                         if (item.iconName != null) {
                             GlassIcon(
-                                name = item.iconName,
+                                key = item.iconName,
                                 tint = if (isSelected) colors.accent else colors.textSecondary,
                                 size = 16.dp,
                             )
@@ -389,7 +389,7 @@ fun GlassTabBar(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.size(44.dp),
                 ) {
-                    GlassIcon(name = prominentIconName, tint = colors.textPrimary, size = 18.dp)
+                    GlassIcon(key = prominentIconName, tint = colors.textPrimary, size = 18.dp)
                 }
             }
         }
@@ -536,7 +536,7 @@ fun GlassCommandPalette(
                                     ) {
                                         if (item.iconName != null) {
                                             GlassIcon(
-                                                name = item.iconName,
+                                                key = item.iconName,
                                                 tint = colors.textSecondary,
                                                 size = 15.dp,
                                             )

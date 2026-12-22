@@ -198,7 +198,7 @@ fun Modifier.glassEffectPrimitive(
     val baseAlpha = (if (colors.isDark) 0.46f else 0.68f) * intensity.coerceIn(0.35f, 1.35f)
     val baseFill = colors.glassRgb.copy(alpha = baseAlpha.coerceIn(0.18f, 0.88f))
     val tintOverlay = tint?.copy(alpha = if (colors.isDark) 0.18f else 0.14f)
-    val strokeColor = colors.lineHighlight.copy(alpha = optics.strokeAlpha.coerceIn(0.22f, 0.85f))
+    val strokeColor = colors.lineHighlight.copy(alpha = optics.strokeAlpha.toFloat().coerceIn(0.22f, 0.85f))
 
     val specularHolder: Any? = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
