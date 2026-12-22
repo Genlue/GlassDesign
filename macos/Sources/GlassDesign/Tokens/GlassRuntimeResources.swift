@@ -1029,7 +1029,7 @@ public final class GlassResourceManager {
     }
 
     /// Strict allowlist SVG fragment sanitizer matching `glass-core::runtime_resources::is_safe_svg_fragment`.
-    public static func isSafeSvgFragment(_ raw: String) -> Bool {
+    public nonisolated static func isSafeSvgFragment(_ raw: String) -> Bool {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 16_384 else { return false }
         if trimmed.contains("&") { return false }

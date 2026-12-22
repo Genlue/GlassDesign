@@ -133,9 +133,9 @@ public struct GlassNavigationStack<Content: View>: View {
     }
 }
 
-// MARK: - 3. GlassInspector (Trailing `.inspector(isPresented:)` wrapper)
+// MARK: - 3. GlassInspectorShell (Trailing `.inspector(isPresented:)` wrapper)
 
-public struct GlassInspector<Content: View, InspectorContent: View>: View {
+public struct GlassInspectorShell<Content: View, InspectorContent: View>: View {
     @Binding public var isPresented: Bool
     public let title: String
     public let width: CGFloat
@@ -188,7 +188,7 @@ public struct GlassTabBarItem: Identifiable, Hashable, Sendable {
 }
 
 public struct GlassTabBar: View {
-    @Environment(GlassTheme.self) private var theme
+    @Environment(\.glassTheme) private var theme
 
     public let items: [GlassTabBarItem]
     @Binding public var selectedID: String
