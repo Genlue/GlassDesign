@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.theme.LocalGlassResources
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.pow
 
@@ -34,7 +36,15 @@ private data class CompiledSvgShape(
 )
 
 private object SvgIconCache {
+    private const val MAX_CUSTOM_CACHE_ENTRIES = 128
     private val cache = ConcurrentHashMap<String, List<CompiledSvgShape>>()
+    private val customCache = Collections.synchronizedMap(
+        object : LinkedHashMap<String, List<CompiledSvgShape>>(MAX_CUSTOM_CACHE_ENTRIES, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<CompiledSvgShape>>?): Boolean {
+                return size > MAX_CUSTOM_CACHE_ENTRIES
+            }
+        },
+    )
 
     fun get(key: String): List<CompiledSvgShape> {
         cache[key]?.let { return it }
@@ -47,8 +57,12 @@ private object SvgIconCache {
     fun compileCustom(raw: String): List<CompiledSvgShape> {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return emptyList()
+        customCache[trimmed]?.let { return it }
+        if (!com.glassdesign.theme.isSafeSvgFragment(trimmed)) return emptyList()
         val fragment = if (trimmed.startsWith("<")) trimmed else """<path d="$trimmed"/>"""
-        return compileFragment(fragment)
+        val compiled = compileFragment(fragment)
+        customCache[trimmed] = compiled
+        return compiled
     }
 
     private fun compileFragment(fragment: String): List<CompiledSvgShape> {
@@ -148,21 +162,23 @@ fun GlassIcon(
             cap = StrokeCap.Round,
             join = StrokeJoin.Round,
         )
-        drawContext.canvas.save()
-        drawContext.canvas.translate(offsetX, offsetY)
-        drawContext.canvas.scale(scale, scale)
-        for (shape in shapes) {
-            if (shape.fillCurrentColor) {
-                drawPath(path = shape.path, color = tint, style = Fill)
+        clipRect {
+            drawContext.canvas.save()
+            drawContext.canvas.translate(offsetX, offsetY)
+            drawContext.canvas.scale(scale, scale)
+            for (shape in shapes) {
+                if (shape.fillCurrentColor) {
+                    drawPath(path = shape.path, color = tint, style = Fill)
+                }
+                if (!shape.strokeNone) {
+                    drawPath(
+                        path = shape.path,
+                        color = tint,
+                        style = stroke,
+                    )
+                }
             }
-            if (!shape.strokeNone) {
-                drawPath(
-                    path = shape.path,
-                    color = tint,
-                    style = stroke,
-                )
-            }
+            drawContext.canvas.restore()
         }
-        drawContext.canvas.restore()
     }
 }

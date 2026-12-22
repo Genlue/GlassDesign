@@ -72,7 +72,7 @@ pub fn RuntimeResourcesSetting(
                     let active = resources.active_version();
                     if let Some(ver) = active {
                         view! {
-                            <div class="l-cluster" style="gap: var(--s-2); align-items: center;">
+                            <div class="l-row l-row--2">
                                 <Badge label=format!("Runtime v{ver}") variant=BadgeVariant::Accent />
                                 <Button
                                     label="回滚至内置默认"

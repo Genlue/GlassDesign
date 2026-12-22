@@ -480,21 +480,33 @@ pub const ICON_COUNT: usize = 97;
 pub fn Icon(#[prop(into)] name: IconName, #[prop(default = 16)] size: u16) -> impl IntoView {
     let runtime = use_context::<crate::base::resources::RuntimeResources>();
     let inner = move || {
-        if !name.0.starts_with('<') {
+        let raw_trimmed = name.0.trim_start();
+        if !raw_trimmed.starts_with('<') {
             if let Some(res) = runtime {
-                if let Some(custom) = res.resolve_custom_icon(name.0) {
-                    let trimmed = custom.trim();
-                    if !trimmed.is_empty() {
-                        return if trimmed.starts_with('<') {
-                            trimmed.to_string()
-                        } else {
-                            format!(r#"<path d="{trimmed}"/>"#)
-                        };
+                // Subscribe to revision changes so hot-swapped runtime bundles immediately update icons.
+                let _ = res.revision().get();
+                if res.has_active_bundle_untracked() {
+                    if let Some(custom) = res.resolve_custom_icon(name.0) {
+                        let trimmed = custom.trim();
+                        if !trimmed.is_empty() {
+                            return if trimmed.starts_with('<') {
+                                trimmed.to_string()
+                            } else {
+                                format!(r#"<path d="{trimmed}"/>"#)
+                            };
+                        }
                     }
                 }
             }
+            // Built-in static icons are compiled trusted SVG fragments; no runtime re-sanitization needed.
+            return name.path().to_string();
         }
-        name.path().to_string()
+        // Raw inline SVG passed by caller: sanitize before injecting into inner_html.
+        if glass_core::runtime_resources::is_safe_svg_fragment(raw_trimmed) {
+            raw_trimmed.to_string()
+        } else {
+            String::new()
+        }
     };
     view! {
         <svg

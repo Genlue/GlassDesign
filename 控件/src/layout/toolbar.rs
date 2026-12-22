@@ -40,13 +40,16 @@ pub fn ToolbarPills(children: Children) -> impl IntoView {
 
 #[component]
 pub fn ToolbarTitle(
-    #[prop(into, optional)] title: String,
-    #[prop(into, optional)] subtitle: String,
+    #[prop(into, optional)] title: MaybeProp<String>,
+    #[prop(into, optional)] subtitle: MaybeProp<String>,
 ) -> impl IntoView {
     view! {
-        <div class="l-row l-row--3" style="min-width:0">
-            <span class="c-title">{title}</span>
-            {(!subtitle.is_empty()).then(|| view! { <span class="c-subtitle">{subtitle}</span> })}
+        <div class="l-row l-row--3 l-min-w-0">
+            <span class="c-title">{move || title.get().unwrap_or_default()}</span>
+            {move || {
+                let sub = subtitle.get().unwrap_or_default();
+                (!sub.is_empty()).then(|| view! { <span class="c-subtitle">{sub}</span> })
+            }}
         </div>
     }
 }
@@ -105,19 +108,34 @@ pub fn NavPair(
     #[prop(into, optional)] can_forward: MaybeProp<bool>,
     #[prop(optional)] on_back: Option<Callback<()>>,
     #[prop(optional)] on_forward: Option<Callback<()>>,
-    #[prop(into, optional)] back_label: String,
-    #[prop(into, optional)] forward_label: String,
+    #[prop(into, optional)] back_label: MaybeProp<String>,
+    #[prop(into, optional)] forward_label: MaybeProp<String>,
     #[prop(into, optional)] class: String,
 ) -> impl IntoView {
-    let back_lbl = if back_label.is_empty() {
-        "后退".to_string()
-    } else {
-        back_label
+    let is_en = move || {
+        use_context::<RwSignal<crate::base::i18n::Locale, LocalStorage>>()
+            .map(|l| l.get() == crate::base::i18n::Locale::En)
+            .unwrap_or(false)
     };
-    let fwd_lbl = if forward_label.is_empty() {
-        "前进".to_string()
-    } else {
-        forward_label
+    let back_lbl = move || {
+        let custom = back_label.get().unwrap_or_default();
+        if !custom.is_empty() {
+            custom
+        } else if is_en() {
+            "Back".to_string()
+        } else {
+            "后退".to_string()
+        }
+    };
+    let fwd_lbl = move || {
+        let custom = forward_label.get().unwrap_or_default();
+        if !custom.is_empty() {
+            custom
+        } else if is_en() {
+            "Forward".to_string()
+        } else {
+            "前进".to_string()
+        }
     };
     let cls = if class.is_empty() {
         "c-capsule--nav".to_string()
@@ -133,7 +151,7 @@ pub fn NavPair(
                 type="button"
                 class="c-navpair__btn"
                 disabled=back_disabled
-                aria-label=back_lbl.clone()
+                aria-label=back_lbl
                 title=back_lbl
                 on:click=move |_| {
                     if let Some(cb) = on_back {
@@ -148,7 +166,7 @@ pub fn NavPair(
                 type="button"
                 class="c-navpair__btn"
                 disabled=fwd_disabled
-                aria-label=fwd_lbl.clone()
+                aria-label=fwd_lbl
                 title=fwd_lbl
                 on:click=move |_| {
                     if let Some(cb) = on_forward {
@@ -180,15 +198,39 @@ pub fn CollapsibleCapsule(
     on_toggle: Option<Callback<bool>>,
     /// 收起态按钮无障碍标签。
     #[prop(into, optional)]
-    toggle_label: String,
+    toggle_label: MaybeProp<String>,
+    /// 展开态收起按钮无障碍标签。
+    #[prop(into, optional)]
+    collapse_label: MaybeProp<String>,
     /// 额外类名。
     #[prop(into, optional)]
     class: String,
 ) -> impl IntoView {
-    let label = if toggle_label.is_empty() {
-        "展开".to_string()
-    } else {
-        toggle_label
+    let is_en = move || {
+        use_context::<RwSignal<crate::base::i18n::Locale, LocalStorage>>()
+            .map(|l| l.get() == crate::base::i18n::Locale::En)
+            .unwrap_or(false)
+    };
+    let dynamic_label = move || {
+        if expanded.get() {
+            let custom = collapse_label.get().unwrap_or_default();
+            if !custom.is_empty() {
+                custom
+            } else if is_en() {
+                "Collapse".to_string()
+            } else {
+                "收起".to_string()
+            }
+        } else {
+            let custom = toggle_label.get().unwrap_or_default();
+            if !custom.is_empty() {
+                custom
+            } else if is_en() {
+                "Expand".to_string()
+            } else {
+                "展开".to_string()
+            }
+        }
     };
     let cls = if class.is_empty() {
         "c-capsule c-collapsible-capsule".to_string()
@@ -206,8 +248,8 @@ pub fn CollapsibleCapsule(
                 type="button"
                 class="c-collapsible-capsule__trigger"
                 aria-expanded=move || if expanded.get() { "true" } else { "false" }
-                aria-label=label.clone()
-                title=label
+                aria-label=dynamic_label
+                title=dynamic_label
                 on:click=move |_| {
                     if let Some(cb) = on_toggle {
                         cb.run(!expanded.get_untracked());

@@ -31,20 +31,31 @@ export function decodePng(buf) {
   let height = 0;
   let bitDepth = 0;
   let colorType = 0;
+  let interlace = 0;
   const idatChunks = [];
 
   while (offset + 8 <= buf.length) {
     const length = buf.readUInt32BE(offset);
-    const type = buf.subarray(offset + 4, offset + 8).toString("ascii");
+    const typeBuf = buf.subarray(offset + 4, offset + 8);
+    const type = typeBuf.toString("ascii");
     const dataStart = offset + 8;
     const dataEnd = dataStart + length;
-    if (dataEnd + 4 > buf.length) break;
+    if (dataEnd + 4 > buf.length) {
+      throw new Error(`Truncated PNG chunk "${type}"`);
+    }
+    const expectedCrc = buf.readUInt32BE(dataEnd);
+    const actualCrc = crc32(buf.subarray(offset + 4, dataEnd));
+    if (expectedCrc !== actualCrc) {
+      throw new Error(`PNG CRC32 mismatch in chunk "${type}"`);
+    }
 
     if (type === "IHDR") {
+      if (length < 13) throw new Error("Malformed PNG IHDR chunk");
       width = buf.readUInt32BE(dataStart);
       height = buf.readUInt32BE(dataStart + 4);
       bitDepth = buf[dataStart + 8];
       colorType = buf[dataStart + 9];
+      interlace = buf[dataStart + 12];
     } else if (type === "IDAT") {
       idatChunks.push(buf.subarray(dataStart, dataEnd));
     } else if (type === "IEND") {
@@ -53,6 +64,12 @@ export function decodePng(buf) {
     offset = dataEnd + 4;
   }
 
+  if (width <= 0 || height <= 0 || width * height > 64_000_000) {
+    throw new Error(`Invalid PNG dimensions (${width}x${height})`);
+  }
+  if (interlace !== 0) {
+    throw new Error(`Unsupported interlaced PNG (interlace=${interlace}); expected non-interlaced (0)`);
+  }
   if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6)) {
     throw new Error(`Unsupported PNG format (bitDepth=${bitDepth}, colorType=${colorType})`);
   }
@@ -60,6 +77,10 @@ export function decodePng(buf) {
   const bpp = colorType === 6 ? 4 : 3;
   const raw = zlib.inflateSync(Buffer.concat(idatChunks));
   const stride = width * bpp;
+  const expectedRawLen = height * (stride + 1);
+  if (raw.length !== expectedRawLen) {
+    throw new Error(`PNG decompressed length mismatch (got ${raw.length}, expected ${expectedRawLen})`);
+  }
   const recon = new Uint8Array(height * stride);
 
   const paeth = (a, b, c) => {
@@ -72,6 +93,9 @@ export function decodePng(buf) {
 
   for (let y = 0; y < height; y++) {
     const filter = raw[y * (stride + 1)];
+    if (filter > 4) {
+      throw new Error(`Unknown PNG scanline filter type (${filter}) at row ${y}`);
+    }
     const rowIn = y * (stride + 1) + 1;
     const rowOut = y * stride;
     for (let x = 0; x < stride; x++) {
@@ -185,7 +209,20 @@ function runSelfTest() {
     console.error("Visual regression self-test FAILED", { same, diff });
     process.exit(1);
   }
-  console.log("[OK] Visual regression PNG decoder & pixel-diff self-test passed (1/64 pixel delta detected).");
+  // Verify interlaced PNGs are explicitly rejected
+  const interlaced = Buffer.from(encodeSyntheticRgbaPng(w, h, imgA));
+  interlaced[8 + 8 + 12] = 1;
+  let rejectedInterlaced = false;
+  try {
+    decodePng(interlaced);
+  } catch {
+    rejectedInterlaced = true;
+  }
+  if (!rejectedInterlaced) {
+    console.error("Visual regression self-test FAILED: interlaced PNG was not rejected");
+    process.exit(1);
+  }
+  console.log("[OK] Visual regression PNG decoder & pixel-diff self-test passed (1/64 pixel delta detected, interlace guard verified).");
 }
 
 function parseArgs(argv) {
@@ -203,7 +240,15 @@ function parseArgs(argv) {
     else if (arg.startsWith("--baseline=")) args.baseline = arg.slice("--baseline=".length);
     else if (arg.startsWith("--actual=")) args.actual = arg.slice("--actual=".length);
     else if (arg.startsWith("--report=")) args.report = arg.slice("--report=".length);
-    else if (arg.startsWith("--threshold=")) args.threshold = Number(arg.slice("--threshold=".length));
+    else if (arg.startsWith("--threshold=")) {
+      const raw = arg.slice("--threshold=".length);
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+        console.error(`ERROR: Invalid --threshold=${raw} (must be a finite number in [0, 1])`);
+        process.exit(1);
+      }
+      args.threshold = parsed;
+    }
   }
   return args;
 }
@@ -276,12 +321,19 @@ function main() {
     return;
   }
 
+  const baselineFiles = listPngFilesRecursive(args.baseline);
+  const allFiles = [...new Set([...files, ...baselineFiles])].sort();
   const diffDir = path.join(path.dirname(args.report), "visual-diffs");
   const results = [];
   let failed = 0;
-  for (const f of files) {
+  for (const f of allFiles) {
     const actualPath = path.join(args.actual, f);
     const basePath = path.join(args.baseline, f);
+    if (!fs.existsSync(actualPath)) {
+      results.push({ file: f, status: "missing_actual", mismatchRatio: 1.0 });
+      failed++;
+      continue;
+    }
     if (!fs.existsSync(basePath)) {
       results.push({ file: f, status: "missing_baseline", mismatchRatio: 1.0 });
       failed++;

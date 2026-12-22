@@ -598,4 +598,14 @@ object GlassCoreBridge {
     fun createVarHeights(count: Int, estimatedHeight: Double): FfiVarHeights? = runCatching {
         if (isNativeAvailable) FfiVarHeights.uniform(count.coerceAtLeast(0).toUInt(), estimatedHeight) else null
     }.getOrNull()
+
+    /**
+     * Verifies an RFC 8032 Ed25519 signature via Rust `glass-core` UniFFI (critical fallback for
+     * Android API 26–32 where JCA does not ship an Ed25519 provider).
+     */
+    fun verifyEd25519Raw(publicKeyHex: String, message: String, signatureHex: String): Boolean =
+        withRustOrFallback(
+            rustCall = { com.glassdesign.ffi.verifyEd25519Raw(publicKeyHex, message, signatureHex) },
+            fallback = { false },
+        )
 }

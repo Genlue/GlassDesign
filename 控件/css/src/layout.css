@@ -535,3 +535,432 @@ html[data-shell="host"] .l-app {
 ) {
   overscroll-behavior-y: auto;
 }
+
+/* Framework declarative layout helpers (zero inline styles) */
+.l-min-w-0 {
+  min-width: 0;
+}
+
+.l-screen-head {
+  gap: var(--s-2);
+  margin-bottom: var(--s-6);
+}
+
+.l-settings-group {
+  gap: var(--s-3);
+  margin-bottom: var(--s-6);
+}
+
+.l-settings-group__head {
+  gap: var(--s-1);
+}
+
+.c-empty__icon--danger {
+  color: var(--danger);
+}
+
+.c-empty__action {
+  margin-top: var(--s-2);
+}
+
+@media (max-width: 767px) {
+  .l-app:has(> .l-nav):not(.l-app--nav-hidden) > .l-main,
+  .l-app:has(> .l-sidebar):not(.l-app--nav-hidden) > .l-main {
+    margin-left: 0;
+  }
+}
+
+/* ==========================================================================
+   SwiftUI 27 Liquid Glass Primitives & Adaptive Degradation
+   ========================================================================== */
+
+.g-glass-container {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gd-glass-spacing, 8px);
+  isolation: isolate;
+}
+
+.g-glass-surface {
+  position: relative;
+  background: color-mix(
+    in srgb,
+    var(--glass-bg, rgba(255, 255, 255, 0.56)) 84%,
+    var(--gd-glass-tint, var(--glass-bg, rgba(255, 255, 255, 0.56))) 16%
+  );
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 1.8));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 1.8));
+  border: 1px solid var(--line-highlight, rgba(255, 255, 255, 0.42));
+  border-radius: var(--r-panel, 16px);
+  box-shadow: var(--shadow-panel, 0 8px 28px rgba(0, 0, 0, 0.12));
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+}
+
+/* Structural "No Glass-on-Glass": nested glass auto-degrades to crisp flat translucent fill */
+.g-glass-surface[data-glass-nested="true"] {
+  background: var(--surface-control, rgba(128, 128, 128, 0.12));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--line-soft, rgba(128, 128, 128, 0.16));
+  box-shadow: none;
+}
+
+.g-glass-surface--circle {
+  border-radius: 50% !important;
+  aspect-ratio: 1 / 1;
+}
+
+.g-glass-surface--interactive {
+  overflow: hidden;
+}
+
+.g-glass-surface--interactive:focus-within {
+  outline: 2px solid var(--accent, #007aff);
+  outline-offset: 2px;
+}
+
+.g-glass-surface--interactive::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  background: radial-gradient(
+    circle 140px at var(--gd-shimmer-x, 50%) var(--gd-shimmer-y, 50%),
+    rgba(255, 255, 255, 0.28),
+    transparent 70%
+  );
+  transition: opacity 200ms ease;
+}
+
+.g-glass-surface--interactive[data-glass-shimmer="active"]::before {
+  opacity: 1;
+}
+
+.g-glass-surface--interactive:active {
+  transform: scale(0.985);
+}
+
+.g-glass-union {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 2px;
+}
+
+.g-concentric {
+  box-sizing: border-box;
+}
+
+.g-concentric[data-concentric-circle="true"] {
+  border-radius: 50% !important;
+  aspect-ratio: 1 / 1;
+}
+
+.g-scroll-edge {
+  position: relative;
+}
+
+.g-scroll-edge[data-scroll-edge-pos="top"]::before,
+.g-scroll-edge[data-scroll-edge-pos="both"]::before,
+.g-scroll-edge[data-scroll-edge-pos="bottom"]::after,
+.g-scroll-edge[data-scroll-edge-pos="both"]::after {
+  content: "";
+  position: sticky;
+  display: block;
+  left: 0;
+  right: 0;
+  height: var(--gd-scroll-edge-h, 44px);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.g-scroll-edge[data-scroll-edge-pos="top"]::before,
+.g-scroll-edge[data-scroll-edge-pos="both"]::before {
+  top: 0;
+  margin-bottom: calc(var(--gd-scroll-edge-h, 44px) * -1);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--surface-window) 88%, transparent), transparent);
+}
+
+.g-scroll-edge[data-scroll-edge-pos="bottom"]::after,
+.g-scroll-edge[data-scroll-edge-pos="both"]::after {
+  bottom: 0;
+  margin-top: calc(var(--gd-scroll-edge-h, 44px) * -1);
+  background: linear-gradient(to top, color-mix(in srgb, var(--surface-window) 88%, transparent), transparent);
+}
+
+.g-scroll-edge[data-scroll-edge-style="hard"][data-scroll-edge-pos="top"]::before,
+.g-scroll-edge[data-scroll-edge-style="hard"][data-scroll-edge-pos="both"]::before {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--surface-window) 94%, transparent) 0%,
+    color-mix(in srgb, var(--surface-window) 70%, transparent) 72%,
+    transparent 100%
+  );
+}
+
+.g-scroll-edge[data-scroll-edge-style="hard"][data-scroll-edge-pos="bottom"]::after,
+.g-scroll-edge[data-scroll-edge-style="hard"][data-scroll-edge-pos="both"]::after {
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--surface-window) 94%, transparent) 0%,
+    color-mix(in srgb, var(--surface-window) 70%, transparent) 72%,
+    transparent 100%
+  );
+}
+
+/* SwiftUI 27 Declarative App Skeleton Styles */
+.g-nav-split {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.g-nav-split__sidebar {
+  flex: 0 0 var(--gd-split-sidebar-w, 240px);
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  border-right: 1px solid var(--line-soft);
+  transition: width 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease;
+}
+
+.g-nav-split[data-sidebar-open="false"] > .g-nav-split__sidebar {
+  display: none;
+}
+
+.g-nav-split__content {
+  flex: 0 0 var(--gd-split-content-w, 300px);
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  border-right: 1px solid var(--line-soft);
+}
+
+.g-nav-split__detail {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  position: relative;
+}
+
+.g-nav-stack {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.g-nav-stack__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3, 12px);
+  padding: var(--s-3, 12px) var(--s-4, 16px);
+  flex-shrink: 0;
+}
+
+.g-nav-stack__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface-control);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.g-nav-stack__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.g-nav-stack__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.g-inspector-host {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+
+.g-inspector-host__main {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.g-inspector-host__pane {
+  flex: 0 0 var(--gd-inspector-w, 280px);
+  height: 100%;
+  overflow-y: auto;
+  border-left: 1px solid var(--line-soft);
+  padding: var(--s-4, 16px);
+  box-sizing: border-box;
+}
+
+.g-inspector-host__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--s-3, 12px);
+}
+
+.g-tabbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.g-tabbar__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9999px;
+}
+
+.g-tabbar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.g-tabbar__item[aria-selected="true"] {
+  background: var(--surface-selection, rgba(0, 122, 255, 0.14));
+  color: var(--accent);
+}
+
+.g-tabbar[data-minimized="true"] .g-tabbar__label {
+  display: none;
+}
+
+.g-tabbar__prominent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50% !important;
+  border: none;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.g-cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: min(14vh, 120px);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.g-cmd-panel {
+  width: min(560px, calc(100vw - 32px));
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.g-cmd-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: none;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+  padding: 14px 18px;
+  font-size: 15px;
+  color: var(--text-primary);
+  outline: none;
+}
+
+.g-cmd-list {
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.g-cmd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.g-cmd-item[data-active="true"],
+.g-cmd-item:hover {
+  background: var(--surface-hover, rgba(128, 128, 128, 0.12));
+}
+
+.g-cmd-item__shortcut {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* System Accessibility Auto-Degradation */
+@media (prefers-reduced-transparency: reduce) {
+  .g-glass-surface {
+    background: var(--surface-elevated, #f5f5f7) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .g-glass-surface,
+  .g-glass-surface[data-glass-nested="true"] {
+    border-color: var(--line-strong, currentColor) !important;
+    border-width: 1.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g-glass-surface,
+  .g-glass-surface--interactive::before,
+  .g-nav-split__sidebar,
+  .g-tabbar__item {
+    transition: none !important;
+    animation: none !important;
+  }
+  .g-glass-surface--interactive:active {
+    transform: none !important;
+  }
+}

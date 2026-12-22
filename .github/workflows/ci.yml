@@ -7,7 +7,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: glass-design-ci-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'release' || github.ref }}
@@ -17,6 +17,8 @@ jobs:
   glass-design:
     name: glass-core · glass-ffi · glass-design
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v6
@@ -102,4 +104,47 @@ jobs:
           if [ "$n" -ge 120 ]; then
             echo "::error::发布包文件数 $n >= 120，检查 控件/Cargo.toml 的 include 是否放进了 css/src/"
             exit 1
+          fi
+
+  macos-swift:
+    name: macOS · SwiftPM & UniFFI
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 安装 Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 构建 macOS FFI 并运行 Swift 单元测试
+        shell: bash
+        run: bash scripts/build-macos-ffi.sh --debug --host-only --no-xcframework
+
+  android-kotlin:
+    name: Android · Gradle Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 配置 Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: 运行 Android glass-design 单元测试
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -x ./gradlew ]; then
+            ./gradlew :glass-design:testDebugUnitTest --stacktrace
+          else
+            gradle :glass-design:testDebugUnitTest --stacktrace
           fi

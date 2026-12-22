@@ -6,6 +6,7 @@ import AppKit
 #endif
 
 /// Observable theme and localization store backed by Rust `glass-core` FFI.
+@MainActor
 @Observable
 public final class GlassTheme {
     public var themeMode: FfiThemeMode = .system
@@ -21,6 +22,12 @@ public final class GlassTheme {
     public var iconStrokeWidth: CGFloat = GlassMetrics.iconStrokeWidth
     public var topVeilHeight: CGFloat = 64.0
     public var surfaceOpticsOverrides: [FfiSurfaceKind: FfiGlassOptics] = [:]
+    public var surfaceTierOverrides: [FfiSurfaceKind: FfiGlassTierSpec] = [:]
+    public var runtimeLightColorOverrides: [String: Color] = [:]
+    public var runtimeDarkColorOverrides: [String: Color] = [:]
+
+    private var userCustomizedAccent: Bool = false
+    private var preRuntimeAccentHex: String
 
     public init(
         themeMode: FfiThemeMode = .system,
@@ -30,7 +37,10 @@ public final class GlassTheme {
     ) {
         self.themeMode = themeMode
         self.locale = locale
-        self.accentHex = Self.normalizedAccentHex(accentHex) ?? GlassGeneratedTokens.defaultAccentHex
+        let initial = Self.normalizedAccentHex(accentHex) ?? GlassGeneratedTokens.defaultAccentHex
+        self.accentHex = initial
+        self.preRuntimeAccentHex = initial
+        self.userCustomizedAccent = (initial.lowercased() != GlassGeneratedTokens.defaultAccentHex.lowercased())
         self.cornerSmooth = cornerSmooth
     }
 
@@ -72,7 +82,8 @@ public final class GlassTheme {
         GlassResolvedColors(
             isDark: isDark,
             accentHex: accentHex,
-            increasedContrast: increasedContrast
+            increasedContrast: increasedContrast,
+            colorOverrides: isDark ? runtimeDarkColorOverrides : runtimeLightColorOverrides
         )
     }
 
@@ -105,7 +116,7 @@ public final class GlassTheme {
     }
 
     public func tier(for surface: FfiSurfaceKind) -> FfiGlassTierSpec {
-        GlassOpticsEngine.tier(for: surface)
+        surfaceTierOverrides[surface] ?? GlassOpticsEngine.tier(for: surface)
     }
 
     public func cycleThemeMode() {
@@ -115,40 +126,86 @@ public final class GlassTheme {
     public func setAccentHex(_ hex: String) {
         if let normalized = Self.normalizedAccentHex(hex) {
             accentHex = normalized
+            preRuntimeAccentHex = normalized
+            userCustomizedAccent = true
         }
     }
 
-    /// Applies an active `GlassRuntimeResourceBundle` (accent & optics overrides) to this theme,
-    /// or restores embedded defaults when `bundle` is `nil` (rollback / offline fallback).
+    /// Applies an active `GlassRuntimeResourceBundle` (colors, tiers, all 20 optics params, and default accent)
+    /// to this theme without clobbering a user-customized `accentHex`, or restores embedded defaults when `bundle` is `nil`.
     public func applyRuntimeBundle(_ bundle: GlassRuntimeResourceBundle?) {
-        guard let bundle else {
-            resetOptics()
-            accentHex = GlassGeneratedTokens.defaultAccentHex
-            return
-        }
-        if let accent = bundle.accentDefault {
-            setAccentHex(accent)
-        }
-        if !bundle.opticsOverrides.isEmpty {
-            let surfaces: [FfiSurfaceKind] = [.chrome, .panel, .capsule, .dock, .menu, .toast, .sheet, .thumb]
-            for surface in surfaces {
-                var o = GlassOpticsEngine.optics(for: surface)
-                for (k, v) in bundle.opticsOverrides where v.isFinite {
-                    switch k {
-                    case "band": o.band = v
-                    case "amount": o.amount = v
-                    case "depth": o.depth = v
-                    case "dispersion": o.dispersion = v
-                    case "vibrancy": o.vibrancy = v
-                    case "coating": o.coating = v
-                    case "bloom": o.bloom = v
-                    case "blur_k", "blurK": o.blurK = v
-                    case "corner_k", "cornerK": o.cornerK = v
-                    default: break
-                    }
-                }
-                setOptics(o, for: surface)
+        var nextOptics: [FfiSurfaceKind: FfiGlassOptics] = [:]
+        var nextTiers: [FfiSurfaceKind: FfiGlassTierSpec] = [:]
+        var nextLightColors: [String: Color] = [:]
+        var nextDarkColors: [String: Color] = [:]
+        var nextAccent = accentHex
+
+        if let bundle {
+            if !userCustomizedAccent, let accent = bundle.accentDefault,
+               let normalized = Self.normalizedAccentHex(accent) {
+                nextAccent = normalized
             }
+            for (k, raw) in bundle.lightColorOverrides {
+                if let c = GlassResolvedColors.parseCssColor(raw) {
+                    nextLightColors[k] = c
+                }
+            }
+            for (k, raw) in bundle.darkColorOverrides {
+                if let c = GlassResolvedColors.parseCssColor(raw) {
+                    nextDarkColors[k] = c
+                }
+            }
+            if !bundle.opticsOverrides.isEmpty {
+                let surfaces: [FfiSurfaceKind] = [.chrome, .panel, .capsule, .dock, .menu, .toast, .sheet, .thumb]
+                for surface in surfaces {
+                    var o = GlassOpticsEngine.optics(for: surface)
+                    for (k, v) in bundle.opticsOverrides where v.isFinite {
+                        switch k {
+                        case "band": o.band = v
+                        case "amount": o.amount = v
+                        case "depth": o.depth = v
+                        case "dispersion": o.dispersion = v
+                        case "vibrancy": o.vibrancy = v
+                        case "coating": o.coating = v
+                        case "stroke_half", "strokeHalf": o.strokeHalf = v
+                        case "stroke_feather", "strokeFeather": o.strokeFeather = v
+                        case "stroke_alpha", "strokeAlpha": o.strokeAlpha = v
+                        case "bloom": o.bloom = v
+                        case "falloff": o.falloff = v
+                        case "light": o.light = v
+                        case "blur_k", "blurK": o.blurK = v
+                        case "sheen": o.sheen = v
+                        case "sheen_depth", "sheenDepth": o.sheenDepth = v
+                        case "corner_gap", "cornerGap": o.cornerGap = v
+                        case "dark_width", "darkWidth": o.darkWidth = v
+                        case "dark_alpha", "darkAlpha": o.darkAlpha = v
+                        case "hl_bottom", "hlBottom": o.hlBottom = v
+                        case "corner_k", "cornerK": o.cornerK = v
+                        default: break
+                        }
+                    }
+                    nextOptics[surface] = GlassOpticsEngine.normalize(o)
+                }
+            }
+            for tierOverride in bundle.tierOverrides {
+                var base = GlassOpticsEngine.tier(for: tierOverride.surface)
+                if let la = tierOverride.lightAlpha, la.isFinite { base.lightAlpha = min(max(la, 0), 1) }
+                if let da = tierOverride.darkAlpha, da.isFinite { base.darkAlpha = min(max(da, 0), 1) }
+                if let b = tierOverride.blur, b.isFinite { base.blur = min(max(b, 0), 64) }
+                if let s = tierOverride.saturate, s.isFinite { base.saturate = min(max(s, 0.5), 3.0) }
+                nextTiers[tierOverride.surface] = base
+            }
+        } else if !userCustomizedAccent {
+            nextAccent = preRuntimeAccentHex
+        }
+
+        // Atomic snapshot assignment to prevent partial intermediate renders.
+        surfaceOpticsOverrides = nextOptics
+        surfaceTierOverrides = nextTiers
+        runtimeLightColorOverrides = nextLightColors
+        runtimeDarkColorOverrides = nextDarkColors
+        if accentHex != nextAccent {
+            accentHex = nextAccent
         }
     }
 
@@ -171,11 +228,11 @@ public final class GlassTheme {
 }
 
 private struct GlassThemeKey: EnvironmentKey {
-    static let defaultValue = GlassTheme()
+    @MainActor static let defaultValue = GlassTheme()
 }
 
 public extension EnvironmentValues {
-    var glassTheme: GlassTheme {
+    @MainActor var glassTheme: GlassTheme {
         get { self[GlassThemeKey.self] }
         set { self[GlassThemeKey.self] = newValue }
     }

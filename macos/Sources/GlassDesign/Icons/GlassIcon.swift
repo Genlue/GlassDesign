@@ -24,6 +24,9 @@ public struct GlassParsedIcon: @unchecked Sendable {
 public enum GlassIconParser {
     private static let lock = NSLock()
     private static var cache: [String: GlassParsedIcon] = [:]
+    private static var customCache: [String: GlassParsedIcon] = [:]
+    private static var customCacheOrder: [String] = []
+    private static let maxCustomCacheEntries = 256
 
     /// Look up and parse a built-in or media icon key via Rust FFI, caching the result.
     public static func icon(forKey key: String) -> GlassParsedIcon? {
@@ -41,6 +44,40 @@ public enum GlassIconParser {
 
         lock.lock()
         cache[key] = parsed
+        lock.unlock()
+        return parsed
+    }
+
+    /// Validate, parse, and cache a runtime custom SVG icon fragment (path data or safe SVG markup).
+    /// Checks the verified cache first to avoid re-running the SVG sanitizer on repeated renders.
+    public static func customIcon(forRaw raw: String) -> GlassParsedIcon? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        lock.lock()
+        if let cached = customCache[trimmed] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard GlassResourceManager.isSafeSvgFragment(trimmed) else {
+            return nil
+        }
+
+        let markup = trimmed.hasPrefix("<") ? trimmed : "<path d=\"\(trimmed)\"/>"
+        let parsed = parse(svgMarkup: markup)
+        guard !parsed.isEmpty else { return nil }
+
+        lock.lock()
+        if customCache[trimmed] == nil {
+            if customCacheOrder.count >= maxCustomCacheEntries, let oldest = customCacheOrder.first {
+                customCacheOrder.removeFirst()
+                customCache.removeValue(forKey: oldest)
+            }
+            customCacheOrder.append(trimmed)
+            customCache[trimmed] = parsed
+        }
         lock.unlock()
         return parsed
     }
@@ -834,15 +871,15 @@ public struct GlassIcon: View {
     public var body: some View {
         switch source {
         case let .key(key):
-            if let customRaw = resources.resolveCustomIcon(key)?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !customRaw.isEmpty {
-                let markup = customRaw.hasPrefix("<") ? customRaw : "<path d=\"\(customRaw)\"/>"
-                renderParsedIcon(GlassIconParser.parse(svgMarkup: markup))
+            if let customRaw = resources.resolveCustomIcon(key),
+               let parsedCustom = GlassIconParser.customIcon(forRaw: customRaw) {
+                renderParsedIcon(parsedCustom)
             } else if let sfName = GlassSFSymbolMapper.symbolName(for: key) {
                 let image = Image(systemName: sfName)
-                    .font(.system(size: size * 0.90, weight: symbolWeight))
+                    .font(.system(size: size * 0.88, weight: symbolWeight))
+                    .imageScale(.medium)
                     .symbolRenderingMode(.monochrome)
-                    .frame(width: size, height: size)
+                    .frame(width: size, height: size, alignment: .center)
                     .accessibilityHidden(true)
 
                 if let color {

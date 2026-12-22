@@ -32,8 +32,8 @@ use glass_core::navigation::{
 };
 use glass_core::overlay::{OverlayId, OverlayKind, OverlayStack};
 use glass_core::runtime_resources::{
-    is_eligible_for_rollout, is_sdk_compatible, sha256_hex, HmacVerifier, ResourceConsent,
-    ResourceManager, RolloutChannel, RuntimeResourceBundle, TierOverride,
+    is_eligible_for_rollout, is_sdk_compatible, sha256_hex, Ed25519KeyRing, HmacVerifier,
+    ResourceConsent, ResourceManager, RolloutChannel, RuntimeResourceBundle, TierOverride,
 };
 use glass_core::selection::{SelectionMode, SelectionState};
 use glass_core::theme::{
@@ -2038,6 +2038,16 @@ impl From<FfiResourceConsent> for ResourceConsent {
     }
 }
 
+impl From<ResourceConsent> for FfiResourceConsent {
+    fn from(c: ResourceConsent) -> Self {
+        match c {
+            ResourceConsent::Disabled => Self::Disabled,
+            ResourceConsent::NotifyOnly => Self::NotifyOnly,
+            ResourceConsent::AutoApplyCompatible => Self::AutoApplyCompatible,
+        }
+    }
+}
+
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct FfiKeyValue {
     pub key: String,
@@ -2069,6 +2079,8 @@ pub struct FfiRuntimeResourceBundle {
     pub channel: FfiRolloutChannel,
     pub rollout_percent: u8,
     pub published_at_epoch_s: u64,
+    pub expires_at_epoch_s: Option<u64>,
+    pub key_id: Option<String>,
     pub sha256: String,
     pub signature_alg: String,
     pub signature: String,
@@ -2092,6 +2104,8 @@ impl From<FfiRuntimeResourceBundle> for RuntimeResourceBundle {
             channel: b.channel.into(),
             rollout_percent: b.rollout_percent,
             published_at_epoch_s: b.published_at_epoch_s,
+            expires_at_epoch_s: b.expires_at_epoch_s,
+            key_id: b.key_id,
             sha256: b.sha256,
             signature_alg: b.signature_alg,
             signature: b.signature,
@@ -2153,7 +2167,7 @@ pub struct FfiRollbackResult {
 
 #[derive(uniffi::Object)]
 pub struct FfiResourceManager {
-    inner: Mutex<ResourceManager>,
+    inner: Mutex<(ResourceManager, Ed25519KeyRing)>,
 }
 
 #[uniffi::export]
@@ -2166,39 +2180,103 @@ impl FfiResourceManager {
         install_id: String,
     ) -> Self {
         Self {
-            inner: Mutex::new(ResourceManager::new(
-                sdk_version,
-                consent.into(),
-                channel.into(),
-                install_id,
+            inner: Mutex::new((
+                ResourceManager::new(sdk_version, consent.into(), channel.into(), install_id),
+                Ed25519KeyRing::new(),
             )),
         }
     }
 
+    pub fn consent(&self) -> FfiResourceConsent {
+        self.inner
+            .lock()
+            .map(|g| g.0.consent.into())
+            .unwrap_or(FfiResourceConsent::Disabled)
+    }
+
     pub fn set_consent(&self, consent: FfiResourceConsent) {
         if let Ok(mut guard) = self.inner.lock() {
-            guard.consent = consent.into();
+            guard.0.consent = consent.into();
+        }
+    }
+
+    pub fn channel(&self) -> FfiRolloutChannel {
+        self.inner
+            .lock()
+            .map(|g| g.0.channel.into())
+            .unwrap_or(FfiRolloutChannel::Stable)
+    }
+
+    pub fn set_channel(&self, channel: FfiRolloutChannel) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.0.channel = channel.into();
+        }
+    }
+
+    pub fn add_trusted_ed25519_key(&self, key_id: String, public_key_hex: String) -> bool {
+        self.inner
+            .lock()
+            .map(|mut g| g.1.add_key_hex(key_id, &public_key_hex))
+            .unwrap_or(false)
+    }
+
+    pub fn remove_trusted_ed25519_key(&self, key_id: String) -> bool {
+        self.inner
+            .lock()
+            .map(|mut g| g.1.remove_key(&key_id))
+            .unwrap_or(false)
+    }
+
+    pub fn clear_trusted_keys(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.1.clear();
         }
     }
 
     pub fn is_using_embedded_fallback(&self) -> bool {
         self.inner
             .lock()
-            .map(|g| g.is_using_embedded_fallback())
+            .map(|g| g.0.is_using_embedded_fallback())
             .unwrap_or(true)
+    }
+
+    pub fn is_circuit_breaker_tripped(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|g| g.0.circuit_breaker_tripped)
+            .unwrap_or(false)
     }
 
     pub fn active_version(&self) -> Option<String> {
         self.inner
             .lock()
             .ok()
-            .and_then(|g| g.active_version().map(|s| s.to_string()))
+            .and_then(|g| g.0.active_version().map(|s| s.to_string()))
+    }
+
+    pub fn quarantined_versions(&self) -> Vec<String> {
+        self.inner
+            .lock()
+            .map(|g| {
+                g.0.quarantined_versions
+                    .iter()
+                    .map(|(id, ver)| format!("{id}@{ver}"))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn clear_quarantine(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.0.clear_quarantine();
+        }
     }
 
     pub fn activate_bundle(
         &self,
         bundle: FfiRuntimeResourceBundle,
         hmac_secret: Option<String>,
+        now_epoch_s: Option<u64>,
         explicit_user_approval: bool,
     ) -> FfiActivationOutcome {
         let Ok(mut guard) = self.inner.lock() else {
@@ -2210,12 +2288,16 @@ impl FfiResourceManager {
             };
         };
         let core_bundle: RuntimeResourceBundle = bundle.into();
-        let res = match hmac_secret.as_deref() {
-            Some(secret) => {
-                let verifier = HmacVerifier(secret.as_bytes());
-                guard.activate_bundle(core_bundle, Some(&verifier), explicit_user_approval)
-            }
-            None => guard.activate_bundle(core_bundle, None, explicit_user_approval),
+        let (mgr, keyring) = &mut *guard;
+        // Security-first: when trusted Ed25519 keys are registered, always verify with the keyring
+        // and refuse HMAC downgrade.
+        let res = if !keyring.is_empty() {
+            mgr.activate_bundle_at(core_bundle, Some(keyring), now_epoch_s, explicit_user_approval)
+        } else if let Some(secret) = hmac_secret.as_deref() {
+            let verifier = HmacVerifier(secret.as_bytes());
+            mgr.activate_bundle_at(core_bundle, Some(&verifier), now_epoch_s, explicit_user_approval)
+        } else {
+            mgr.activate_bundle_at(core_bundle, None, now_epoch_s, explicit_user_approval)
         };
         match res {
             Ok(r) => FfiActivationOutcome {
@@ -2227,7 +2309,7 @@ impl FfiResourceManager {
             Err(e) => FfiActivationOutcome {
                 ok: false,
                 error_code: Some(e.as_str().to_string()),
-                active_version: guard.active_version().map(|s| s.to_string()),
+                active_version: mgr.active_version().map(|s| s.to_string()),
                 previous_version: None,
             },
         }
@@ -2237,6 +2319,7 @@ impl FfiResourceManager {
         &self,
         raw_json: String,
         hmac_secret: Option<String>,
+        now_epoch_s: Option<u64>,
         explicit_user_approval: bool,
     ) -> FfiActivationOutcome {
         let Ok(mut guard) = self.inner.lock() else {
@@ -2247,12 +2330,14 @@ impl FfiResourceManager {
                 previous_version: None,
             };
         };
-        let res = match hmac_secret.as_deref() {
-            Some(secret) => {
-                let verifier = HmacVerifier(secret.as_bytes());
-                guard.activate_json_bundle(&raw_json, Some(&verifier), explicit_user_approval)
-            }
-            None => guard.activate_json_bundle(&raw_json, None, explicit_user_approval),
+        let (mgr, keyring) = &mut *guard;
+        let res = if !keyring.is_empty() {
+            mgr.activate_json_bundle_at(&raw_json, Some(keyring), now_epoch_s, explicit_user_approval)
+        } else if let Some(secret) = hmac_secret.as_deref() {
+            let verifier = HmacVerifier(secret.as_bytes());
+            mgr.activate_json_bundle_at(&raw_json, Some(&verifier), now_epoch_s, explicit_user_approval)
+        } else {
+            mgr.activate_json_bundle_at(&raw_json, None, now_epoch_s, explicit_user_approval)
         };
         match res {
             Ok(r) => FfiActivationOutcome {
@@ -2264,7 +2349,7 @@ impl FfiResourceManager {
             Err(e) => FfiActivationOutcome {
                 ok: false,
                 error_code: Some(e.as_str().to_string()),
-                active_version: guard.active_version().map(|s| s.to_string()),
+                active_version: mgr.active_version().map(|s| s.to_string()),
                 previous_version: None,
             },
         }
@@ -2278,7 +2363,7 @@ impl FfiResourceManager {
                 using_embedded_fallback: true,
             };
         };
-        let r = guard.rollback();
+        let r = guard.0.rollback();
         FfiRollbackResult {
             rolled_back: r.rolled_back,
             active_version: r.active_version,
@@ -2286,15 +2371,34 @@ impl FfiResourceManager {
         }
     }
 
+    pub fn reset_to_embedded(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.0.reset_to_embedded();
+        }
+    }
+
+    pub fn reset_circuit_breaker(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.0.reset_circuit_breaker();
+        }
+    }
+
     pub fn report_render_failure(&self) -> bool {
         self.inner
             .lock()
-            .map(|mut g| g.report_render_failure())
+            .map(|mut g| g.0.report_render_failure())
             .unwrap_or(false)
     }
 
+    pub fn resolve_custom_icon(&self, key: String) -> Option<String> {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|g| g.0.resolve_custom_icon(&key))
+    }
+
     pub fn resolve_icon(&self, key: String) -> Option<String> {
-        self.inner.lock().ok().and_then(|g| g.resolve_icon(&key))
+        self.inner.lock().ok().and_then(|g| g.0.resolve_icon(&key))
     }
 
     pub fn resolve_optics(&self, surface: FfiSurfaceKind) -> FfiGlassOptics {
@@ -2302,7 +2406,7 @@ impl FfiResourceManager {
         let base = s.optics();
         self.inner
             .lock()
-            .map(|g| g.resolve_optics(base).into())
+            .map(|g| g.0.resolve_optics(base).into())
             .unwrap_or_else(|_| base.into())
     }
 
@@ -2310,8 +2414,46 @@ impl FfiResourceManager {
         let s: SurfaceKind = surface.into();
         self.inner
             .lock()
-            .map(|g| g.resolve_tier(s).into())
+            .map(|g| g.0.resolve_tier(s).into())
             .unwrap_or_else(|_| s.tier().into())
+    }
+
+    pub fn to_css_override_stylesheet(&self) -> String {
+        self.inner
+            .lock()
+            .map(|g| g.0.to_css_override_stylesheet())
+            .unwrap_or_default()
+    }
+
+    pub fn export_state_json(&self) -> String {
+        self.inner
+            .lock()
+            .map(|g| g.0.export_state_json())
+            .unwrap_or_else(|_| "{}".to_string())
+    }
+
+    pub fn import_state_json(&self, raw_json: String) -> bool {
+        self.inner
+            .lock()
+            .map(|mut g| g.0.import_state_json(&raw_json).is_ok())
+            .unwrap_or(false)
+    }
+
+    pub fn import_state_json_verified(&self, raw_json: String, now_epoch_s: Option<u64>) -> bool {
+        self.inner
+            .lock()
+            .map(|mut g| {
+                let (mgr, keyring) = &mut *g;
+                let verifier: Option<&dyn glass_core::runtime_resources::SignatureVerifier> =
+                    if keyring.is_empty() {
+                        None
+                    } else {
+                        Some(keyring)
+                    };
+                mgr.import_state_json_verified(&raw_json, verifier, now_epoch_s)
+                    .is_ok()
+            })
+            .unwrap_or(false)
     }
 }
 
@@ -2332,4 +2474,15 @@ pub fn is_rollout_eligible(bundle_id: String, install_id: String, rollout_percen
 #[uniffi::export]
 pub fn compute_sha256_hex(input: String) -> String {
     sha256_hex(input.as_bytes())
+}
+
+#[uniffi::export]
+pub fn verify_ed25519_raw(public_key_hex: String, message: String, signature_hex: String) -> bool {
+    let Some(pk) = glass_core::ed25519::decode_hex_exact::<32>(&public_key_hex) else {
+        return false;
+    };
+    let Some(sig) = glass_core::ed25519::decode_hex_exact::<64>(&signature_hex) else {
+        return false;
+    };
+    glass_core::ed25519::ed25519_verify(&pk, message.as_bytes(), &sig)
 }

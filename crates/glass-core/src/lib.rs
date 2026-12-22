@@ -7,6 +7,7 @@
 pub mod anchor;
 pub mod collections;
 pub mod datetime;
+pub mod ed25519;
 pub mod generated_tokens;
 pub mod i18n;
 pub mod icons;

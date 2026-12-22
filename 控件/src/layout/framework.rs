@@ -6,22 +6,42 @@
 
 use leptos::prelude::*;
 
+use crate::base::i18n::{t, Locale};
+use crate::base::overlay::OverlayHost;
 use crate::base::resources::RuntimeResources;
+use crate::base::theme::Theme;
 use crate::layout::shell::{AppShell, Main, NavColumn, ScrollArea};
 use crate::layout::toolbar::{Toolbar, ToolbarChrome, ToolbarLead, ToolbarPills, ToolbarTitle};
 
+fn is_en_locale() -> bool {
+    use_context::<RwSignal<Locale, LocalStorage>>()
+        .map(|l| l.get() == Locale::En)
+        .unwrap_or(false)
+}
+
+const COMPACT_BREAKPOINT_PX: f64 = 768.0;
+
+fn is_compact_viewport() -> bool {
+    web_sys::window()
+        .and_then(|w| w.inner_width().ok())
+        .and_then(|v| v.as_f64())
+        .map(|w| w < COMPACT_BREAKPOINT_PX)
+        .unwrap_or(false)
+}
+
 /// Declarative full-window application shell uniting Edge-to-Edge layout,
-/// optional sidebar navigation, floating Liquid Glass toolbar, overlay/toast hosts,
-/// and runtime resource context.
+/// optional sidebar navigation (auto-collapsing on narrow viewports),
+/// floating Liquid Glass toolbar, overlay/toast hosts, and runtime resource context.
 #[component]
 pub fn GlassFrameworkApp(
-    /// Centered/primary window or active screen title.
+    /// Centered/primary window or active screen title (reactive).
     #[prop(into)]
-    title: String,
-    /// Optional subtitle displayed alongside the title.
+    title: MaybeProp<String>,
+    /// Optional subtitle displayed alongside the title (reactive).
     #[prop(into, optional)]
-    subtitle: String,
+    subtitle: MaybeProp<String>,
     /// Controls whether the sidebar navigation column is hidden.
+    /// When omitted, automatically collapses on viewports narrower than 768px.
     #[prop(into, optional)]
     nav_hidden: MaybeProp<bool>,
     /// Optional left-hand sidebar navigation content.
@@ -39,11 +59,32 @@ pub fn GlassFrameworkApp(
     /// Main Edge-to-Edge scrollable content.
     children: Children,
 ) -> impl IntoView {
+    let _theme = use_context::<Theme>().unwrap_or_else(Theme::provide);
+    let _overlay_host = OverlayHost::use_or_provide();
     let _resources = RuntimeResources::use_or_provide();
     let has_sidebar = sidebar.is_some();
 
+    let compact = RwSignal::new(is_compact_viewport());
+    let resize_listener = window_event_listener(leptos::ev::resize, move |_| {
+        let next = is_compact_viewport();
+        if compact.get_untracked() != next {
+            compact.set(next);
+        }
+    });
+    on_cleanup(move || resize_listener.remove());
+
+    let effective_nav_hidden = Signal::derive(move || {
+        if !has_sidebar {
+            return true;
+        }
+        match nav_hidden.get() {
+            Some(explicit) => explicit,
+            None => compact.get(),
+        }
+    });
+
     view! {
-        <AppShell nav_hidden=Signal::derive(move || !has_sidebar || nav_hidden.get().unwrap_or(false))>
+        <AppShell nav_hidden=effective_nav_hidden>
             {sidebar.map(|sb| view! { <NavColumn>{sb()}</NavColumn> })}
             <Main>
                 <Toolbar>
@@ -89,7 +130,7 @@ pub fn GlassScreen(
                     None
                 } else {
                     Some(view! {
-                        <header class="l-stack" style="gap: var(--s-2); margin-bottom: var(--s-6);">
+                        <header class="l-stack l-screen-head">
                             {(!h.is_empty()).then(|| view! { <h1 class="t-title">{h}</h1> })}
                             {(!d.is_empty()).then(|| view! { <p class="t-sub">{d}</p> })}
                         </header>
@@ -109,8 +150,8 @@ pub fn GlassSettingsGroup(
     children: Children,
 ) -> impl IntoView {
     view! {
-        <section class="l-stack" style="gap: var(--s-3); margin-bottom: var(--s-6);">
-            <div class="l-stack" style="gap: var(--s-1);">
+        <section class="l-stack l-settings-group">
+            <div class="l-stack l-settings-group__head">
                 <crate::layout::surfaces::SectionTitle>{title}</crate::layout::surfaces::SectionTitle>
                 {(!description.is_empty()).then(|| view! { <p class="t-sub">{description}</p> })}
             </div>
@@ -124,35 +165,50 @@ pub fn GlassSettingsGroup(
 /// Declarative error state with icon, message, and optional retry action.
 #[component]
 pub fn GlassErrorState(
-    #[prop(into, optional)] title: String,
-    #[prop(into, optional)] message: String,
-    #[prop(into, optional)] retry_label: String,
+    #[prop(into, optional)] title: MaybeProp<String>,
+    #[prop(into, optional)] message: MaybeProp<String>,
+    #[prop(into, optional)] retry_label: MaybeProp<String>,
     #[prop(optional)] on_retry: Option<Callback<()>>,
 ) -> impl IntoView {
-    let title = if title.is_empty() {
-        "加载失败".to_string()
-    } else {
-        title
+    let resolved_title = move || {
+        let custom = title.get().unwrap_or_default();
+        if custom.is_empty() {
+            if is_en_locale() {
+                "Failed to load".to_string()
+            } else {
+                "加载失败".to_string()
+            }
+        } else {
+            custom
+        }
     };
-    let retry_label = if retry_label.is_empty() {
-        "重试".to_string()
-    } else {
-        retry_label
-    };
+    let resolved_retry = Signal::derive(move || {
+        let custom = retry_label.get().unwrap_or_default();
+        if custom.is_empty() {
+            t().retry.to_string()
+        } else {
+            custom
+        }
+    });
     view! {
         <div class="c-empty" role="alert">
-            <span class="c-empty__icon" style="color: var(--danger);">
+            <span class="c-empty__icon c-empty__icon--danger">
                 <crate::base::icon::Icon name=crate::base::icon::IconName::TRIANGLE_ALERT size=32 />
             </span>
-            <div class="c-empty__title">{title}</div>
-            {(!message.is_empty()).then(|| view! { <div class="c-empty__desc">{message}</div> })}
+            <div class="c-empty__title">{resolved_title}</div>
+            {move || {
+                let msg = message.get().unwrap_or_default();
+                (!msg.is_empty()).then(|| view! { <div class="c-empty__desc">{msg}</div> })
+            }}
             {on_retry.map(|cb| view! {
-                <div style="margin-top: var(--s-2);">
-                    <crate::widgets::button::Button
-                        label=retry_label
-                        variant=crate::widgets::button::ButtonVariant::Primary
-                        on_click=cb
-                    />
+                <div class="c-empty__action">
+                    {move || view! {
+                        <crate::widgets::button::Button
+                            label=resolved_retry.get()
+                            variant=crate::widgets::button::ButtonVariant::Primary
+                            on_click=cb
+                        />
+                    }}
                 </div>
             })}
         </div>
@@ -173,8 +229,8 @@ pub enum GlassLoadableState<T> {
 #[component]
 pub fn GlassLoadable<T, F, IV>(
     #[prop(into)] state: Signal<GlassLoadableState<T>>,
-    #[prop(into, optional)] empty_title: String,
-    #[prop(into, optional)] empty_desc: String,
+    #[prop(into, optional)] empty_title: MaybeProp<String>,
+    #[prop(into, optional)] empty_desc: MaybeProp<String>,
     #[prop(optional)] on_retry: Option<Callback<()>>,
     children: F,
 ) -> impl IntoView
@@ -184,19 +240,32 @@ where
     IV: IntoView + 'static,
 {
     move || match state.get() {
-        GlassLoadableState::Loading => view! {
-            <div class="c-empty">
-                <crate::widgets::progress::Spinner />
-            </div>
+        GlassLoadableState::Loading => {
+            let loading_lbl = t().loading;
+            view! {
+                <div class="c-empty" role="status" aria-busy="true" aria-label=loading_lbl>
+                    <crate::widgets::progress::Spinner />
+                    <div class="c-empty__desc">{loading_lbl}</div>
+                </div>
+            }
+            .into_any()
         }
-        .into_any(),
-        GlassLoadableState::Empty => view! {
-            <crate::widgets::progress::Empty
-                title=empty_title.clone()
-                desc=empty_desc.clone()
-            />
+        GlassLoadableState::Empty => {
+            let custom_title = empty_title.get().unwrap_or_default();
+            let resolved_title = if custom_title.is_empty() {
+                t().empty_default.to_string()
+            } else {
+                custom_title
+            };
+            let resolved_desc = empty_desc.get().unwrap_or_default();
+            view! {
+                <crate::widgets::progress::Empty
+                    title=resolved_title
+                    desc=resolved_desc
+                />
+            }
+            .into_any()
         }
-        .into_any(),
         GlassLoadableState::Error(msg) => match on_retry {
             Some(cb) => view! { <GlassErrorState message=msg on_retry=cb /> }.into_any(),
             None => view! { <GlassErrorState message=msg /> }.into_any(),

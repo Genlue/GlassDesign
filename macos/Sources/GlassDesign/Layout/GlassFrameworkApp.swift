@@ -5,9 +5,13 @@ import SwiftUI
 ///
 /// Unites `GlassTheme`, `GlassResourceManager`, and `GlassAppShell` so developers declare
 /// title, sidebar, detail, and toolbar content in one call without boilerplate.
+/// Uses `@State`-backed owned instances when `theme` or `resources` is omitted so SwiftUI
+/// view re-evaluations never recreate `@Observable` state in `init`.
 public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: ToolbarContent>: View {
-    private let theme: GlassTheme
-    private let resources: GlassResourceManager
+    private let externalTheme: GlassTheme?
+    private let externalResources: GlassResourceManager?
+    @State private var ownedTheme: GlassTheme
+    @State private var ownedResources: GlassResourceManager
     private let title: String
     @Binding private var columnVisibility: NavigationSplitViewVisibility
     private let sidebar: Sidebar
@@ -16,23 +20,31 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
 
     public init(
         title: String,
-        theme: GlassTheme = GlassTheme(),
-        resources: GlassResourceManager = GlassResourceManager(),
+        theme: GlassTheme? = nil,
+        resources: GlassResourceManager? = nil,
         columnVisibility: Binding<NavigationSplitViewVisibility> = .constant(.all),
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder detail: () -> Detail,
         @ToolbarContentBuilder toolbar: () -> ToolbarItems
     ) {
         self.title = title
-        self.theme = theme
-        self.resources = resources
+        self.externalTheme = theme
+        self.externalResources = resources
+        self._ownedTheme = State(initialValue: theme ?? GlassTheme())
+        self._ownedResources = State(initialValue: resources ?? GlassResourceManager())
         self._columnVisibility = columnVisibility
         self.sidebar = sidebar()
         self.detail = detail()
         self.toolbarContent = toolbar()
     }
 
+    private var activeTheme: GlassTheme { externalTheme ?? ownedTheme }
+    private var activeResources: GlassResourceManager { externalResources ?? ownedResources }
+
     public var body: some View {
+        let theme = activeTheme
+        let resources = activeResources
+        let syncKey = "\(ObjectIdentifier(theme))-\(ObjectIdentifier(resources))-\(resources.revision)"
         GlassThemeRoot(theme: theme) {
             GlassAppShell(
                 title: title,
@@ -42,6 +54,9 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
                 toolbar: { toolbarContent }
             )
             .environment(\.glassResources, resources)
+            .onChange(of: syncKey, initial: true) { _, _ in
+                theme.applyRuntimeBundle(resources.activeBundle)
+            }
         }
     }
 }
@@ -138,47 +153,51 @@ public struct GlassRuntimeResourcesSetting: View {
 
     public init() {}
 
+    private var isZh: Bool { theme.locale == .zhCn }
+
     public var body: some View {
         GlassSettingsGroup(
-            title: "Runtime Resources",
-            description: "Control verified visual token, optics, and icon updates independently of SDK builds."
+            title: isZh ? "运行时资源更新" : "Runtime Resources",
+            description: isZh
+                ? "独立于 SDK 版本安全热更新视觉令牌、光学参数与自定义图标。"
+                : "Control verified visual token, optics, and icon updates independently of SDK builds."
         ) {
             HStack {
-                Text("Status")
+                Text(isZh ? "当前状态" : "Status")
                     .foregroundStyle(theme.colors.textPrimary)
                 Spacer()
                 if let version = resources.activeVersion {
-                    Text("Runtime v\(version)")
+                    Text(isZh ? "运行时 v\(version)" : "Runtime v\(version)")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(theme.colors.accent)
-                    Button("Rollback") {
+                    Button(isZh ? "回滚" : "Rollback") {
                         resources.rollback()
                         theme.applyRuntimeBundle(resources.activeBundle)
                     }
                     .buttonStyle(.bordered)
                 } else {
-                    Text("SDK Embedded v\(resources.sdkVersion)")
+                    Text(isZh ? "SDK 内置 v\(resources.sdkVersion)" : "SDK Embedded v\(resources.sdkVersion)")
                         .font(.caption)
                         .foregroundStyle(theme.colors.textSecondary)
                 }
             }
 
-            Picker("Update Policy", selection: Binding(
+            Picker(isZh ? "更新策略" : "Update Policy", selection: Binding(
                 get: { resources.consent },
                 set: { resources.consent = $0 }
             )) {
-                Text("Embedded Offline Only").tag(GlassResourceConsent.disabled)
-                Text("Notify When Compatible").tag(GlassResourceConsent.notifyOnly)
-                Text("Auto-Apply Verified").tag(GlassResourceConsent.autoApplyCompatible)
+                Text(isZh ? "仅使用内置离线资源" : "Embedded Offline Only").tag(GlassResourceConsent.disabled)
+                Text(isZh ? "兼容更新时通知" : "Notify When Compatible").tag(GlassResourceConsent.notifyOnly)
+                Text(isZh ? "自动应用已签名更新" : "Auto-Apply Verified").tag(GlassResourceConsent.autoApplyCompatible)
             }
 
-            Picker("Release Channel", selection: Binding(
+            Picker(isZh ? "发布通道" : "Release Channel", selection: Binding(
                 get: { resources.channel },
                 set: { resources.channel = $0 }
             )) {
-                Text("Stable").tag(GlassRolloutChannel.stable)
-                Text("Beta").tag(GlassRolloutChannel.beta)
-                Text("Canary").tag(GlassRolloutChannel.canary)
+                Text(isZh ? "稳定版 (Stable)" : "Stable").tag(GlassRolloutChannel.stable)
+                Text(isZh ? "测试版 (Beta)" : "Beta").tag(GlassRolloutChannel.beta)
+                Text(isZh ? "尝鲜版 (Canary)" : "Canary").tag(GlassRolloutChannel.canary)
             }
         }
     }
@@ -187,15 +206,15 @@ public struct GlassRuntimeResourcesSetting: View {
 /// Declarative error state with icon, message, and optional retry action.
 public struct GlassErrorState: View {
     @Environment(\.glassTheme) private var theme
-    private let title: String
+    private let title: String?
     private let message: String?
-    private let retryLabel: String
+    private let retryLabel: String?
     private let onRetry: (() -> Void)?
 
     public init(
-        title: String = "加载失败",
+        title: String? = nil,
         message: String? = nil,
-        retryLabel: String = "重试",
+        retryLabel: String? = nil,
         onRetry: (() -> Void)? = nil
     ) {
         self.title = title
@@ -204,10 +223,20 @@ public struct GlassErrorState: View {
         self.onRetry = onRetry
     }
 
+    private var resolvedTitle: String {
+        if let title { return title }
+        return theme.locale == .zhCn ? "加载失败" : "Failed to load"
+    }
+
+    private var resolvedRetryLabel: String {
+        if let retryLabel { return retryLabel }
+        return theme.locale == .zhCn ? "重试" : "Retry"
+    }
+
     public var body: some View {
         VStack(spacing: GlassSpacing.s3) {
             GlassIcon(GlassGeneratedTokens.IconKey.triangleAlert, size: 28, color: theme.colors.danger)
-            Text(title)
+            Text(resolvedTitle)
                 .font(GlassTypography.subheadline)
                 .foregroundStyle(theme.colors.textPrimary)
             if let message, !message.isEmpty {
@@ -217,7 +246,7 @@ public struct GlassErrorState: View {
                     .multilineTextAlignment(.center)
             }
             if let onRetry {
-                GlassButton(retryLabel, variant: .primary, action: onRetry)
+                GlassButton(resolvedRetryLabel, variant: .primary, action: onRetry)
                     .padding(.top, GlassSpacing.s2)
             }
         }
@@ -237,15 +266,16 @@ public enum GlassLoadableState<Value> {
 /// Declarative state switcher rendering loading, empty, error (with retry), or ready content
 /// automatically with GlassDesign's default visual hierarchy.
 public struct GlassLoadable<Value, Content: View>: View {
+    @Environment(\.glassTheme) private var theme
     private let state: GlassLoadableState<Value>
-    private let emptyTitle: String
+    private let emptyTitle: String?
     private let emptyDescription: String?
     private let onRetry: (() -> Void)?
     private let content: (Value) -> Content
 
     public init(
         state: GlassLoadableState<Value>,
-        emptyTitle: String = "暂无内容",
+        emptyTitle: String? = nil,
         emptyDescription: String? = nil,
         onRetry: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Value) -> Content
@@ -266,7 +296,10 @@ public struct GlassLoadable<Value, Content: View>: View {
             .padding(.vertical, GlassSpacing.s9)
             .frame(maxWidth: .infinity)
         case .empty:
-            GlassEmptyState(title: emptyTitle, description: emptyDescription)
+            GlassEmptyState(
+                title: emptyTitle ?? (theme.locale == .zhCn ? "暂无内容" : "No content"),
+                description: emptyDescription
+            )
         case let .error(message):
             GlassErrorState(message: message, onRetry: onRetry)
         case let .ready(value):

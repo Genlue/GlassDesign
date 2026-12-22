@@ -123,11 +123,19 @@ pub mod prelude {
         GlassSettingsGroup,
     };
     pub use crate::layout::glass_panel::{GlassPanel, GlassPanelSize};
+    pub use crate::layout::glass_primitives::{
+        ConcentricShape, GlassEffectContainer, GlassSurface, GlassSurfaceKind, GlassUnion,
+        InsideGlassSurface, ScrollEdgeEffect, ScrollEdgePosition, ScrollEdgeStyle,
+    };
     pub use crate::layout::primitives::*;
     pub use crate::layout::shell::{
         AppShell, Main, NavColumn, NavGroup, NavItem, NavSection, ScrollArea,
     };
     pub use crate::layout::surfaces::{Card, Divider, Row, SectionTitle};
+    pub use crate::layout::swiftui27_shell::{
+        GlassCommandAction, GlassCommandPalette, GlassFormValidator, GlassInspector, GlassNavEntry,
+        GlassNavigationSplitView, GlassNavigationStack, GlassTabBar, GlassTabBarItem,
+    };
     pub use crate::layout::toolbar::{
         Capsule, CapsuleSize, CollapsibleCapsule, NavPair, Toolbar, ToolbarChrome, ToolbarLead,
         ToolbarPills, ToolbarTitle,
