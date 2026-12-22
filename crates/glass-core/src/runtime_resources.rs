@@ -673,12 +673,22 @@ impl ResourceManager {
         false
     }
 
+    /// Resolves an icon SVG fragment or `d` path strictly from the active runtime bundle.
+    /// Returns `None` if no runtime override exists or if the fragment fails safety checks.
+    pub fn resolve_custom_icon(&self, key: &str) -> Option<String> {
+        let bundle = self.active.as_ref()?;
+        let (_, raw) = bundle.custom_icons.iter().find(|(k, _)| k == key)?;
+        if is_safe_svg_fragment(raw) {
+            Some(raw.clone())
+        } else {
+            None
+        }
+    }
+
     /// Resolves an icon SVG `d` path, checking active runtime bundle custom icons before built-in icons.
     pub fn resolve_icon(&self, key: &str) -> Option<String> {
-        if let Some(bundle) = &self.active {
-            if let Some((_, path)) = bundle.custom_icons.iter().find(|(k, _)| k == key) {
-                return Some(path.clone());
-            }
+        if let Some(custom) = self.resolve_custom_icon(key) {
+            return Some(custom);
         }
         icon_path(key).map(|s| s.to_string())
     }
@@ -824,6 +834,22 @@ fn is_safe_css_value(val: &str) -> bool {
         && !trimmed.contains("/*")
         && !trimmed.contains("url(")
         && !trimmed.contains("@import")
+}
+
+/// Defense-in-depth sanitizer ensuring runtime custom icon SVG fragments cannot inject scripts.
+fn is_safe_svg_fragment(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    !lower.contains("<script")
+        && !lower.contains("<foreignobject")
+        && !lower.contains("javascript:")
+        && !lower.contains("onload=")
+        && !lower.contains("onerror=")
+        && !lower.contains("onclick=")
+        && !lower.contains("onmouseover=")
 }
 
 fn semantic_color_to_css_var(key: &str) -> Option<&'static str> {
@@ -1545,5 +1571,26 @@ mod tests {
             mgr.activate_json_bundle("{not valid json", None, true),
             Err(BundleValidationError::InvalidBundleJson)
         );
+    }
+
+    #[test]
+    fn custom_icon_svg_script_injection_is_blocked() {
+        let secret = b"svg-safety-key";
+        let mut b = sample_bundle(secret);
+        b.custom_icons.push((
+            "evil_icon".to_string(),
+            "<script>alert(1)</script><path d=\"M0 0\"/>".to_string(),
+        ));
+        b.sign_hmac(secret);
+        let mut mgr = ResourceManager::new(
+            "0.15.16",
+            ResourceConsent::AutoApplyCompatible,
+            RolloutChannel::Stable,
+            "u-svg",
+        );
+        mgr.activate_bundle(b, Some(&HmacVerifier(secret)), false)
+            .unwrap();
+        assert!(mgr.resolve_custom_icon("brand_spark").is_some());
+        assert!(mgr.resolve_custom_icon("evil_icon").is_none());
     }
 }

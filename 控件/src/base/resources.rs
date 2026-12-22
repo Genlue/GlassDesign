@@ -151,6 +151,12 @@ impl RuntimeResources {
         let _ = self.revision.get();
         self.manager.with(|m| m.resolve_icon(key))
     }
+
+    /// Resolves an active runtime bundle custom icon override without falling back to built-ins.
+    pub fn resolve_custom_icon(&self, key: &str) -> Option<String> {
+        let _ = self.revision.get();
+        self.manager.with(|m| m.resolve_custom_icon(key))
+    }
 }
 
 fn apply_runtime_css(css: &str) {

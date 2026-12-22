@@ -475,8 +475,27 @@ impl IconName {
 pub const ICON_COUNT: usize = 97;
 
 /// 行内 SVG 图标。24 视框，线宽由 CSS 的 --ic-stroke 控制。
+/// 若当前上下文激活了 RuntimeResources 且包含对应自定义图标覆盖，自动优先渲染动态图标。
 #[component]
 pub fn Icon(#[prop(into)] name: IconName, #[prop(default = 16)] size: u16) -> impl IntoView {
+    let runtime = use_context::<crate::base::resources::RuntimeResources>();
+    let inner = move || {
+        if !name.0.starts_with('<') {
+            if let Some(res) = runtime {
+                if let Some(custom) = res.resolve_custom_icon(name.0) {
+                    let trimmed = custom.trim();
+                    if !trimmed.is_empty() {
+                        return if trimmed.starts_with('<') {
+                            trimmed.to_string()
+                        } else {
+                            format!(r#"<path d="{trimmed}"/>"#)
+                        };
+                    }
+                }
+            }
+        }
+        name.path().to_string()
+    };
     view! {
         <svg
             class="ic"
@@ -490,7 +509,7 @@ pub fn Icon(#[prop(into)] name: IconName, #[prop(default = 16)] size: u16) -> im
             stroke-linejoin="round"
             aria-hidden="true"
             focusable="false"
-            inner_html=name.path()
+            inner_html=inner
         ></svg>
     }
 }
