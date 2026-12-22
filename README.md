@@ -161,6 +161,7 @@ pub fn start() { bootstrap(App); }
 
 | 文档 | 回答什么 |
 |---|---|
+| [`docs/00-愿景与架构原则.md`](docs/00-愿景与架构原则.md) | **框架愿景与演进总纲**：核心理念、六层 Framework 架构、SDK 与 Runtime Resources 分离与自动更新规范 |
 | [`docs/01-架构.md`](docs/01-架构.md) | 跨平台共享核心 + Windows 七条渲染链 |
 | [`docs/02-组件契约.md`](docs/02-组件契约.md) | 对外承诺什么：props、受控、插槽、浮层、主题、材质档、组件与各自边界 |
 | [`docs/03-构建与验证.md`](docs/03-构建与验证.md) | Windows 侧怎么构建、产物是什么、怎么验证没弄坏 |
