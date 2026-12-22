@@ -31,6 +31,10 @@ use glass_core::navigation::{
     removal_order, sticky_is_stuck_at, DocumentTabData, ToolbarFieldData,
 };
 use glass_core::overlay::{OverlayId, OverlayKind, OverlayStack};
+use glass_core::runtime_resources::{
+    is_eligible_for_rollout, is_sdk_compatible, sha256_hex, HmacVerifier, ResourceConsent,
+    ResourceManager, RolloutChannel, RuntimeResourceBundle, TierOverride,
+};
 use glass_core::selection::{SelectionMode, SelectionState};
 use glass_core::theme::{
     derive_accent_palette, normalize_hex, parse_hex, ColorState, ThemeMode, ACCENT_PRESETS,
@@ -1984,4 +1988,311 @@ pub fn compute_section_wave_weights(
 #[uniffi::export]
 pub fn sticky_bar_is_stuck(sentinel_top: f64, container_top: f64, stick_offset: f64) -> bool {
     sticky_is_stuck_at(sentinel_top, container_top, stick_offset)
+}
+
+/* ==========================================================================
+   Runtime Resources & Auto-Update Engine (SDK / Runtime Separation)
+   ========================================================================== */
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiRolloutChannel {
+    Stable,
+    Beta,
+    Canary,
+}
+
+impl From<FfiRolloutChannel> for RolloutChannel {
+    fn from(c: FfiRolloutChannel) -> Self {
+        match c {
+            FfiRolloutChannel::Stable => Self::Stable,
+            FfiRolloutChannel::Beta => Self::Beta,
+            FfiRolloutChannel::Canary => Self::Canary,
+        }
+    }
+}
+
+impl From<RolloutChannel> for FfiRolloutChannel {
+    fn from(c: RolloutChannel) -> Self {
+        match c {
+            RolloutChannel::Stable => Self::Stable,
+            RolloutChannel::Beta => Self::Beta,
+            RolloutChannel::Canary => Self::Canary,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiResourceConsent {
+    Disabled,
+    NotifyOnly,
+    AutoApplyCompatible,
+}
+
+impl From<FfiResourceConsent> for ResourceConsent {
+    fn from(c: FfiResourceConsent) -> Self {
+        match c {
+            FfiResourceConsent::Disabled => Self::Disabled,
+            FfiResourceConsent::NotifyOnly => Self::NotifyOnly,
+            FfiResourceConsent::AutoApplyCompatible => Self::AutoApplyCompatible,
+        }
+    }
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiKeyValue {
+    pub key: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiKeyFloat {
+    pub key: String,
+    pub value: f64,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiTierOverride {
+    pub surface: FfiSurfaceKind,
+    pub light_alpha: Option<f64>,
+    pub dark_alpha: Option<f64>,
+    pub blur: Option<f64>,
+    pub saturate: Option<f64>,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiRuntimeResourceBundle {
+    pub schema_version: u32,
+    pub bundle_id: String,
+    pub version: String,
+    pub min_sdk_version: String,
+    pub max_sdk_version: Option<String>,
+    pub channel: FfiRolloutChannel,
+    pub rollout_percent: u8,
+    pub published_at_epoch_s: u64,
+    pub sha256: String,
+    pub signature_alg: String,
+    pub signature: String,
+    pub accent_default: Option<String>,
+    pub light_color_overrides: Vec<FfiKeyValue>,
+    pub dark_color_overrides: Vec<FfiKeyValue>,
+    pub optics_overrides: Vec<FfiKeyFloat>,
+    pub tier_overrides: Vec<FfiTierOverride>,
+    pub custom_icons: Vec<FfiKeyValue>,
+    pub css_var_overrides: Vec<FfiKeyValue>,
+}
+
+impl From<FfiRuntimeResourceBundle> for RuntimeResourceBundle {
+    fn from(b: FfiRuntimeResourceBundle) -> Self {
+        Self {
+            schema_version: b.schema_version,
+            bundle_id: b.bundle_id,
+            version: b.version,
+            min_sdk_version: b.min_sdk_version,
+            max_sdk_version: b.max_sdk_version,
+            channel: b.channel.into(),
+            rollout_percent: b.rollout_percent,
+            published_at_epoch_s: b.published_at_epoch_s,
+            sha256: b.sha256,
+            signature_alg: b.signature_alg,
+            signature: b.signature,
+            accent_default: b.accent_default,
+            light_color_overrides: b
+                .light_color_overrides
+                .into_iter()
+                .map(|kv| (kv.key, kv.value))
+                .collect(),
+            dark_color_overrides: b
+                .dark_color_overrides
+                .into_iter()
+                .map(|kv| (kv.key, kv.value))
+                .collect(),
+            optics_overrides: b
+                .optics_overrides
+                .into_iter()
+                .map(|kf| (kf.key, kf.value))
+                .collect(),
+            tier_overrides: b
+                .tier_overrides
+                .into_iter()
+                .map(|t| TierOverride {
+                    surface: t.surface.into(),
+                    light_alpha: t.light_alpha,
+                    dark_alpha: t.dark_alpha,
+                    blur: t.blur,
+                    saturate: t.saturate,
+                })
+                .collect(),
+            custom_icons: b
+                .custom_icons
+                .into_iter()
+                .map(|kv| (kv.key, kv.value))
+                .collect(),
+            css_var_overrides: b
+                .css_var_overrides
+                .into_iter()
+                .map(|kv| (kv.key, kv.value))
+                .collect(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiActivationOutcome {
+    pub ok: bool,
+    pub error_code: Option<String>,
+    pub active_version: Option<String>,
+    pub previous_version: Option<String>,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiRollbackResult {
+    pub rolled_back: bool,
+    pub active_version: Option<String>,
+    pub using_embedded_fallback: bool,
+}
+
+#[derive(uniffi::Object)]
+pub struct FfiResourceManager {
+    inner: Mutex<ResourceManager>,
+}
+
+#[uniffi::export]
+impl FfiResourceManager {
+    #[uniffi::constructor]
+    pub fn new(
+        sdk_version: String,
+        consent: FfiResourceConsent,
+        channel: FfiRolloutChannel,
+        install_id: String,
+    ) -> Self {
+        Self {
+            inner: Mutex::new(ResourceManager::new(
+                sdk_version,
+                consent.into(),
+                channel.into(),
+                install_id,
+            )),
+        }
+    }
+
+    pub fn set_consent(&self, consent: FfiResourceConsent) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.consent = consent.into();
+        }
+    }
+
+    pub fn is_using_embedded_fallback(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|g| g.is_using_embedded_fallback())
+            .unwrap_or(true)
+    }
+
+    pub fn active_version(&self) -> Option<String> {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|g| g.active_version().map(|s| s.to_string()))
+    }
+
+    pub fn activate_bundle(
+        &self,
+        bundle: FfiRuntimeResourceBundle,
+        hmac_secret: Option<String>,
+        explicit_user_approval: bool,
+    ) -> FfiActivationOutcome {
+        let Ok(mut guard) = self.inner.lock() else {
+            return FfiActivationOutcome {
+                ok: false,
+                error_code: Some("lock_poisoned".to_string()),
+                active_version: None,
+                previous_version: None,
+            };
+        };
+        let core_bundle: RuntimeResourceBundle = bundle.into();
+        let res = match hmac_secret.as_deref() {
+            Some(secret) => {
+                let verifier = HmacVerifier(secret.as_bytes());
+                guard.activate_bundle(core_bundle, Some(&verifier), explicit_user_approval)
+            }
+            None => guard.activate_bundle(core_bundle, None, explicit_user_approval),
+        };
+        match res {
+            Ok(r) => FfiActivationOutcome {
+                ok: true,
+                error_code: None,
+                active_version: Some(r.version),
+                previous_version: r.previous_version,
+            },
+            Err(e) => FfiActivationOutcome {
+                ok: false,
+                error_code: Some(e.as_str().to_string()),
+                active_version: guard.active_version().map(|s| s.to_string()),
+                previous_version: None,
+            },
+        }
+    }
+
+    pub fn rollback(&self) -> FfiRollbackResult {
+        let Ok(mut guard) = self.inner.lock() else {
+            return FfiRollbackResult {
+                rolled_back: false,
+                active_version: None,
+                using_embedded_fallback: true,
+            };
+        };
+        let r = guard.rollback();
+        FfiRollbackResult {
+            rolled_back: r.rolled_back,
+            active_version: r.active_version,
+            using_embedded_fallback: r.using_embedded_fallback,
+        }
+    }
+
+    pub fn report_render_failure(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|mut g| g.report_render_failure())
+            .unwrap_or(false)
+    }
+
+    pub fn resolve_icon(&self, key: String) -> Option<String> {
+        self.inner.lock().ok().and_then(|g| g.resolve_icon(&key))
+    }
+
+    pub fn resolve_optics(&self, surface: FfiSurfaceKind) -> FfiGlassOptics {
+        let s: SurfaceKind = surface.into();
+        let base = s.optics();
+        self.inner
+            .lock()
+            .map(|g| g.resolve_optics(base).into())
+            .unwrap_or_else(|_| base.into())
+    }
+
+    pub fn resolve_tier(&self, surface: FfiSurfaceKind) -> FfiGlassTierSpec {
+        let s: SurfaceKind = surface.into();
+        self.inner
+            .lock()
+            .map(|g| g.resolve_tier(s).into())
+            .unwrap_or_else(|_| s.tier().into())
+    }
+}
+
+#[uniffi::export]
+pub fn is_sdk_version_compatible(
+    sdk: String,
+    min_sdk: String,
+    max_sdk: Option<String>,
+) -> bool {
+    is_sdk_compatible(&sdk, &min_sdk, max_sdk.as_deref())
+}
+
+#[uniffi::export]
+pub fn is_rollout_eligible(bundle_id: String, install_id: String, rollout_percent: u8) -> bool {
+    is_eligible_for_rollout(&bundle_id, &install_id, rollout_percent)
+}
+
+#[uniffi::export]
+pub fn compute_sha256_hex(input: String) -> String {
+    sha256_hex(input.as_bytes())
 }

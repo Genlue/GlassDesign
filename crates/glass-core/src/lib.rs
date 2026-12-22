@@ -14,6 +14,7 @@ pub mod inputs;
 pub mod media;
 pub mod navigation;
 pub mod overlay;
+pub mod runtime_resources;
 pub mod selection;
 pub mod theme;
 pub mod tokens;
