@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.theme.GlassTheme
+import com.glassdesign.theme.LocalGlassResources
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.pow
 
@@ -38,6 +39,19 @@ private object SvgIconCache {
     fun get(key: String): List<CompiledSvgShape> {
         cache[key]?.let { return it }
         val fragment = GlassCoreBridge.iconPath(key) ?: return emptyList()
+        val compiled = compileFragment(fragment)
+        cache[key] = compiled
+        return compiled
+    }
+
+    fun compileCustom(raw: String): List<CompiledSvgShape> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val fragment = if (trimmed.startsWith("<")) trimmed else """<path d="$trimmed"/>"""
+        return compileFragment(fragment)
+    }
+
+    private fun compileFragment(fragment: String): List<CompiledSvgShape> {
         val parsed = SvgIconParser.parseFragment(fragment)
         val compiled = parsed.mapNotNull { primitive ->
             when (primitive) {
@@ -92,7 +106,6 @@ private object SvgIconCache {
                 }
             }
         }
-        cache[key] = compiled
         return compiled
     }
 }
@@ -110,7 +123,11 @@ fun GlassIcon(
     tint: Color = GlassTheme.colors.textPrimary,
     strokeWidth: Float = GlassTheme.optics.iconStrokeWidth,
 ) {
-    val shapes = remember(key) { SvgIconCache.get(key) }
+    val resources = LocalGlassResources.current
+    val customRaw = resources.resolveCustomIcon(key)
+    val shapes = remember(key, customRaw) {
+        if (customRaw != null) SvgIconCache.compileCustom(customRaw) else SvgIconCache.get(key)
+    }
     val semanticModifier = if (contentDescription != null) {
         modifier.semantics {
             this.contentDescription = contentDescription

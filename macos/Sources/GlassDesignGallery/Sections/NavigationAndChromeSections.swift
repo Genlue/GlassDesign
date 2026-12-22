@@ -15,6 +15,8 @@ struct NavigationSectionView: View {
     @State private var activeDocTabId: String = "spec"
     @State private var dockSelection: String = "explore"
     @State private var waveActiveIndex: Int = 1
+    @State private var capsuleExpanded: Bool = false
+    @State private var capsuleQuery: String = ""
 
     var body: some View {
         let locale = theme.locale
@@ -46,6 +48,27 @@ struct NavigationSectionView: View {
                             }
                             .padding(.horizontal, GlassSpacing.s5)
                         }
+
+                        GlassCollapsibleCapsule(
+                            isExpanded: $capsuleExpanded,
+                            expandedMinWidth: 210,
+                            collapsed: {
+                                GlassIcon(GlassGeneratedTokens.IconKey.search, size: 15, color: theme.colors.textPrimary)
+                            },
+                            expanded: {
+                                GlassIcon(GlassGeneratedTokens.IconKey.search, size: 14, color: theme.colors.textSecondary)
+                                TextField(localized("快速搜索…", "Quick Search…", locale: locale), text: $capsuleQuery)
+                                    .textFieldStyle(.plain)
+                                    .font(GlassTypography.body)
+                                Button {
+                                    capsuleQuery = ""
+                                    capsuleExpanded = false
+                                } label: {
+                                    GlassIcon(GlassGeneratedTokens.IconKey.x, size: 13, color: theme.colors.textSecondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        )
                     }
                 }
             }

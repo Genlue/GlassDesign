@@ -757,6 +757,7 @@ public enum GlassSFSymbolMapper {
 /// falling back to the Rust `glass-core` 24×24 SVG parser for custom keys.
 public struct GlassIcon: View {
     @Environment(\.glassTheme) private var theme
+    @Environment(\.glassResources) private var resources
 
     private enum Source {
         case key(String)
@@ -800,10 +801,44 @@ public struct GlassIcon: View {
         return .semibold
     }
 
+    @ViewBuilder
+    private func renderParsedIcon(_ parsed: GlassParsedIcon) -> some View {
+        let scale = size / 24.0
+        let baseStroke = strokeWidth ?? theme.iconStrokeWidth
+        let effectiveStroke = baseStroke * pow(max(scale, 0.25), 0.30)
+        let transform = CGAffineTransform(scaleX: scale, y: scale)
+        let scaledStroke = parsed.strokePath.applying(transform)
+        let scaledFill = parsed.fillPath.applying(transform)
+
+        Canvas(opaque: false) { context, _ in
+            if !scaledFill.isEmpty {
+                context.fill(scaledFill, with: .foreground)
+            }
+            if !scaledStroke.isEmpty {
+                context.stroke(
+                    scaledStroke,
+                    with: .foreground,
+                    style: StrokeStyle(
+                        lineWidth: effectiveStroke,
+                        lineCap: .round,
+                        lineJoin: .round
+                    )
+                )
+            }
+        }
+        .foregroundStyle(color ?? .primary)
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
     public var body: some View {
         switch source {
         case let .key(key):
-            if let sfName = GlassSFSymbolMapper.symbolName(for: key) {
+            if let customRaw = resources.resolveCustomIcon(key)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !customRaw.isEmpty {
+                let markup = customRaw.hasPrefix("<") ? customRaw : "<path d=\"\(customRaw)\"/>"
+                renderParsedIcon(GlassIconParser.parse(svgMarkup: markup))
+            } else if let sfName = GlassSFSymbolMapper.symbolName(for: key) {
                 let image = Image(systemName: sfName)
                     .font(.system(size: size * 0.90, weight: symbolWeight))
                     .symbolRenderingMode(.monochrome)
@@ -816,32 +851,7 @@ public struct GlassIcon: View {
                     image
                 }
             } else if let parsed = GlassIconParser.icon(forKey: key) {
-                let scale = size / 24.0
-                let baseStroke = strokeWidth ?? theme.iconStrokeWidth
-                let effectiveStroke = baseStroke * pow(max(scale, 0.25), 0.30)
-                let transform = CGAffineTransform(scaleX: scale, y: scale)
-                let scaledStroke = parsed.strokePath.applying(transform)
-                let scaledFill = parsed.fillPath.applying(transform)
-
-                Canvas(opaque: false) { context, _ in
-                    if !scaledFill.isEmpty {
-                        context.fill(scaledFill, with: .foreground)
-                    }
-                    if !scaledStroke.isEmpty {
-                        context.stroke(
-                            scaledStroke,
-                            with: .foreground,
-                            style: StrokeStyle(
-                                lineWidth: effectiveStroke,
-                                lineCap: .round,
-                                lineJoin: .round
-                            )
-                        )
-                    }
-                }
-                .foregroundStyle(color ?? .primary)
-                .frame(width: size, height: size)
-                .accessibilityHidden(true)
+                renderParsedIcon(parsed)
             } else {
                 Image(systemName: "questionmark.square.dashed")
                     .font(.system(size: size * 0.85, weight: .regular))
