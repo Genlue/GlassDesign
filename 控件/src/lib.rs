@@ -118,7 +118,10 @@ pub mod prelude {
     pub use crate::widgets::tree_view::{TreeNode, TreeState, TreeView};
 
     pub use crate::layout::columns::{Column, ColumnTone, Columns};
-    pub use crate::layout::framework::{GlassFrameworkApp, GlassScreen, GlassSettingsGroup};
+    pub use crate::layout::framework::{
+        GlassErrorState, GlassFrameworkApp, GlassLoadable, GlassLoadableState, GlassScreen,
+        GlassSettingsGroup,
+    };
     pub use crate::layout::glass_panel::{GlassPanel, GlassPanelSize};
     pub use crate::layout::primitives::*;
     pub use crate::layout::shell::{

@@ -120,3 +120,87 @@ pub fn GlassSettingsGroup(
         </section>
     }
 }
+
+/// Declarative error state with icon, message, and optional retry action.
+#[component]
+pub fn GlassErrorState(
+    #[prop(into, optional)] title: String,
+    #[prop(into, optional)] message: String,
+    #[prop(into, optional)] retry_label: String,
+    #[prop(optional)] on_retry: Option<Callback<()>>,
+) -> impl IntoView {
+    let title = if title.is_empty() {
+        "加载失败".to_string()
+    } else {
+        title
+    };
+    let retry_label = if retry_label.is_empty() {
+        "重试".to_string()
+    } else {
+        retry_label
+    };
+    view! {
+        <div class="c-empty" role="alert">
+            <span class="c-empty__icon" style="color: var(--danger);">
+                <crate::base::icon::Icon name=crate::base::icon::IconName::TRIANGLE_ALERT size=32 />
+            </span>
+            <div class="c-empty__title">{title}</div>
+            {(!message.is_empty()).then(|| view! { <div class="c-empty__desc">{message}</div> })}
+            {on_retry.map(|cb| view! {
+                <div style="margin-top: var(--s-2);">
+                    <crate::widgets::button::Button
+                        label=retry_label
+                        variant=crate::widgets::button::ButtonVariant::Primary
+                        on_click=cb
+                    />
+                </div>
+            })}
+        </div>
+    }
+}
+
+/// Unified async content state for declarative data-driven screens.
+#[derive(Clone, Debug, PartialEq)]
+pub enum GlassLoadableState<T> {
+    Loading,
+    Empty,
+    Error(String),
+    Ready(T),
+}
+
+/// Declarative state switcher rendering loading, empty, error (with retry), or ready content
+/// automatically with GlassDesign's default visual hierarchy.
+#[component]
+pub fn GlassLoadable<T, F, IV>(
+    #[prop(into)] state: Signal<GlassLoadableState<T>>,
+    #[prop(into, optional)] empty_title: String,
+    #[prop(into, optional)] empty_desc: String,
+    #[prop(optional)] on_retry: Option<Callback<()>>,
+    children: F,
+) -> impl IntoView
+where
+    T: Clone + Send + Sync + 'static,
+    F: Fn(T) -> IV + Send + Sync + 'static,
+    IV: IntoView + 'static,
+{
+    move || match state.get() {
+        GlassLoadableState::Loading => view! {
+            <div class="c-empty">
+                <crate::widgets::progress::Spinner />
+            </div>
+        }
+        .into_any(),
+        GlassLoadableState::Empty => view! {
+            <crate::widgets::progress::Empty
+                title=empty_title.clone()
+                desc=empty_desc.clone()
+            />
+        }
+        .into_any(),
+        GlassLoadableState::Error(msg) => view! {
+            <GlassErrorState message=msg on_retry=on_retry />
+        }
+        .into_any(),
+        GlassLoadableState::Ready(data) => children(data).into_any(),
+    }
+}

@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassResourceConsent
 import com.glassdesign.theme.GlassRolloutChannel
 import com.glassdesign.tokens.GlassGeneratedTokens
@@ -216,5 +218,106 @@ fun GlassRuntimeResourcesSetting(
                 Spacer(modifier = Modifier.width(GlassGeneratedTokens.Spacing.s1))
             }
         }
+    }
+}
+
+/**
+ * Declarative error state with icon, message, and optional retry action.
+ */
+@Composable
+fun GlassErrorState(
+    title: String = "加载失败",
+    message: String? = null,
+    modifier: Modifier = Modifier,
+    retryLabel: String = "重试",
+    onRetry: (() -> Unit)? = null,
+) {
+    val colors = GlassTheme.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = GlassGeneratedTokens.Spacing.s8, horizontal = GlassGeneratedTokens.Spacing.s6),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3),
+    ) {
+        GlassIcon(
+            key = GlassGeneratedTokens.IconKey.TRIANGLE_ALERT,
+            size = 28.dp,
+            tint = colors.danger,
+        )
+        Text(
+            text = title,
+            color = colors.textPrimary,
+            fontSize = GlassGeneratedTokens.Typography.fs15,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        if (!message.isNullOrBlank()) {
+            Text(
+                text = message,
+                color = colors.textTertiary,
+                fontSize = GlassGeneratedTokens.Typography.fs12,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (onRetry != null) {
+            GlassButton(
+                label = retryLabel,
+                variant = ButtonVariant.Primary,
+                onClick = onRetry,
+            )
+        }
+    }
+}
+
+/**
+ * Unified async content state for declarative data-driven screens.
+ */
+sealed interface GlassLoadableState<out T> {
+    data object Loading : GlassLoadableState<Nothing>
+    data object Empty : GlassLoadableState<Nothing>
+    data class Error(val message: String) : GlassLoadableState<Nothing>
+    data class Ready<T>(val data: T) : GlassLoadableState<T>
+}
+
+/**
+ * Declarative state switcher rendering loading, empty, error (with retry), or ready content
+ * automatically with GlassDesign's default visual hierarchy.
+ */
+@Composable
+fun <T> GlassLoadable(
+    state: GlassLoadableState<T>,
+    modifier: Modifier = Modifier,
+    emptyTitle: String = GlassTheme.strings.raw.emptyDefault,
+    emptyDescription: String? = null,
+    onRetry: (() -> Unit)? = null,
+    content: @Composable (T) -> Unit,
+) {
+    when (state) {
+        is GlassLoadableState.Loading -> {
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(vertical = GlassGeneratedTokens.Spacing.s9),
+                contentAlignment = Alignment.Center,
+            ) {
+                GlassSpinner()
+            }
+        }
+        is GlassLoadableState.Empty -> {
+            GlassEmpty(
+                title = emptyTitle,
+                description = emptyDescription,
+                modifier = modifier,
+            )
+        }
+        is GlassLoadableState.Error -> {
+            GlassErrorState(
+                message = state.message,
+                modifier = modifier,
+                onRetry = onRetry,
+            )
+        }
+        is GlassLoadableState.Ready -> content(state.data)
     }
 }

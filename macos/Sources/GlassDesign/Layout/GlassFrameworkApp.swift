@@ -183,3 +183,94 @@ public struct GlassRuntimeResourcesSetting: View {
         }
     }
 }
+
+/// Declarative error state with icon, message, and optional retry action.
+public struct GlassErrorState: View {
+    @Environment(\.glassTheme) private var theme
+    private let title: String
+    private let message: String?
+    private let retryLabel: String
+    private let onRetry: (() -> Void)?
+
+    public init(
+        title: String = "加载失败",
+        message: String? = nil,
+        retryLabel: String = "重试",
+        onRetry: (() -> Void)? = nil
+    ) {
+        self.title = title
+        self.message = message
+        self.retryLabel = retryLabel
+        self.onRetry = onRetry
+    }
+
+    public var body: some View {
+        VStack(spacing: GlassSpacing.s3) {
+            GlassIcon(GlassGeneratedTokens.IconKey.triangleAlert, size: 28, color: theme.colors.danger)
+            Text(title)
+                .font(GlassTypography.subheadline)
+                .foregroundStyle(theme.colors.textPrimary)
+            if let message, !message.isEmpty {
+                Text(message)
+                    .font(GlassTypography.callout)
+                    .foregroundStyle(theme.colors.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            if let onRetry {
+                GlassButton(retryLabel, variant: .primary, action: onRetry)
+                    .padding(.top, GlassSpacing.s2)
+            }
+        }
+        .padding(.vertical, GlassSpacing.s8)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Unified async content state for declarative data-driven screens.
+public enum GlassLoadableState<Value> {
+    case loading
+    case empty
+    case error(String)
+    case ready(Value)
+}
+
+/// Declarative state switcher rendering loading, empty, error (with retry), or ready content
+/// automatically with GlassDesign's default visual hierarchy.
+public struct GlassLoadable<Value, Content: View>: View {
+    private let state: GlassLoadableState<Value>
+    private let emptyTitle: String
+    private let emptyDescription: String?
+    private let onRetry: (() -> Void)?
+    private let content: (Value) -> Content
+
+    public init(
+        state: GlassLoadableState<Value>,
+        emptyTitle: String = "暂无内容",
+        emptyDescription: String? = nil,
+        onRetry: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (Value) -> Content
+    ) {
+        self.state = state
+        self.emptyTitle = emptyTitle
+        self.emptyDescription = emptyDescription
+        self.onRetry = onRetry
+        self.content = content
+    }
+
+    public var body: some View {
+        switch state {
+        case .loading:
+            VStack {
+                GlassSpinner()
+            }
+            .padding(.vertical, GlassSpacing.s9)
+            .frame(maxWidth: .infinity)
+        case .empty:
+            GlassEmptyState(title: emptyTitle, description: emptyDescription)
+        case let .error(message):
+            GlassErrorState(message: message, onRetry: onRetry)
+        case let .ready(value):
+            content(value)
+        }
+    }
+}
