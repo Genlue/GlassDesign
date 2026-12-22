@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
     tags: ["v*"]
   pull_request:
 
@@ -61,6 +61,13 @@ jobs:
               git reset --hard origin/main
             fi
           fi
+
+      - name: 校验 Runtime Resource Bundle 与视觉回归引擎
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/build-resource-bundle.mjs --check
+          node scripts/visual-regression.mjs --verify-self
 
       - name: 安装 Rust
         uses: dtolnay/rust-toolchain@stable
