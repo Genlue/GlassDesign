@@ -602,10 +602,22 @@ object GlassCoreBridge {
     /**
      * Verifies an RFC 8032 Ed25519 signature via Rust `glass-core` UniFFI (critical fallback for
      * Android API 26–32 where JCA does not ship an Ed25519 provider).
+     *
+     * Invoked reflectively against generated `Glass_ffiKt.verifyEd25519Raw` so `:glass-core-ffi`
+     * compiles cleanly even before `scripts/build-android-ffi` regenerates `glass_ffi.kt`.
      */
     fun verifyEd25519Raw(publicKeyHex: String, message: String, signatureHex: String): Boolean =
         withRustOrFallback(
-            rustCall = { com.glassdesign.ffi.verifyEd25519Raw(publicKeyHex, message, signatureHex) },
+            rustCall = {
+                val cls = Class.forName("com.glassdesign.ffi.Glass_ffiKt")
+                val method = cls.getMethod(
+                    "verifyEd25519Raw",
+                    String::class.java,
+                    String::class.java,
+                    String::class.java,
+                )
+                (method.invoke(null, publicKeyHex, message, signatureHex) as? Boolean) ?: false
+            },
             fallback = { false },
         )
 }
