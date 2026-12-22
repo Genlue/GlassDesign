@@ -117,6 +117,268 @@ data class GlassRuntimeResourceBundle(
         }
         return sb.toString()
     }
+
+    companion object {
+        /**
+         * Pure-Kotlin zero-dependency JSON deserializer matching `scripts/build-resource-bundle.mjs`.
+         * Accepts both tuple arrays (`[["k","v"]]`) and object maps (`{"k":"v"}`) for overrides.
+         */
+        fun fromJson(raw: String): GlassRuntimeResourceBundle? {
+            val root = runCatching { MiniJsonParser(raw).parseRoot() }.getOrNull() as? Map<*, *> ?: return null
+            val schemaVersion = (root["schema_version"] as? Number)?.toInt() ?: return null
+            val bundleId = root["bundle_id"] as? String ?: return null
+            val version = root["version"] as? String ?: return null
+            val minSdkVersion = root["min_sdk_version"] as? String ?: return null
+            val maxSdkVersion = root["max_sdk_version"] as? String
+            val channelRaw = (root["channel"] as? String)?.lowercase() ?: "stable"
+            val channel = GlassRolloutChannel.entries.firstOrNull { it.wireName == channelRaw }
+                ?: GlassRolloutChannel.Stable
+            val rolloutPercent = (root["rollout_percent"] as? Number)?.toInt() ?: 100
+            val publishedAt = (root["published_at_epoch_s"] as? Number)?.toLong() ?: 0L
+            val sha256 = root["sha256"] as? String ?: return null
+            val signatureAlg = root["signature_alg"] as? String ?: "none"
+            val signature = root["signature"] as? String ?: ""
+            val accentDefault = root["accent_default"] as? String
+
+            val lightColors = parseStringMap(root["light_color_overrides"]) ?: return null
+            val darkColors = parseStringMap(root["dark_color_overrides"]) ?: return null
+            val optics = parseDoubleMap(root["optics_overrides"]) ?: return null
+            val customIcons = parseStringMap(root["custom_icons"]) ?: return null
+            val cssVars = parseStringMap(root["css_var_overrides"]) ?: return null
+
+            val tierOverrides = mutableListOf<GlassTierOverride>()
+            val rawTiers = root["tier_overrides"]
+            if (rawTiers != null) {
+                val list = rawTiers as? List<*> ?: return null
+                for (entry in list) {
+                    val obj = entry as? Map<*, *> ?: return null
+                    val surfName = (obj["surface"] as? String)?.lowercase() ?: return null
+                    val surface = SurfaceKind.entries.firstOrNull { it.name.lowercase() == surfName } ?: return null
+                    tierOverrides.add(
+                        GlassTierOverride(
+                            surface = surface,
+                            lightAlpha = (obj["light_alpha"] as? Number)?.toDouble(),
+                            darkAlpha = (obj["dark_alpha"] as? Number)?.toDouble(),
+                            blur = (obj["blur"] as? Number)?.toDouble(),
+                            saturate = (obj["saturate"] as? Number)?.toDouble(),
+                        ),
+                    )
+                }
+            }
+
+            return GlassRuntimeResourceBundle(
+                schemaVersion = schemaVersion,
+                bundleId = bundleId,
+                version = version,
+                minSdkVersion = minSdkVersion,
+                maxSdkVersion = maxSdkVersion,
+                channel = channel,
+                rolloutPercent = rolloutPercent,
+                publishedAtEpochSeconds = publishedAt,
+                sha256 = sha256,
+                signatureAlg = signatureAlg,
+                signature = signature,
+                accentDefault = accentDefault,
+                lightColorOverrides = lightColors,
+                darkColorOverrides = darkColors,
+                opticsOverrides = optics,
+                tierOverrides = tierOverrides,
+                customIcons = customIcons,
+                cssVarOverrides = cssVars,
+            )
+        }
+
+        private fun parseStringMap(raw: Any?): Map<String, String>? {
+            if (raw == null) return emptyMap()
+            return when (raw) {
+                is Map<*, *> -> buildMap {
+                    for ((k, v) in raw) {
+                        val ks = k as? String ?: return null
+                        val vs = v as? String ?: return null
+                        put(ks, vs)
+                    }
+                }
+                is List<*> -> buildMap {
+                    for (item in raw) {
+                        val pair = item as? List<*> ?: return null
+                        if (pair.size != 2) return null
+                        val ks = pair[0] as? String ?: return null
+                        val vs = pair[1] as? String ?: return null
+                        put(ks, vs)
+                    }
+                }
+                else -> null
+            }
+        }
+
+        private fun parseDoubleMap(raw: Any?): Map<String, Double>? {
+            if (raw == null) return emptyMap()
+            return when (raw) {
+                is Map<*, *> -> buildMap {
+                    for ((k, v) in raw) {
+                        val ks = k as? String ?: return null
+                        val vd = (v as? Number)?.toDouble() ?: return null
+                        if (!vd.isFinite()) return null
+                        put(ks, vd)
+                    }
+                }
+                is List<*> -> buildMap {
+                    for (item in raw) {
+                        val pair = item as? List<*> ?: return null
+                        if (pair.size != 2) return null
+                        val ks = pair[0] as? String ?: return null
+                        val vd = (pair[1] as? Number)?.toDouble() ?: return null
+                        if (!vd.isFinite()) return null
+                        put(ks, vd)
+                    }
+                }
+                else -> null
+            }
+        }
+    }
+}
+
+private class MiniJsonParser(private val src: String) {
+    private var pos = 0
+
+    fun parseRoot(): Any? {
+        skipWs()
+        val v = parseValue(0)
+        skipWs()
+        if (pos != src.length) error("trailing")
+        return v
+    }
+
+    private fun skipWs() {
+        while (pos < src.length && (src[pos] == ' ' || src[pos] == '\t' || src[pos] == '\r' || src[pos] == '\n')) {
+            pos++
+        }
+    }
+
+    private fun parseValue(depth: Int): Any? {
+        if (depth > 32) error("depth")
+        skipWs()
+        if (pos >= src.length) error("eof")
+        return when (src[pos]) {
+            '{' -> parseObject(depth + 1)
+            '[' -> parseArray(depth + 1)
+            '"' -> parseString()
+            't' -> expect("true", true)
+            'f' -> expect("false", false)
+            'n' -> expect("null", null)
+            '-', in '0'..'9' -> parseNumber()
+            else -> error("unexpected")
+        }
+    }
+
+    private fun expect(lit: String, value: Any?): Any? {
+        if (!src.startsWith(lit, pos)) error("literal")
+        pos += lit.length
+        return value
+    }
+
+    private fun parseObject(depth: Int): Map<String, Any?> {
+        pos++ // '{'
+        skipWs()
+        val map = LinkedHashMap<String, Any?>()
+        if (pos < src.length && src[pos] == '}') {
+            pos++
+            return map
+        }
+        while (true) {
+            skipWs()
+            if (pos >= src.length || src[pos] != '"') error("key")
+            val key = parseString()
+            skipWs()
+            if (pos >= src.length || src[pos] != ':') error("colon")
+            pos++
+            map[key] = parseValue(depth)
+            skipWs()
+            if (pos >= src.length) error("eof")
+            when (src[pos]) {
+                ',' -> pos++
+                '}' -> {
+                    pos++
+                    return map
+                }
+                else -> error("obj")
+            }
+        }
+    }
+
+    private fun parseArray(depth: Int): List<Any?> {
+        pos++ // '['
+        skipWs()
+        val list = ArrayList<Any?>()
+        if (pos < src.length && src[pos] == ']') {
+            pos++
+            return list
+        }
+        while (true) {
+            list.add(parseValue(depth))
+            skipWs()
+            if (pos >= src.length) error("eof")
+            when (src[pos]) {
+                ',' -> pos++
+                ']' -> {
+                    pos++
+                    return list
+                }
+                else -> error("arr")
+            }
+        }
+    }
+
+    private fun parseString(): String {
+        pos++ // '"'
+        val sb = StringBuilder()
+        while (pos < src.length) {
+            val ch = src[pos++]
+            when (ch) {
+                '"' -> return sb.toString()
+                '\\' -> {
+                    if (pos >= src.length) error("esc")
+                    when (val e = src[pos++]) {
+                        '"', '\\', '/' -> sb.append(e)
+                        'b' -> sb.append('\b')
+                        'f' -> sb.append('\u000C')
+                        'n' -> sb.append('\n')
+                        'r' -> sb.append('\r')
+                        't' -> sb.append('\t')
+                        'u' -> {
+                            if (pos + 4 > src.length) error("hex")
+                            val code = src.substring(pos, pos + 4).toInt(16)
+                            pos += 4
+                            sb.append(code.toChar())
+                        }
+                        else -> error("esc")
+                    }
+                }
+                else -> sb.append(ch)
+            }
+        }
+        error("unterminated")
+    }
+
+    private fun parseNumber(): Number {
+        val start = pos
+        if (src[pos] == '-') pos++
+        while (pos < src.length && src[pos] in '0'..'9') pos++
+        var isFloat = false
+        if (pos < src.length && src[pos] == '.') {
+            isFloat = true
+            pos++
+            while (pos < src.length && src[pos] in '0'..'9') pos++
+        }
+        if (pos < src.length && (src[pos] == 'e' || src[pos] == 'E')) {
+            isFloat = true
+            pos++
+            if (pos < src.length && (src[pos] == '+' || src[pos] == '-')) pos++
+            while (pos < src.length && src[pos] in '0'..'9') pos++
+        }
+        val token = src.substring(start, pos)
+        return if (isFloat) token.toDouble() else token.toLongOrNull() ?: token.toDouble()
+    }
 }
 
 @Immutable
@@ -180,6 +442,21 @@ class GlassResourceManager(
             activeVersion = bundle.version,
             previousVersion = prevVersion,
         )
+    }
+
+    fun activateJsonBundle(
+        rawJson: String,
+        hmacSecret: ByteArray? = null,
+        signatureVerifier: ((algorithm: String, payload: ByteArray, signatureHex: String) -> Boolean)? = null,
+        explicitUserApproval: Boolean = false,
+    ): GlassActivationOutcome {
+        val bundle = GlassRuntimeResourceBundle.fromJson(rawJson)
+            ?: return GlassActivationOutcome(
+                ok = false,
+                errorCode = "invalid_bundle_json",
+                activeVersion = activeVersion,
+            )
+        return activateBundle(bundle, hmacSecret, signatureVerifier, explicitUserApproval)
     }
 
     fun rollback(): GlassRollbackResult {

@@ -226,4 +226,62 @@ final class GlassDesignTests: XCTestCase {
         theme.applyRuntimeBundle(mgr.activeBundle)
         XCTAssertEqual(theme.accentHex, GlassGeneratedTokens.defaultAccentHex)
     }
+
+    func testRuntimeResourceJSONParsingAndActivation() {
+        let secret = Data("macos-json-secret".utf8)
+        let unsigned = GlassRuntimeResourceBundle(
+            bundleId: "gd-macos-json",
+            version: "1.2.0",
+            minSdkVersion: "0.15.0",
+            maxSdkVersion: "0.99.0",
+            channel: .stable,
+            rolloutPercent: 100,
+            publishedAtEpochSeconds: 1_766_000_000,
+            sha256: "",
+            signatureAlg: "hmac-sha256",
+            signature: "",
+            accentDefault: "#bf5af2",
+            lightColorOverrides: ["surfaceCard": "#f7f8fa"],
+            darkColorOverrides: ["surfaceCard": "#24252a"],
+            opticsOverrides: ["dispersion": 0.25],
+            tierOverrides: [GlassTierOverride(surface: .capsule, blur: 9.5)],
+            customIcons: ["brand_spark": "M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z"]
+        )
+        let payload = Data(unsigned.canonicalPayload().utf8)
+        let sha = GlassResourceManager.sha256Hex(payload)
+        let sig = GlassResourceManager.hmacSha256Hex(key: secret, message: payload)
+
+        let json = """
+        {
+          "schema_version": 1,
+          "bundle_id": "gd-macos-json",
+          "version": "1.2.0",
+          "min_sdk_version": "0.15.0",
+          "max_sdk_version": "0.99.0",
+          "channel": "stable",
+          "rollout_percent": 100,
+          "published_at_epoch_s": 1766000000,
+          "sha256": "\(sha)",
+          "signature_alg": "hmac-sha256",
+          "signature": "\(sig)",
+          "accent_default": "#bf5af2",
+          "light_color_overrides": [["surfaceCard", "#f7f8fa"]],
+          "dark_color_overrides": {"surfaceCard": "#24252a"},
+          "optics_overrides": [["dispersion", 0.25]],
+          "tier_overrides": [{"surface": "capsule", "blur": 9.5}],
+          "custom_icons": [["brand_spark", "M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z"]],
+          "css_var_overrides": []
+        }
+        """
+
+        let mgr = GlassResourceManager(sdkVersion: "0.15.16", consent: .autoApplyCompatible, channel: .stable, installId: "mac-json")
+        let ok = mgr.activateJSONBundle(json, hmacSecret: secret)
+        XCTAssertTrue(ok.ok)
+        XCTAssertEqual(mgr.activeVersion, "1.2.0")
+        XCTAssertEqual(mgr.resolveCustomIcon("brand_spark"), "M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z")
+
+        let bad = mgr.activateJSONBundle("{not valid json", hmacSecret: secret)
+        XCTAssertFalse(bad.ok)
+        XCTAssertEqual(bad.errorCode, "invalid_bundle_json")
+    }
 }

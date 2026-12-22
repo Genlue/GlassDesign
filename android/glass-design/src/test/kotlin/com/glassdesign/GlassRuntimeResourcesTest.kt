@@ -83,4 +83,49 @@ class GlassRuntimeResourcesTest {
         assertNull(mgr.activeVersion)
         assertTrue(mgr.circuitBreakerTripped)
     }
+
+    @Test
+    fun jsonBundleParsingAndActivation() {
+        val secret = "android-json-secret".toByteArray(Charsets.UTF_8)
+        val expected = signedBundle(secret, version = "1.2.0")
+        val json = """
+            {
+              "schema_version": 1,
+              "bundle_id": "gd-android-test",
+              "version": "1.2.0",
+              "min_sdk_version": "0.15.0",
+              "max_sdk_version": "0.99.0",
+              "channel": "stable",
+              "rollout_percent": 100,
+              "published_at_epoch_s": 1766000000,
+              "sha256": "${expected.sha256}",
+              "signature_alg": "hmac-sha256",
+              "signature": "${expected.signature}",
+              "accent_default": "#bf5af2",
+              "light_color_overrides": [["surfaceCard", "#f7f8fa"]],
+              "dark_color_overrides": {"surfaceCard": "#24252a"},
+              "optics_overrides": [["dispersion", 0.25]],
+              "tier_overrides": [{"surface": "capsule", "blur": 9.5}],
+              "custom_icons": [["brand_star", "M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z"]],
+              "css_var_overrides": []
+            }
+        """.trimIndent()
+
+        val parsed = GlassRuntimeResourceBundle.fromJson(json)
+        assertEquals(expected, parsed)
+
+        val mgr = GlassResourceManager(
+            sdkVersion = "0.15.16",
+            initialConsent = GlassResourceConsent.AutoApplyCompatible,
+            initialChannel = GlassRolloutChannel.Stable,
+            installId = "device-json",
+        )
+        val ok = mgr.activateJsonBundle(json, hmacSecret = secret)
+        assertTrue(ok.ok)
+        assertEquals("1.2.0", mgr.activeVersion)
+
+        val bad = mgr.activateJsonBundle("{invalid", hmacSecret = secret)
+        assertFalse(bad.ok)
+        assertEquals("invalid_bundle_json", bad.errorCode)
+    }
 }

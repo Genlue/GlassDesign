@@ -436,6 +436,23 @@ pub fn is_eligible_for_rollout(bundle_id: &str, install_id: &str, rollout_percen
    ========================================================================== */
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BundleParseError {
+    InvalidJson,
+    MissingField(&'static str),
+    InvalidField(&'static str),
+}
+
+impl BundleParseError {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidJson => "invalid_json",
+            Self::MissingField(_) => "missing_field",
+            Self::InvalidField(_) => "invalid_field",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BundleValidationError {
     ConsentRequired,
     UnsupportedSchemaVersion,
@@ -447,6 +464,7 @@ pub enum BundleValidationError {
     IntegrityMismatch,
     InvalidSignature,
     CircuitBreakerTripped,
+    InvalidBundleJson,
 }
 
 impl BundleValidationError {
@@ -462,6 +480,7 @@ impl BundleValidationError {
             Self::IntegrityMismatch => "integrity_mismatch",
             Self::InvalidSignature => "invalid_signature",
             Self::CircuitBreakerTripped => "circuit_breaker_tripped",
+            Self::InvalidBundleJson => "invalid_bundle_json",
         }
     }
 }
@@ -598,6 +617,19 @@ impl ResourceManager {
         self.consecutive_failures = 0;
         self.circuit_breaker_tripped = false;
         Ok(receipt)
+    }
+
+    /// Parses a JSON runtime resource bundle (matching `scripts/build-resource-bundle.mjs`)
+    /// and atomically validates + activates it.
+    pub fn activate_json_bundle(
+        &mut self,
+        raw_json: &str,
+        verifier: Option<&dyn SignatureVerifier>,
+        explicit_user_approval: bool,
+    ) -> Result<ActivationReceipt, BundleValidationError> {
+        let bundle = RuntimeResourceBundle::from_json(raw_json)
+            .map_err(|_| BundleValidationError::InvalidBundleJson)?;
+        self.activate_bundle(bundle, verifier, explicit_user_approval)
     }
 
     /// Atomically rolls back to the previous verified bundle, or to embedded SDK defaults if none exists.
@@ -821,6 +853,524 @@ fn semantic_color_to_css_var(key: &str) -> Option<&'static str> {
     }
 }
 
+/* ==========================================================================
+   Zero-Dependency RFC 8259 JSON Deserializer for RuntimeResourceBundle
+   ========================================================================== */
+
+const MAX_JSON_DEPTH: usize = 32;
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+enum JsonValue {
+    Null,
+    Bool(bool),
+    Number(f64),
+    Str(String),
+    Array(Vec<JsonValue>),
+    Object(Vec<(String, JsonValue)>),
+}
+
+impl JsonValue {
+    fn as_object(&self) -> Option<&[(String, JsonValue)]> {
+        match self {
+            Self::Object(entries) => Some(entries),
+            _ => None,
+        }
+    }
+
+    fn as_str(&self) -> Option<&str> {
+        match self {
+            Self::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    fn as_f64(&self) -> Option<f64> {
+        match self {
+            Self::Number(n) if n.is_finite() => Some(*n),
+            _ => None,
+        }
+    }
+
+    fn as_u64(&self) -> Option<u64> {
+        let n = self.as_f64()?;
+        if n >= 0.0 && n.fract() == 0.0 && n <= u64::MAX as f64 {
+            Some(n as u64)
+        } else {
+            None
+        }
+    }
+
+    fn is_null(&self) -> bool {
+        matches!(self, Self::Null)
+    }
+}
+
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> JsonParser<'a> {
+    fn new(src: &'a str) -> Self {
+        Self {
+            bytes: src.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len() {
+            match self.bytes[self.pos] {
+                b' ' | b'\t' | b'\r' | b'\n' => self.pos += 1,
+                _ => break,
+            }
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+
+    fn parse_root(&mut self) -> Result<JsonValue, BundleParseError> {
+        self.skip_ws();
+        let val = self.parse_value(0)?;
+        self.skip_ws();
+        if self.pos != self.bytes.len() {
+            return Err(BundleParseError::InvalidJson);
+        }
+        Ok(val)
+    }
+
+    fn parse_value(&mut self, depth: usize) -> Result<JsonValue, BundleParseError> {
+        if depth > MAX_JSON_DEPTH {
+            return Err(BundleParseError::InvalidJson);
+        }
+        self.skip_ws();
+        match self.peek() {
+            Some(b'{') => self.parse_object(depth + 1),
+            Some(b'[') => self.parse_array(depth + 1),
+            Some(b'"') => self.parse_string().map(JsonValue::Str),
+            Some(b't') => self.expect_literal(b"true", JsonValue::Bool(true)),
+            Some(b'f') => self.expect_literal(b"false", JsonValue::Bool(false)),
+            Some(b'n') => self.expect_literal(b"null", JsonValue::Null),
+            Some(b'-' | b'0'..=b'9') => self.parse_number(),
+            _ => Err(BundleParseError::InvalidJson),
+        }
+    }
+
+    fn expect_literal(&mut self, lit: &[u8], out: JsonValue) -> Result<JsonValue, BundleParseError> {
+        if self.bytes[self.pos..].starts_with(lit) {
+            self.pos += lit.len();
+            Ok(out)
+        } else {
+            Err(BundleParseError::InvalidJson)
+        }
+    }
+
+    fn parse_object(&mut self, depth: usize) -> Result<JsonValue, BundleParseError> {
+        self.pos += 1; // '{'
+        self.skip_ws();
+        let mut entries = Vec::new();
+        if self.peek() == Some(b'}') {
+            self.pos += 1;
+            return Ok(JsonValue::Object(entries));
+        }
+        loop {
+            self.skip_ws();
+            if self.peek() != Some(b'"') {
+                return Err(BundleParseError::InvalidJson);
+            }
+            let key = self.parse_string()?;
+            self.skip_ws();
+            if self.peek() != Some(b':') {
+                return Err(BundleParseError::InvalidJson);
+            }
+            self.pos += 1;
+            let val = self.parse_value(depth)?;
+            entries.push((key, val));
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b'}') => {
+                    self.pos += 1;
+                    return Ok(JsonValue::Object(entries));
+                }
+                _ => return Err(BundleParseError::InvalidJson),
+            }
+        }
+    }
+
+    fn parse_array(&mut self, depth: usize) -> Result<JsonValue, BundleParseError> {
+        self.pos += 1; // '['
+        self.skip_ws();
+        let mut items = Vec::new();
+        if self.peek() == Some(b']') {
+            self.pos += 1;
+            return Ok(JsonValue::Array(items));
+        }
+        loop {
+            let val = self.parse_value(depth)?;
+            items.push(val);
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b']') => {
+                    self.pos += 1;
+                    return Ok(JsonValue::Array(items));
+                }
+                _ => return Err(BundleParseError::InvalidJson),
+            }
+        }
+    }
+
+    fn parse_string(&mut self) -> Result<String, BundleParseError> {
+        self.pos += 1; // opening '"'
+        let mut out = String::new();
+        while self.pos < self.bytes.len() {
+            let b = self.bytes[self.pos];
+            match b {
+                b'"' => {
+                    self.pos += 1;
+                    return Ok(out);
+                }
+                b'\\' => {
+                    self.pos += 1;
+                    let esc = *self.bytes.get(self.pos).ok_or(BundleParseError::InvalidJson)?;
+                    self.pos += 1;
+                    match esc {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'b' => out.push('\u{0008}'),
+                        b'f' => out.push('\u{000C}'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'u' => {
+                            let code = self.parse_hex4()?;
+                            if (0xD800..=0xDBFF).contains(&code) {
+                                if !self.bytes[self.pos..].starts_with(b"\\u") {
+                                    return Err(BundleParseError::InvalidJson);
+                                }
+                                self.pos += 2;
+                                let low = self.parse_hex4()?;
+                                if !(0xDC00..=0xDFFF).contains(&low) {
+                                    return Err(BundleParseError::InvalidJson);
+                                }
+                                let combined = 0x10000
+                                    + (((code as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
+                                let ch = char::from_u32(combined)
+                                    .ok_or(BundleParseError::InvalidJson)?;
+                                out.push(ch);
+                            } else {
+                                let ch = char::from_u32(code as u32)
+                                    .ok_or(BundleParseError::InvalidJson)?;
+                                out.push(ch);
+                            }
+                        }
+                        _ => return Err(BundleParseError::InvalidJson),
+                    }
+                }
+                0x00..=0x1F => return Err(BundleParseError::InvalidJson),
+                _ => {
+                    let rest = std::str::from_utf8(&self.bytes[self.pos..])
+                        .map_err(|_| BundleParseError::InvalidJson)?;
+                    let ch = rest.chars().next().ok_or(BundleParseError::InvalidJson)?;
+                    out.push(ch);
+                    self.pos += ch.len_utf8();
+                }
+            }
+        }
+        Err(BundleParseError::InvalidJson)
+    }
+
+    fn parse_hex4(&mut self) -> Result<u16, BundleParseError> {
+        if self.pos + 4 > self.bytes.len() {
+            return Err(BundleParseError::InvalidJson);
+        }
+        let hex = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
+            .map_err(|_| BundleParseError::InvalidJson)?;
+        self.pos += 4;
+        u16::from_str_radix(hex, 16).map_err(|_| BundleParseError::InvalidJson)
+    }
+
+    fn parse_number(&mut self) -> Result<JsonValue, BundleParseError> {
+        let start = self.pos;
+        if self.peek() == Some(b'-') {
+            self.pos += 1;
+        }
+        let digits_start = self.pos;
+        while matches!(self.peek(), Some(b'0'..=b'9')) {
+            self.pos += 1;
+        }
+        if self.pos == digits_start {
+            return Err(BundleParseError::InvalidJson);
+        }
+        if self.peek() == Some(b'.') {
+            self.pos += 1;
+            let frac_start = self.pos;
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+            if self.pos == frac_start {
+                return Err(BundleParseError::InvalidJson);
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            self.pos += 1;
+            if matches!(self.peek(), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            let exp_start = self.pos;
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+            if self.pos == exp_start {
+                return Err(BundleParseError::InvalidJson);
+            }
+        }
+        let raw = std::str::from_utf8(&self.bytes[start..self.pos])
+            .map_err(|_| BundleParseError::InvalidJson)?;
+        let num = raw
+            .parse::<f64>()
+            .map_err(|_| BundleParseError::InvalidJson)?;
+        if !num.is_finite() {
+            return Err(BundleParseError::InvalidJson);
+        }
+        Ok(JsonValue::Number(num))
+    }
+}
+
+fn obj_get<'a>(entries: &'a [(String, JsonValue)], key: &str) -> Option<&'a JsonValue> {
+    entries.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+fn parse_string_pairs(
+    val: Option<&JsonValue>,
+    field: &'static str,
+) -> Result<Vec<(String, String)>, BundleParseError> {
+    let Some(v) = val else {
+        return Ok(Vec::new());
+    };
+    match v {
+        JsonValue::Null => Ok(Vec::new()),
+        JsonValue::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                let JsonValue::Array(pair) = item else {
+                    return Err(BundleParseError::InvalidField(field));
+                };
+                if pair.len() != 2 {
+                    return Err(BundleParseError::InvalidField(field));
+                }
+                let k = pair[0]
+                    .as_str()
+                    .ok_or(BundleParseError::InvalidField(field))?;
+                let val = pair[1]
+                    .as_str()
+                    .ok_or(BundleParseError::InvalidField(field))?;
+                out.push((k.to_string(), val.to_string()));
+            }
+            Ok(out)
+        }
+        JsonValue::Object(entries) => {
+            let mut out = Vec::with_capacity(entries.len());
+            for (k, v) in entries {
+                let val = v.as_str().ok_or(BundleParseError::InvalidField(field))?;
+                out.push((k.clone(), val.to_string()));
+            }
+            Ok(out)
+        }
+        _ => Err(BundleParseError::InvalidField(field)),
+    }
+}
+
+fn parse_float_pairs(
+    val: Option<&JsonValue>,
+    field: &'static str,
+) -> Result<Vec<(String, f64)>, BundleParseError> {
+    let Some(v) = val else {
+        return Ok(Vec::new());
+    };
+    match v {
+        JsonValue::Null => Ok(Vec::new()),
+        JsonValue::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                let JsonValue::Array(pair) = item else {
+                    return Err(BundleParseError::InvalidField(field));
+                };
+                if pair.len() != 2 {
+                    return Err(BundleParseError::InvalidField(field));
+                }
+                let k = pair[0]
+                    .as_str()
+                    .ok_or(BundleParseError::InvalidField(field))?;
+                let num = pair[1]
+                    .as_f64()
+                    .ok_or(BundleParseError::InvalidField(field))?;
+                out.push((k.to_string(), num));
+            }
+            Ok(out)
+        }
+        JsonValue::Object(entries) => {
+            let mut out = Vec::with_capacity(entries.len());
+            for (k, v) in entries {
+                let num = v.as_f64().ok_or(BundleParseError::InvalidField(field))?;
+                out.push((k.clone(), num));
+            }
+            Ok(out)
+        }
+        _ => Err(BundleParseError::InvalidField(field)),
+    }
+}
+
+fn parse_opt_f64(
+    entries: &[(String, JsonValue)],
+    key: &str,
+    field: &'static str,
+) -> Result<Option<f64>, BundleParseError> {
+    match obj_get(entries, key) {
+        None => Ok(None),
+        Some(v) if v.is_null() => Ok(None),
+        Some(v) => v
+            .as_f64()
+            .map(Some)
+            .ok_or(BundleParseError::InvalidField(field)),
+    }
+}
+
+impl RuntimeResourceBundle {
+    /// Deserializes a `RuntimeResourceBundle` from JSON produced by `scripts/build-resource-bundle.mjs`.
+    /// Accepts both tuple arrays (`[["k", "v"]]`) and object maps (`{"k": "v"}`) for override collections.
+    pub fn from_json(raw: &str) -> Result<Self, BundleParseError> {
+        let root = JsonParser::new(raw).parse_root()?;
+        let obj = root.as_object().ok_or(BundleParseError::InvalidJson)?;
+
+        let schema_version = obj_get(obj, "schema_version")
+            .and_then(|v| v.as_u64())
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or(BundleParseError::MissingField("schema_version"))?;
+        let bundle_id = obj_get(obj, "bundle_id")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("bundle_id"))?
+            .to_string();
+        let version = obj_get(obj, "version")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("version"))?
+            .to_string();
+        let min_sdk_version = obj_get(obj, "min_sdk_version")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("min_sdk_version"))?
+            .to_string();
+        let max_sdk_version = match obj_get(obj, "max_sdk_version") {
+            None => None,
+            Some(v) if v.is_null() => None,
+            Some(v) => Some(
+                v.as_str()
+                    .ok_or(BundleParseError::InvalidField("max_sdk_version"))?
+                    .to_string(),
+            ),
+        };
+        let channel = obj_get(obj, "channel")
+            .and_then(|v| v.as_str())
+            .and_then(RolloutChannel::from_str)
+            .unwrap_or(RolloutChannel::Stable);
+        let rollout_percent = match obj_get(obj, "rollout_percent") {
+            None => 100,
+            Some(v) => v
+                .as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .ok_or(BundleParseError::InvalidField("rollout_percent"))?,
+        };
+        let published_at_epoch_s = match obj_get(obj, "published_at_epoch_s") {
+            None => 0,
+            Some(v) => v
+                .as_u64()
+                .ok_or(BundleParseError::InvalidField("published_at_epoch_s"))?,
+        };
+        let sha256 = obj_get(obj, "sha256")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("sha256"))?
+            .to_string();
+        let signature_alg = obj_get(obj, "signature_alg")
+            .and_then(|v| v.as_str())
+            .unwrap_or("none")
+            .to_string();
+        let signature = obj_get(obj, "signature")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let accent_default = match obj_get(obj, "accent_default") {
+            None => None,
+            Some(v) if v.is_null() => None,
+            Some(v) => Some(
+                v.as_str()
+                    .ok_or(BundleParseError::InvalidField("accent_default"))?
+                    .to_string(),
+            ),
+        };
+
+        let light_color_overrides =
+            parse_string_pairs(obj_get(obj, "light_color_overrides"), "light_color_overrides")?;
+        let dark_color_overrides =
+            parse_string_pairs(obj_get(obj, "dark_color_overrides"), "dark_color_overrides")?;
+        let optics_overrides =
+            parse_float_pairs(obj_get(obj, "optics_overrides"), "optics_overrides")?;
+        let custom_icons = parse_string_pairs(obj_get(obj, "custom_icons"), "custom_icons")?;
+        let css_var_overrides =
+            parse_string_pairs(obj_get(obj, "css_var_overrides"), "css_var_overrides")?;
+
+        let mut tier_overrides = Vec::new();
+        if let Some(tiers_val) = obj_get(obj, "tier_overrides") {
+            if !tiers_val.is_null() {
+                let JsonValue::Array(items) = tiers_val else {
+                    return Err(BundleParseError::InvalidField("tier_overrides"));
+                };
+                for item in items {
+                    let t_obj = item
+                        .as_object()
+                        .ok_or(BundleParseError::InvalidField("tier_overrides"))?;
+                    let surface_raw = obj_get(t_obj, "surface")
+                        .and_then(|v| v.as_str())
+                        .ok_or(BundleParseError::InvalidField("tier_overrides"))?;
+                    let surface = SurfaceKind::from_str(&surface_raw.to_ascii_lowercase())
+                        .ok_or(BundleParseError::InvalidField("tier_overrides"))?;
+                    tier_overrides.push(TierOverride {
+                        surface,
+                        light_alpha: parse_opt_f64(t_obj, "light_alpha", "tier_overrides")?,
+                        dark_alpha: parse_opt_f64(t_obj, "dark_alpha", "tier_overrides")?,
+                        blur: parse_opt_f64(t_obj, "blur", "tier_overrides")?,
+                        saturate: parse_opt_f64(t_obj, "saturate", "tier_overrides")?,
+                    });
+                }
+            }
+        }
+
+        Ok(Self {
+            schema_version,
+            bundle_id,
+            version,
+            min_sdk_version,
+            max_sdk_version,
+            channel,
+            rollout_percent,
+            published_at_epoch_s,
+            sha256,
+            signature_alg,
+            signature,
+            accent_default,
+            light_color_overrides,
+            dark_color_overrides,
+            optics_overrides,
+            tier_overrides,
+            custom_icons,
+            css_var_overrides,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -947,5 +1497,53 @@ mod tests {
             .unwrap();
         let css = mgr.to_css_override_stylesheet();
         assert!(!css.contains("--evil"));
+    }
+
+    #[test]
+    fn json_bundle_round_trip_and_activation() {
+        let secret = b"json-bundle-test-key";
+        let expected = sample_bundle(secret);
+        let json = format!(
+            r#"{{
+                "schema_version": 1,
+                "bundle_id": "gd-liquid-27",
+                "version": "1.2.0",
+                "min_sdk_version": "0.15.0",
+                "max_sdk_version": "0.99.0",
+                "channel": "stable",
+                "rollout_percent": 100,
+                "published_at_epoch_s": 1766000000,
+                "sha256": "{}",
+                "signature_alg": "hmac-sha256",
+                "signature": "{}",
+                "accent_default": "#0a84ff",
+                "light_color_overrides": [["surfaceCard", "#f7f8fa"]],
+                "dark_color_overrides": {{"surfaceCard": "#24252a"}},
+                "optics_overrides": [["dispersion", 0.25]],
+                "tier_overrides": [{{"surface": "capsule", "light_alpha": 0.36, "dark_alpha": 0.38, "blur": 9.5, "saturate": 1.9}}],
+                "custom_icons": [["brand_spark", "M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z"]],
+                "css_var_overrides": [["--r-md", "18px"]]
+            }}"#,
+            expected.sha256, expected.signature
+        );
+
+        let parsed = RuntimeResourceBundle::from_json(&json).expect("valid json should parse");
+        assert_eq!(parsed, expected);
+
+        let mut mgr = ResourceManager::new(
+            "0.15.16",
+            ResourceConsent::AutoApplyCompatible,
+            RolloutChannel::Stable,
+            "install-json",
+        );
+        let receipt = mgr
+            .activate_json_bundle(&json, Some(&HmacVerifier(secret)), false)
+            .expect("signed json bundle should activate");
+        assert_eq!(receipt.version, "1.2.0");
+
+        assert_eq!(
+            mgr.activate_json_bundle("{not valid json", None, true),
+            Err(BundleValidationError::InvalidBundleJson)
+        );
     }
 }

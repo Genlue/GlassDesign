@@ -30,9 +30,9 @@ pub mod prelude {
     pub use crate::base::overlay::{OverlayHost, OverlayId, OverlayKind, Z_TOAST};
     pub use crate::base::resources::{
         is_eligible_for_rollout, is_sdk_compatible, sha256_hex, ActivationReceipt,
-        BundleValidationError, HmacVerifier, ResourceConsent, ResourceManager, RollbackResult,
-        RolloutChannel, RuntimeResourceBundle, RuntimeResources, SignatureVerifier, TierOverride,
-        RUNTIME_RESOURCE_SCHEMA_VERSION,
+        BundleParseError, BundleValidationError, HmacVerifier, ResourceConsent, ResourceManager,
+        RollbackResult, RolloutChannel, RuntimeResourceBundle, RuntimeResources,
+        SignatureVerifier, TierOverride, RUNTIME_RESOURCE_SCHEMA_VERSION,
     };
     pub use crate::base::scrollbar::{attach as attach_scrollbar, ScrollbarHandle};
     pub use crate::base::theme::{Theme, ThemeMode};

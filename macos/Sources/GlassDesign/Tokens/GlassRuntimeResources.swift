@@ -149,6 +149,122 @@ public struct GlassRuntimeResourceBundle: Sendable, Equatable {
         case .thumb: return "thumb"
         }
     }
+
+    private static func parseSurfaceKind(_ raw: String) -> FfiSurfaceKind? {
+        switch raw.lowercased() {
+        case "chrome": return .chrome
+        case "panel": return .panel
+        case "capsule": return .capsule
+        case "dock": return .dock
+        case "menu": return .menu
+        case "toast": return .toast
+        case "sheet": return .sheet
+        case "thumb": return .thumb
+        default: return nil
+        }
+    }
+
+    /// Deserializes a JSON runtime resource bundle produced by `scripts/build-resource-bundle.mjs`.
+    /// Supports both tuple arrays (`[["k","v"]]`) and object maps (`{"k":"v"}`) for overrides.
+    public static func fromJSON(_ rawString: String) -> GlassRuntimeResourceBundle? {
+        fromJSON(Data(rawString.utf8))
+    }
+
+    public static func fromJSON(_ data: Data) -> GlassRuntimeResourceBundle? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        guard let schemaNum = root["schema_version"] as? NSNumber,
+              let bundleId = root["bundle_id"] as? String,
+              let version = root["version"] as? String,
+              let minSdkVersion = root["min_sdk_version"] as? String,
+              let sha256 = root["sha256"] as? String else {
+            return nil
+        }
+        let maxSdkVersion = root["max_sdk_version"] as? String
+        let channelRaw = (root["channel"] as? String)?.lowercased() ?? "stable"
+        let channel = GlassRolloutChannel(rawValue: channelRaw) ?? .stable
+        let rolloutPercent = UInt8(clamping: (root["rollout_percent"] as? NSNumber)?.intValue ?? 100)
+        let publishedAt = (root["published_at_epoch_s"] as? NSNumber)?.uint64Value ?? 0
+        let signatureAlg = root["signature_alg"] as? String ?? "none"
+        let signature = root["signature"] as? String ?? ""
+        let accentDefault = root["accent_default"] as? String
+
+        guard let lightColors = parseStringDict(root["light_color_overrides"]),
+              let darkColors = parseStringDict(root["dark_color_overrides"]),
+              let optics = parseDoubleDict(root["optics_overrides"]),
+              let customIcons = parseStringDict(root["custom_icons"]),
+              let cssVars = parseStringDict(root["css_var_overrides"]) else {
+            return nil
+        }
+
+        var tiers: [GlassTierOverride] = []
+        if let rawTiers = root["tier_overrides"], !(rawTiers is NSNull) {
+            guard let list = rawTiers as? [[String: Any]] else { return nil }
+            for item in list {
+                guard let sRaw = item["surface"] as? String,
+                      let surface = parseSurfaceKind(sRaw) else { return nil }
+                tiers.append(GlassTierOverride(
+                    surface: surface,
+                    lightAlpha: (item["light_alpha"] as? NSNumber)?.doubleValue,
+                    darkAlpha: (item["dark_alpha"] as? NSNumber)?.doubleValue,
+                    blur: (item["blur"] as? NSNumber)?.doubleValue,
+                    saturate: (item["saturate"] as? NSNumber)?.doubleValue
+                ))
+            }
+        }
+
+        return GlassRuntimeResourceBundle(
+            schemaVersion: schemaNum.uint32Value,
+            bundleId: bundleId,
+            version: version,
+            minSdkVersion: minSdkVersion,
+            maxSdkVersion: maxSdkVersion,
+            channel: channel,
+            rolloutPercent: rolloutPercent,
+            publishedAtEpochSeconds: publishedAt,
+            sha256: sha256,
+            signatureAlg: signatureAlg,
+            signature: signature,
+            accentDefault: accentDefault,
+            lightColorOverrides: lightColors,
+            darkColorOverrides: darkColors,
+            opticsOverrides: optics,
+            tierOverrides: tiers,
+            customIcons: customIcons,
+            cssVarOverrides: cssVars
+        )
+    }
+
+    private static func parseStringDict(_ raw: Any?) -> [String: String]? {
+        guard let raw, !(raw is NSNull) else { return [:] }
+        if let dict = raw as? [String: String] { return dict }
+        if let pairs = raw as? [[Any]] {
+            var out: [String: String] = [:]
+            for p in pairs {
+                guard p.count == 2, let k = p[0] as? String, let v = p[1] as? String else { return nil }
+                out[k] = v
+            }
+            return out
+        }
+        return nil
+    }
+
+    private static func parseDoubleDict(_ raw: Any?) -> [String: Double]? {
+        guard let raw, !(raw is NSNull) else { return [:] }
+        if let dict = raw as? [String: NSNumber] {
+            return dict.mapValues(\.doubleValue)
+        }
+        if let pairs = raw as? [[Any]] {
+            var out: [String: Double] = [:]
+            for p in pairs {
+                guard p.count == 2, let k = p[0] as? String, let v = (p[1] as? NSNumber)?.doubleValue, v.isFinite else { return nil }
+                out[k] = v
+            }
+            return out
+        }
+        return nil
+    }
 }
 
 public struct GlassActivationOutcome: Sendable, Equatable {
@@ -213,6 +329,19 @@ public final class GlassResourceManager {
         circuitBreakerTripped = false
         revision += 1
         return GlassActivationOutcome(ok: true, errorCode: nil, activeVersion: bundle.version, previousVersion: prev)
+    }
+
+    @discardableResult
+    public func activateJSONBundle(
+        _ rawJSON: String,
+        hmacSecret: Data? = nil,
+        signatureVerifier: ((_ algorithm: String, _ payload: Data, _ signatureHex: String) -> Bool)? = nil,
+        explicitUserApproval: Bool = false
+    ) -> GlassActivationOutcome {
+        guard let bundle = GlassRuntimeResourceBundle.fromJSON(rawJSON) else {
+            return GlassActivationOutcome(ok: false, errorCode: "invalid_bundle_json", activeVersion: activeVersion, previousVersion: nil)
+        }
+        return activateBundle(bundle, hmacSecret: hmacSecret, signatureVerifier: signatureVerifier, explicitUserApproval: explicitUserApproval)
     }
 
     @discardableResult

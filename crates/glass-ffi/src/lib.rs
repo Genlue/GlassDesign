@@ -2233,6 +2233,43 @@ impl FfiResourceManager {
         }
     }
 
+    pub fn activate_json_bundle(
+        &self,
+        raw_json: String,
+        hmac_secret: Option<String>,
+        explicit_user_approval: bool,
+    ) -> FfiActivationOutcome {
+        let Ok(mut guard) = self.inner.lock() else {
+            return FfiActivationOutcome {
+                ok: false,
+                error_code: Some("lock_poisoned".to_string()),
+                active_version: None,
+                previous_version: None,
+            };
+        };
+        let res = match hmac_secret.as_deref() {
+            Some(secret) => {
+                let verifier = HmacVerifier(secret.as_bytes());
+                guard.activate_json_bundle(&raw_json, Some(&verifier), explicit_user_approval)
+            }
+            None => guard.activate_json_bundle(&raw_json, None, explicit_user_approval),
+        };
+        match res {
+            Ok(r) => FfiActivationOutcome {
+                ok: true,
+                error_code: None,
+                active_version: Some(r.version),
+                previous_version: r.previous_version,
+            },
+            Err(e) => FfiActivationOutcome {
+                ok: false,
+                error_code: Some(e.as_str().to_string()),
+                active_version: guard.active_version().map(|s| s.to_string()),
+                previous_version: None,
+            },
+        }
+    }
+
     pub fn rollback(&self) -> FfiRollbackResult {
         let Ok(mut guard) = self.inner.lock() else {
             return FfiRollbackResult {

@@ -8,8 +8,8 @@ use wasm_bindgen::JsCast;
 
 pub use glass_core::runtime_resources::{
     is_eligible_for_rollout, is_sdk_compatible, sha256_hex, ActivationReceipt,
-    BundleValidationError, HmacVerifier, ResourceConsent, ResourceManager, RollbackResult,
-    RolloutChannel, RuntimeResourceBundle, SignatureVerifier, TierOverride,
+    BundleParseError, BundleValidationError, HmacVerifier, ResourceConsent, ResourceManager,
+    RollbackResult, RolloutChannel, RuntimeResourceBundle, SignatureVerifier, TierOverride,
     RUNTIME_RESOURCE_SCHEMA_VERSION,
 };
 
@@ -97,6 +97,19 @@ impl RuntimeResources {
             self.revision.update(|r| *r = r.wrapping_add(1));
         }
         outcome
+    }
+
+    /// Parses a JSON runtime resource bundle (matching `scripts/build-resource-bundle.mjs`)
+    /// and atomically activates it with DOM stylesheet patching.
+    pub fn activate_json_bundle(
+        &self,
+        raw_json: &str,
+        verifier: Option<&dyn SignatureVerifier>,
+        explicit_user_approval: bool,
+    ) -> Result<ActivationReceipt, BundleValidationError> {
+        let bundle = RuntimeResourceBundle::from_json(raw_json)
+            .map_err(|_| BundleValidationError::InvalidBundleJson)?;
+        self.activate_bundle(bundle, verifier, explicit_user_approval)
     }
 
     /// Instantly rolls back to the previous verified bundle or embedded SDK defaults.
