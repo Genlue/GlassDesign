@@ -827,29 +827,77 @@ fn is_safe_css_var_name(name: &str) -> bool {
 
 fn is_safe_css_value(val: &str) -> bool {
     let trimmed = val.trim();
-    !trimmed.is_empty()
-        && !trimmed.contains(';')
-        && !trimmed.contains('{')
-        && !trimmed.contains('}')
-        && !trimmed.contains("/*")
-        && !trimmed.contains("url(")
-        && !trimmed.contains("@import")
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed
+        .bytes()
+        .any(|b| matches!(b, b';' | b'{' | b'}' | b'<' | b'>' | b'\r' | b'\n'))
+    {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    !lower.contains("/*")
+        && !lower.contains("url(")
+        && !lower.contains("@import")
+        && !lower.contains("expression(")
+        && !lower.contains("javascript:")
 }
 
-/// Defense-in-depth sanitizer ensuring runtime custom icon SVG fragments cannot inject scripts.
+/// Defense-in-depth sanitizer ensuring runtime custom icon SVG fragments cannot inject scripts
+/// or break out of `<path d="..."/>` attributes.
 fn is_safe_svg_fragment(raw: &str) -> bool {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return false;
     }
+    if !trimmed.starts_with('<') {
+        // Bare SVG path `d` string: allow only path commands, numbers, separators, and whitespace.
+        return trimmed.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'.' | b',' | b'+' | b'-')
+        });
+    }
     let lower = trimmed.to_ascii_lowercase();
-    !lower.contains("<script")
-        && !lower.contains("<foreignobject")
-        && !lower.contains("javascript:")
-        && !lower.contains("onload=")
-        && !lower.contains("onerror=")
-        && !lower.contains("onclick=")
-        && !lower.contains("onmouseover=")
+    const FORBIDDEN: &[&str] = &[
+        "<script",
+        "<foreignobject",
+        "<iframe",
+        "<object",
+        "<embed",
+        "<animate",
+        "<set",
+        "<use",
+        "<image",
+        "<handler",
+        "javascript:",
+        "data:",
+        "xlink:href",
+        "href=",
+    ];
+    if FORBIDDEN.iter().any(|bad| lower.contains(bad)) {
+        return false;
+    }
+    // Block any `on<event>=` attribute (including whitespace before `=`).
+    let bytes = lower.as_bytes();
+    let mut i = 0;
+    while i + 3 < bytes.len() {
+        let prev_is_sep = i == 0 || matches!(bytes[i - 1], b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'"' | b'\'');
+        if prev_is_sep && bytes[i] == b'o' && bytes[i + 1] == b'n' && bytes[i + 2].is_ascii_alphabetic() {
+            let mut j = i + 2;
+            while j < bytes.len() && bytes[j].is_ascii_alphabetic() {
+                j += 1;
+            }
+            while j < bytes.len() && matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r') {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'=' {
+                return false;
+            }
+        }
+        i += 1;
+    }
+    true
 }
 
 fn semantic_color_to_css_var(key: &str) -> Option<&'static str> {
@@ -1530,7 +1578,7 @@ mod tests {
         let secret = b"json-bundle-test-key";
         let expected = sample_bundle(secret);
         let json = format!(
-            r#"{{
+            r##"{{
                 "schema_version": 1,
                 "bundle_id": "gd-liquid-27",
                 "version": "1.2.0",
@@ -1549,7 +1597,7 @@ mod tests {
                 "tier_overrides": [{{"surface": "capsule", "light_alpha": 0.36, "dark_alpha": 0.38, "blur": 9.5, "saturate": 1.9}}],
                 "custom_icons": [["brand_spark", "M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z"]],
                 "css_var_overrides": [["--r-md", "18px"]]
-            }}"#,
+            }}"##,
             expected.sha256, expected.signature
         );
 
@@ -1574,12 +1622,28 @@ mod tests {
     }
 
     #[test]
-    fn custom_icon_svg_script_injection_is_blocked() {
+    fn custom_icon_svg_and_css_breakout_injection_are_blocked() {
         let secret = b"svg-safety-key";
         let mut b = sample_bundle(secret);
         b.custom_icons.push((
-            "evil_icon".to_string(),
+            "evil_script".to_string(),
             "<script>alert(1)</script><path d=\"M0 0\"/>".to_string(),
+        ));
+        b.custom_icons.push((
+            "evil_event".to_string(),
+            "<path d=\"M0 0\" onFocus =\"alert(1)\"/>".to_string(),
+        ));
+        b.custom_icons.push((
+            "evil_quote".to_string(),
+            "M0 0\" onload=\"alert(1)".to_string(),
+        ));
+        b.css_var_overrides.push((
+            "--evil-style".to_string(),
+            "red</style><script>alert(1)</script>".to_string(),
+        ));
+        b.css_var_overrides.push((
+            "--evil-url".to_string(),
+            "URL(javascript:alert(1))".to_string(),
         ));
         b.sign_hmac(secret);
         let mut mgr = ResourceManager::new(
@@ -1591,6 +1655,11 @@ mod tests {
         mgr.activate_bundle(b, Some(&HmacVerifier(secret)), false)
             .unwrap();
         assert!(mgr.resolve_custom_icon("brand_spark").is_some());
-        assert!(mgr.resolve_custom_icon("evil_icon").is_none());
+        assert!(mgr.resolve_custom_icon("evil_script").is_none());
+        assert!(mgr.resolve_custom_icon("evil_event").is_none());
+        assert!(mgr.resolve_custom_icon("evil_quote").is_none());
+        let css = mgr.to_css_override_stylesheet();
+        assert!(!css.contains("--evil-style"));
+        assert!(!css.contains("--evil-url"));
     }
 }

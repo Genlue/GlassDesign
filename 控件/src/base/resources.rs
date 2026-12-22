@@ -53,9 +53,19 @@ impl RuntimeResources {
         self.revision.read_only()
     }
 
+    /// Current user consent mode for runtime visual resource updates.
+    pub fn consent(&self) -> ResourceConsent {
+        self.manager.with(|m| m.consent)
+    }
+
     /// Updates user consent for runtime visual resource updates.
     pub fn set_consent(&self, consent: ResourceConsent) {
         self.manager.update(|m| m.consent = consent);
+    }
+
+    /// Current rollout channel (`Stable` / `Beta` / `Canary`).
+    pub fn channel(&self) -> RolloutChannel {
+        self.manager.with(|m| m.channel)
     }
 
     /// Updates rollout channel (`Stable` / `Beta` / `Canary`).

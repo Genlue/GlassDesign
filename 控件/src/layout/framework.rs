@@ -197,10 +197,10 @@ where
             />
         }
         .into_any(),
-        GlassLoadableState::Error(msg) => view! {
-            <GlassErrorState message=msg on_retry=on_retry />
-        }
-        .into_any(),
+        GlassLoadableState::Error(msg) => match on_retry {
+            Some(cb) => view! { <GlassErrorState message=msg on_retry=cb /> }.into_any(),
+            None => view! { <GlassErrorState message=msg /> }.into_any(),
+        },
         GlassLoadableState::Ready(data) => children(data).into_any(),
     }
 }

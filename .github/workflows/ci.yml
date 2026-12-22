@@ -43,7 +43,7 @@ jobs:
             控件/css/src/components/63-glass-svg.css
             控件/css/glass.css
           )
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" || ( "${GITHUB_REF}" != "refs/heads/main" && "${GITHUB_REF}" != refs/tags/v* ) ]]; then
             git diff --exit-code -- "${GENERATED_FILES[@]}"
           elif ! git diff --quiet -- "${GENERATED_FILES[@]}"; then
             git config user.name "github-actions[bot]"

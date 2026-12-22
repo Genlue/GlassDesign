@@ -40,7 +40,10 @@ function parseArgs(argv) {
   for (const arg of argv) {
     if (arg === "--check") args.check = true;
     else if (arg.startsWith("--channel=")) args.channel = arg.slice("--channel=".length);
-    else if (arg.startsWith("--rollout=")) args.rollout = Math.max(0, Math.min(100, Number(arg.slice("--rollout=".length)) || 100));
+    else if (arg.startsWith("--rollout=")) {
+      const parsed = Number(arg.slice("--rollout=".length));
+      args.rollout = Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.trunc(parsed))) : 100;
+    }
     else if (arg.startsWith("--min-sdk=")) args.minSdk = arg.slice("--min-sdk=".length);
     else if (arg.startsWith("--max-sdk=")) args.maxSdk = arg.slice("--max-sdk=".length) || null;
     else if (arg.startsWith("--bundle-id=")) args.bundleId = arg.slice("--bundle-id=".length);
@@ -60,23 +63,25 @@ export function canonicalPayload(bundle) {
   out += `published_at=${bundle.published_at_epoch_s}\n`;
   out += `accent=${bundle.accent_default ?? ""}\n`;
 
-  for (const [k, v] of [...bundle.light_color_overrides].sort((a, b) => a[0].localeCompare(b[0]))) {
+  const cmpKey = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+  for (const [k, v] of [...bundle.light_color_overrides].sort((a, b) => cmpKey(a[0], b[0]))) {
     out += `light.${k}=${v}\n`;
   }
-  for (const [k, v] of [...bundle.dark_color_overrides].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [k, v] of [...bundle.dark_color_overrides].sort((a, b) => cmpKey(a[0], b[0]))) {
     out += `dark.${k}=${v}\n`;
   }
-  for (const [k, v] of [...bundle.optics_overrides].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [k, v] of [...bundle.optics_overrides].sort((a, b) => cmpKey(a[0], b[0]))) {
     out += `optics.${k}=${Number(v).toFixed(6)}\n`;
   }
-  for (const t of [...bundle.tier_overrides].sort((a, b) => a.surface.localeCompare(b.surface))) {
+  for (const t of [...bundle.tier_overrides].sort((a, b) => cmpKey(a.surface, b.surface))) {
     const fmt = (x) => (x == null ? "" : Number(x).toFixed(4));
     out += `tier.${t.surface}=${fmt(t.light_alpha)},${fmt(t.dark_alpha)},${fmt(t.blur)},${fmt(t.saturate)}\n`;
   }
-  for (const [k, v] of [...bundle.custom_icons].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [k, v] of [...bundle.custom_icons].sort((a, b) => cmpKey(a[0], b[0]))) {
     out += `icon.${k}=${v}\n`;
   }
-  for (const [k, v] of [...bundle.css_var_overrides].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [k, v] of [...bundle.css_var_overrides].sort((a, b) => cmpKey(a[0], b[0]))) {
     out += `css.${k}=${v}\n`;
   }
   return out;

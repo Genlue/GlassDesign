@@ -38,8 +38,8 @@ pub fn RuntimeResourcesSetting(
     title: String,
 ) -> impl IntoView {
     let resources = RuntimeResources::use_or_provide();
-    let consent = RwSignal::new(ResourceConsent::Disabled);
-    let channel = RwSignal::new(RolloutChannel::Stable);
+    let consent = RwSignal::new(resources.consent());
+    let channel = RwSignal::new(resources.channel());
 
     let on_consent_change = Callback::new(move |val: String| {
         if let Some(next) = consent_from_str(&val) {

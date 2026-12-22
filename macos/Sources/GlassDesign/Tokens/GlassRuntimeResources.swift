@@ -120,12 +120,13 @@ public struct GlassRuntimeResourceBundle: Sendable, Equatable {
         for key in darkColorOverrides.keys.sorted() {
             out += "dark.\(key)=\(darkColorOverrides[key] ?? "")\n"
         }
+        let posix = Locale(identifier: "en_US_POSIX")
         for key in opticsOverrides.keys.sorted() {
             let v = opticsOverrides[key] ?? 0
-            out += "optics.\(key)=\(String(format: "%.6f", v))\n"
+            out += "optics.\(key)=\(String(format: "%.6f", locale: posix, v))\n"
         }
         for t in tierOverrides.sorted(by: { surfaceKey($0.surface) < surfaceKey($1.surface) }) {
-            let fmt: (Double?) -> String = { $0.map { String(format: "%.4f", $0) } ?? "" }
+            let fmt: (Double?) -> String = { $0.map { String(format: "%.4f", locale: posix, $0) } ?? "" }
             out += "tier.\(surfaceKey(t.surface))=\(fmt(t.lightAlpha)),\(fmt(t.darkAlpha)),\(fmt(t.blur)),\(fmt(t.saturate))\n"
         }
         for key in customIcons.keys.sorted() {
@@ -174,7 +175,7 @@ public struct GlassRuntimeResourceBundle: Sendable, Equatable {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             return nil
         }
-        guard let schemaNum = root["schema_version"] as? NSNumber,
+        guard let schemaNum = asRealNumber(root["schema_version"]),
               let bundleId = root["bundle_id"] as? String,
               let version = root["version"] as? String,
               let minSdkVersion = root["min_sdk_version"] as? String,
@@ -184,8 +185,8 @@ public struct GlassRuntimeResourceBundle: Sendable, Equatable {
         let maxSdkVersion = root["max_sdk_version"] as? String
         let channelRaw = (root["channel"] as? String)?.lowercased() ?? "stable"
         let channel = GlassRolloutChannel(rawValue: channelRaw) ?? .stable
-        let rolloutPercent = UInt8(clamping: (root["rollout_percent"] as? NSNumber)?.intValue ?? 100)
-        let publishedAt = (root["published_at_epoch_s"] as? NSNumber)?.uint64Value ?? 0
+        let rolloutPercent = UInt8(clamping: asRealNumber(root["rollout_percent"])?.intValue ?? 100)
+        let publishedAt = asRealNumber(root["published_at_epoch_s"])?.uint64Value ?? 0
         let signatureAlg = root["signature_alg"] as? String ?? "none"
         let signature = root["signature"] as? String ?? ""
         let accentDefault = root["accent_default"] as? String
@@ -250,15 +251,27 @@ public struct GlassRuntimeResourceBundle: Sendable, Equatable {
         return nil
     }
 
+    private static func asRealNumber(_ raw: Any?) -> NSNumber? {
+        guard let num = raw as? NSNumber, CFGetTypeID(num) != CFBooleanGetTypeID() else {
+            return nil
+        }
+        return num
+    }
+
     private static func parseDoubleDict(_ raw: Any?) -> [String: Double]? {
         guard let raw, !(raw is NSNull) else { return [:] }
-        if let dict = raw as? [String: NSNumber] {
-            return dict.mapValues(\.doubleValue)
+        if let dict = raw as? [String: Any] {
+            var out: [String: Double] = [:]
+            for (k, rawV) in dict {
+                guard let v = asRealNumber(rawV)?.doubleValue, v.isFinite else { return nil }
+                out[k] = v
+            }
+            return out
         }
         if let pairs = raw as? [[Any]] {
             var out: [String: Double] = [:]
             for p in pairs {
-                guard p.count == 2, let k = p[0] as? String, let v = (p[1] as? NSNumber)?.doubleValue, v.isFinite else { return nil }
+                guard p.count == 2, let k = p[0] as? String, let v = asRealNumber(p[1])?.doubleValue, v.isFinite else { return nil }
                 out[k] = v
             }
             return out
