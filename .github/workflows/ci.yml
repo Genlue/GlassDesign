@@ -19,14 +19,15 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: 安装 Node.js 22
-        uses: actions/setup-node@v4
+      - name: 安装 Node.js 24
+        uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version: "24"
+          package-manager-cache: false
 
       - name: 生成并校验跨平台令牌、光学参数、玻璃贴图与 CSS
         shell: bash
