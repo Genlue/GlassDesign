@@ -41,6 +41,11 @@ pub fn AppearancePage() -> impl IntoView {
                 </div>
 
                 <div class="l-stack l-stack--3">
+                    <SectionTitle>"运行时视觉资源（Runtime Resources）"</SectionTitle>
+                    <RuntimeResourcesSetting/>
+                </div>
+
+                <div class="l-stack l-stack--3">
                     <SectionTitle>"颜色"</SectionTitle>
                     <Card>
                         <div class="l-pad l-stack l-stack--6">

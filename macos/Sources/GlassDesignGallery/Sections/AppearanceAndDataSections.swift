@@ -32,6 +32,8 @@ struct AppearanceSectionView: View {
                 }
             }
 
+            GlassRuntimeResourcesSetting()
+
             GlassSection(localized("动态强调色引擎 (WCAG Contrast)", "Dynamic Accent Palette Engine (WCAG Contrast)", locale: locale)) {
                 VStack(alignment: .leading, spacing: GlassSpacing.s5) {
                     GlassColorSwatches(selectedHex: $bindableTheme.accentHex)

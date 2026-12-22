@@ -26,6 +26,7 @@ import com.glassdesign.components.GlassDataTable
 import com.glassdesign.components.GlassDropZone
 import com.glassdesign.components.GlassEffectsSetting
 import com.glassdesign.components.GlassFilePicker
+import com.glassdesign.components.GlassRuntimeResourcesSetting
 import com.glassdesign.components.GlassList
 import com.glassdesign.components.GlassLyricView
 import com.glassdesign.components.GlassMediaTile
@@ -97,6 +98,10 @@ fun AppearanceScreen(
             )
             GlassBadge(label = "Resolved Tier: ${GlassTheme.resolvedTier.name}")
         }
+
+        GlassRuntimeResourcesSetting(
+            title = tr("运行时视觉资源（Runtime Resources）", "Runtime Visual Resources", locale),
+        )
 
         GlassSectionTitle(tr("强调色盘与 HSV 取色器", "Accent Presets & Color Picker", locale))
         GlassCard {
