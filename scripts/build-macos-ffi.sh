@@ -105,7 +105,7 @@ for target in "${TARGETS[@]}"; do
   cargo build \
     --manifest-path "$ROOT/Cargo.toml" \
     -p glass-ffi \
-    "${CARGO_PROFILE_ARGS[@]}" \
+    ${CARGO_PROFILE_ARGS[@]+"${CARGO_PROFILE_ARGS[@]}"} \
     --target "$target"
 done
 
