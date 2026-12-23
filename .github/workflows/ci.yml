@@ -139,6 +139,8 @@ jobs:
     # macOS 26.7.3 x64 + 默认 Xcode 26.6（macOS 26.5 SDK），与 macos-latest 工具链一致；
     # arm64 公共池排队超 15 分钟会被平台取消，故走有容量的 macos-26-intel 池（build 脚本支持 x86_64 --host-only）
     runs-on: macos-26-intel
+    env:
+      CARGO_HTTP_MULTIPLEXING: "false"
 
     steps:
       - uses: actions/checkout@v6

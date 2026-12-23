@@ -6,6 +6,11 @@ import GlassCore
 
 @MainActor
 final class GlassViewSmokeTests: XCTestCase {
+    /// Keep mounted windows alive for the test process lifetime: closing/nil-ing a borderless
+    /// `defer: true` NSWindow inside a test scope leaves over-released AppKit/SwiftUI internals in
+    /// the outer autorelease pool that XCTMemoryChecker then releases (SIGSEGV in objc_release).
+    private static var mountedWindows: [NSWindow] = []
+
     private func ensureAppKitReady() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
@@ -39,12 +44,12 @@ final class GlassViewSmokeTests: XCTestCase {
                 backing: .buffered,
                 defer: true
             )
+            window.isReleasedWhenClosed = false
             window.contentView = hosting
+            Self.mountedWindows.append(window)
             hosting.layoutSubtreeIfNeeded()
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             hosting.layoutSubtreeIfNeeded()
-            window.contentView = nil
-            window.close()
         } else {
             hosting.layoutSubtreeIfNeeded()
             RunLoop.current.run(until: Date().addingTimeInterval(0.03))
@@ -513,7 +518,9 @@ final class GlassViewSmokeTests: XCTestCase {
             backing: .buffered,
             defer: true
         )
+        window.isReleasedWhenClosed = false
         window.contentView = hosting
+        Self.mountedWindows.append(window)
         hosting.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         hosting.layoutSubtreeIfNeeded()
@@ -525,9 +532,6 @@ final class GlassViewSmokeTests: XCTestCase {
         XCTAssertNil(resources.resolveCustomIcon("brand_spark_root"))
         RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         XCTAssertEqual(theme.accentHex, originalAccent)
-
-        window.contentView = nil
-        window.close()
     }
 
     func testUnrootedEnvironmentFallbackDoesNotCrash() {

@@ -527,7 +527,7 @@ final class GlassResourceGoldenTests: XCTestCase {
         XCTAssertTrue(exported.contains("last_manifest_generated_at"))
 
         // Fresh instance with same key restores verified active AND previous after adding trusted key.
-        let restored = GlassResourceManager(sdkVersion: "0.15.16", persistenceKey: key)
+        let restored = GlassResourceManager(sdkVersion: "0.15.16", installId: "persist-install", persistenceKey: key)
         XCTAssertNil(restored.activeVersion) // not trusted before key registration
         XCTAssertTrue(restored.addTrustedEd25519Key(keyId: "test-key", publicKeyData: pubData))
         XCTAssertEqual(restored.activeVersion, "1.1.0")
@@ -916,7 +916,7 @@ final class GlassResourceGoldenTests: XCTestCase {
         )
         XCTAssertTrue(mgr.addTrustedEd25519Key(keyId: "key-a", publicKeyData: privA.publicKey.rawRepresentation))
         XCTAssertTrue(mgr.importStateJSON(#"{"last_manifest_generated_at":5000}"#))
-        let activeBundle = try makeEd25519Bundle(version: "1.2.3", publishedAt: 10_000, accent: "#123456", privateKey: privA)
+        let activeBundle = try makeEd25519Bundle(version: "1.2.3", publishedAt: 10_000, accent: "#123456", privateKey: privA, keyId: "key-a")
         XCTAssertTrue(mgr.activateBundle(activeBundle, nowEpochSeconds: fixedNow).ok)
         XCTAssertEqual(mgr.highWaterVersion, "1.2.3")
 
