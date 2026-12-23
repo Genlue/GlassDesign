@@ -367,7 +367,7 @@ jobs:
       - name: 启动模拟器（优先 KVM，失败自动回退 TCG 软加速）并运行 AGSL 测试与拉取截图
         shell: bash
         run: |
-          set -u
+          set +e +o pipefail +u
           mkdir -p "$ANDROID_SHOT_DIR"
           EMU_BIN="$ANDROID_HOME/emulator/emulator"
           ADB="$ANDROID_HOME/platform-tools/adb"
@@ -425,7 +425,9 @@ jobs:
           echo "connectedDebugAndroidTest exit=$TEST_RC"
 
           PULL_FAIL=0
-          EXT_DIR=$("$ADB" -s emulator-5554 shell "ls -d /sdcard/Android/data/com.glassdesign*/files/appleglass-snapshots 2>/dev/null" | head -1 | tr -d '\r\n')
+          RAW_DIRS=$("$ADB" -s emulator-5554 shell "ls -d /sdcard/Android/data/com.glassdesign*/files/appleglass-snapshots 2>/dev/null" || true)
+          IFS=$'\n' read -r EXT_DIR _ <<< "$RAW_DIRS"
+          EXT_DIR=$(printf '%s' "$EXT_DIR" | tr -d '\r')
           echo "External snapshot dir on device: $EXT_DIR"
           for f in android-appleglass-light.png android-appleglass-dark.png android-appleglass-transparency.png android-droplet-shapes.png; do
             rm -f "$ANDROID_SHOT_DIR/$f"
