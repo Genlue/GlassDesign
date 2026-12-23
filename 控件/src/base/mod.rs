@@ -9,6 +9,7 @@ pub mod overlay;
 pub mod resources;
 pub mod scroll_guard;
 pub mod scrollbar;
+pub mod svg_lens;
 pub mod theme;
 pub mod types;
 pub mod virtual_window;

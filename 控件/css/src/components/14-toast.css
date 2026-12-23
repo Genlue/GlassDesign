@@ -58,8 +58,8 @@
       rgb(255 255 255 / 0) 68%
     );
   --gd-c0: 0.78;
-  --gd-m1: -0.80;
-  --gd-dm: 0.52;
+  --gd-m1: -1.2;
+  --gd-dm: 1.12;
   background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.16)) * 100%), transparent);
   backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 0.35)))
     saturate(calc(var(--lg-vibrancy) * 100%));
@@ -74,9 +74,9 @@
 }
 
 [data-theme="dark"] .c-toast {
-  --gd-c0: 0.80;
-  --gd-m1: -0.80;
-  --gd-dm: 0.52;
+  --gd-c0: 0.8;
+  --gd-m1: -1;
+  --gd-dm: 0.8;
 }
 
 /* 两侧本色乘性压暗（替代旧盒外纯黑线） */

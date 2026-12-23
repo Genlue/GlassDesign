@@ -1005,10 +1005,10 @@ async function measureTransparencyCurve(cdp, theme) {
         void root.offsetHeight;
         for (const kind of Object.keys(targets)) {
           const el = targets[kind];
-          const selfBg = getComputedStyle(el).backgroundColor;
-          const beforeBg = getComputedStyle(el, '::before').backgroundColor;
-          raw[kind].self.push(colorAlpha(selfBg));
-          raw[kind].before.push(colorAlpha(beforeBg));
+          const veilRaw = getComputedStyle(el).getPropertyValue('--gd-veil-a');
+          const veilVal = parseFloat(veilRaw);
+          raw[kind].self.push(Number.isFinite(veilVal) ? veilVal : null);
+          raw[kind].before.push(null);
           raw[kind].vars.push(getComputedStyle(el).getPropertyValue('--gd-coating').trim());
         }
       }
@@ -1733,6 +1733,31 @@ async function main() {
       addCheck(circleName, c.ok, c);
     } catch (e) {
       addCheck(circleName, false, e.message);
+    }
+
+    // 新增第 45 项（仅新增本项，不改动其余 44 项任何逻辑）
+    const lensCoatName = '镜片外涂层不遮挡高光/暗线：正常 SVG 镜片模式下 .g-glass-surface 本体、.c-capsule::before 与可见 .c-menu（若存在）的 background-color alpha 为 0，且可见 .c-menu backdrop-filter 含 url(';
+    try {
+      const lc = await cdp.evaluate(`(() => {
+        ${JS_HELPERS}
+        const canvas = document.createElement('canvas'); canvas.width = 1; canvas.height = 1;
+        const ctx = canvas.getContext('2d');
+        const alphaOf = (cssColor) => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = 'rgba(0,0,0,0)'; ctx.fillStyle = cssColor; ctx.fillRect(0, 0, 1, 1);
+          return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+        };
+        const gs = Array.from(document.querySelectorAll('.g-glass-surface[data-gd-lens-mounted="true"]')).filter(isVis);
+        const caps = Array.from(document.querySelectorAll('.c-capsule[data-gd-lens-mounted="true"]')).filter(isVis);
+        const menus = Array.from(document.querySelectorAll('.c-menu')).filter(isVis);
+        const gsBad = gs.filter((el) => alphaOf(getComputedStyle(el).backgroundColor) > 0.001).map((el) => el.getAttribute('data-glass-kind'));
+        const capBad = caps.filter((el) => alphaOf(getComputedStyle(el, '::before').backgroundColor) > 0.001).length;
+        const menuBad = menus.filter((m) => alphaOf(getComputedStyle(m).backgroundColor) > 0.001 || !String(getComputedStyle(m).backdropFilter || '').includes('url(')).length;
+        return { ok: gs.length > 0 && caps.length > 0 && gsBad.length === 0 && capBad === 0 && menuBad === 0, gsCount: gs.length, gsBad, capCount: caps.length, capBad, menuCount: menus.length, menuBad };
+      })()`);
+      addCheck(lensCoatName, lc.ok, lc);
+    } catch (e) {
+      addCheck(lensCoatName, false, e.message);
     }
 
     const edgeName = '上下贯穿与无夹心：底槽与顶栏绝对悬浮、.l-stage 顶底贯穿 .l-main 且无手工重复顶距';

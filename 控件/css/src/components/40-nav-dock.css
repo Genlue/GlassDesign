@@ -63,9 +63,9 @@
       rgb(255 255 255 / calc(0.20 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
       rgb(255 255 255 / 0) 100%
     );
-  --gd-c0: 0.60;
-  --gd-m1: -0.86;
-  --gd-dm: 0.62;
+  --gd-c0: 0.52;
+  --gd-m1: -0.93;
+  --gd-dm: 0.84;
   background-color: color-mix(
     in srgb,
     var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.18)) * 100%),
@@ -84,9 +84,9 @@
 }
 
 [data-theme="dark"] .c-dock__pill {
-  --gd-c0: 0.64;
-  --gd-m1: -0.88;
-  --gd-dm: 0.64;
+  --gd-c0: 0.58;
+  --gd-m1: -0.94;
+  --gd-dm: 0.74;
 }
 
 /* 两侧本色乘性压暗（替代旧盒外纯黑线） */

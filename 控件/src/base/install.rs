@@ -83,6 +83,8 @@ pub fn install_with(cfg: InstallConfig) -> InstallReport {
     }
 
     crate::base::scroll_guard::install(&doc);
+    // 全局 DeskCanvas 镜片挂载器：MutationObserver 接管右键菜单 / Select 下拉 / Toast / Popover 等 Portal 动态节点
+    crate::base::svg_lens::install_global_lens();
 
     if cfg.styles && doc.get_element_by_id("gd-styles").is_none() && !STYLES.is_empty() {
         if let Ok(style) = doc.create_element("style") {

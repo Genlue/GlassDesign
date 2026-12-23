@@ -236,57 +236,30 @@ function dcHighlightBias(coverage, bias) {
   return coverage / Math.max(1 + bias * (1 - coverage), 0.000001);
 }
 
-// 与控件/src/base/droplet.rs 完全一致的纤细高光/柔和侧弧常数与公式（用于静态固定尺寸档）
-const HL_AA = 0.85;
-const HL_DIRECT_H = 1.8;
-const HL_DIFFUSE_H = 4.0;
-const HL_EDGE_OFFSET = 0.72;
-const HL_SPREAD = Math.cos((76 * Math.PI) / 180);
-const RIM_SCALE = 1.35;
-const SIDE_BAND_PX = 2.2;
-const SIDE_STRENGTH = 0.24;
-
-function roundedRectExact(px, py, w, h, rad) {
-  const hw = w / 2;
-  const hh = h / 2;
-  const r = Math.min(Math.max(rad, 0), hw, hh);
-  const lx = px;
-  const ly = py;
-  const qx = Math.abs(lx) - (hw - r);
-  const qy = Math.abs(ly) - (hh - r);
-  const ox = Math.max(qx, 0);
-  const oy = Math.max(qy, 0);
-  const sd = Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;
-  let nx;
-  let ny;
-  if (qx > 0 && qy > 0) {
-    const len = Math.hypot(qx, qy) || 1;
-    nx = Math.sign(lx) * qx / len;
-    ny = Math.sign(ly) * qy / len;
-  } else if (qx > qy) {
-    nx = Math.sign(lx);
-    ny = 0;
-  } else {
-    nx = 0;
-    ny = Math.sign(ly);
-  }
-  return [sd, nx, ny];
-}
-
+// 与控件/src/base/droplet.rs `compute_desk_maps` 一致的 DeskCanvas 原版静态贴图（用于固定尺寸静态 filter）
 export function deskCanvasLensMaps(shape, mw, mh, cfg = {}) {
   const base = resolveGlassShape(shape);
   const droplet = cfg.droplet === true;
-  const lensHeight = Number.isFinite(cfg.lensHeight) ? cfg.lensHeight : 1;
   const refraction = Number.isFinite(cfg.refraction) ? cfg.refraction : 1;
-  const innerH = 12.5 * lensHeight;
+  const innerH = 12.5;
   const innerA = -25 * refraction;
   const maxInner = Math.max(0.01, -innerA);
   const scaleIn = 2 * maxInner;
+  const dark = cfg.dark === true;
+  const keyThreshold = dark ? Math.cos(1.3089969389957472) : Math.cos(1.8500490071139892);
 
   const dmapIn = new Uint8ClampedArray(mw * mh * 4);
-  const sideFactor = new Uint8ClampedArray(mw * mh * 4);
+  const keyMap = new Uint8ClampedArray(mw * mh * 4);
   const hlMap = new Uint8ClampedArray(mw * mh * 4);
   const rimMap = new Uint8ClampedArray(mw * mh * 4);
+  const covMap = new Uint8ClampedArray(mw * mh * 4);
+
+  const stripP = (depth, h, curv, aa) => {
+    const u = optClamp01(depth / h);
+    const prof = (1 - curv) + curv * (1 - u) * (1 - u);
+    return prof * optClamp01(depth / aa + 0.5) * optClamp01((h - depth) / aa + 0.5);
+  };
+  const biasF = (cov, b) => cov / Math.max(1 + b * (1 - cov), 1e-6);
 
   for (let y = 0; y < mh; y++) {
     for (let x = 0; x < mw; x++) {
@@ -298,61 +271,50 @@ export function deskCanvasLensMaps(shape, mw, mh, cfg = {}) {
       if (droplet) {
         [sd, nx, ny] = dropletField(px, py, base.w, base.h);
       } else {
-        [sd, nx, ny] = roundedRectExact(px, py, base.w, base.h, base.radius);
+        const r = Math.min(base.radius, base.hw, base.hh);
+        const qx = Math.abs(px) - (base.hw - r);
+        const qy = Math.abs(py) - (base.hh - r);
+        sd = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+        if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy) || 1; nx = Math.sign(px) * qx / l; ny = Math.sign(py) * qy / l; }
+        else if (qx > qy) { nx = Math.sign(px); ny = 0; } else { nx = 0; ny = Math.sign(py); }
       }
       const depth = -sd;
+      const i = (y * mw + x) * 4;
 
       const u = optClamp01(depth / innerH);
       const innerDisp = innerA * (1 - Math.sqrt(Math.max(0, u * (2 - u))));
-      const i = (y * mw + x) * 4;
-      dmapIn[i] = Math.round(127.5 * (1 + (nx * innerDisp) / maxInner));
-      dmapIn[i + 1] = Math.round(127.5 * (1 + (ny * innerDisp) / maxInner));
-      dmapIn[i + 2] = 255;
-      dmapIn[i + 3] = 255;
+      dmapIn[i] = Math.round(127.5 * (1 + nx * innerDisp / maxInner));
+      dmapIn[i + 1] = Math.round(127.5 * (1 + ny * innerDisp / maxInner));
+      dmapIn[i + 2] = 255; dmapIn[i + 3] = 255;
 
-      const ts = optClamp01(depth / SIDE_BAND_PX);
-      const band = (1 - ts) * (1 - ts);
-      const key = depth > -0.2 ? band * sstep(0.15, 0.75, Math.abs(nx)) * (1 - sstep(0.35, 0.8, Math.abs(ny))) : 0;
-      const factor = Math.round((1 - SIDE_STRENGTH * key) * 255);
-      sideFactor[i] = factor;
-      sideFactor[i + 1] = factor;
-      sideFactor[i + 2] = factor;
-      sideFactor[i + 3] = 255;
-
-      const dHl = depth - HL_EDGE_OFFSET;
-      let direct = 0;
-      if (dHl >= -HL_AA && dHl <= HL_DIRECT_H + HL_AA) {
-        const ud = optClamp01(dHl / HL_DIRECT_H);
-        const prof = 0.25 + 0.75 * (1 - ud) * (1 - ud);
-        const win = optClamp01(dHl / HL_AA + 0.5) * optClamp01((HL_DIRECT_H - dHl) / HL_AA + 0.5);
-        direct = prof * win;
+      let key = 0;
+      if (sd >= -1.85) {
+        const aa = Math.max(Math.abs(nx) + Math.abs(ny), 0.0001);
+        const cov = optClamp01(0.5 - depth / aa);
+        const strip = (1 - cov) * optClamp01((0.8533333333 - depth) / aa + 0.5);
+        key = optClamp01(biasF(strip * sstep(keyThreshold, 1, nx), 0.5) + biasF(strip * sstep(keyThreshold, 1, -nx), 0.5));
       }
-      let diffuse = 0;
-      if (dHl >= -HL_AA && dHl <= HL_DIFFUSE_H + HL_AA) {
-        const uf = optClamp01(dHl / HL_DIFFUSE_H);
-        const prof = (1 - uf) * (1 - uf);
-        const win = optClamp01(dHl / HL_AA + 0.5) * optClamp01((HL_DIFFUSE_H - dHl) / HL_AA + 0.5);
-        diffuse = prof * win;
+      keyMap[i] = keyMap[i + 1] = keyMap[i + 2] = Math.round(key * 255); keyMap[i + 3] = 255;
+
+      let specM = 0;
+      if (depth < 9) {
+        const aa = Math.max(Math.abs(nx) + Math.abs(ny), 0.0001);
+        const align = -ny;
+        const direct = stripP(depth, 2, 0.75, aa);
+        const diff = stripP(depth, 12, 1.0, aa);
+        const sp = 0.17364817766693033, dsp = 0.6156614753256583;
+        specM = Math.min(0.51, direct * sstep(sp, 1, align) + direct * sstep(sp, 1, -align)
+          + biasF(diff * sstep(dsp, 1, align), 11.333333333333334) + biasF(diff * sstep(dsp, 1, -align), 11.333333333333334));
       }
-      const angTop = sstep(HL_SPREAD, 1, -ny);
-      const angBot = sstep(HL_SPREAD, 1, ny);
-      const dirSum = direct * (angTop + angBot);
-      const diffSum = diffuse * (angTop + angBot);
-      const vibAlpha = Math.min(0.55, Math.max(0, 0.78 * dirSum + Math.min(0.14, 0.28 * diffSum)));
-      const dc = Math.min(dirSum, 1);
-      const rimAlpha = Math.min(0.38, RIM_SCALE * (dc * dc * 0.55 + Math.pow(dc, 4) * 0.2));
+      const ma = Math.min(specM, 1);
+      const rim = (ma * ma * 0.55 + Math.pow(ma, 4) * 0.2) * 1.2;
+      hlMap[i] = hlMap[i + 1] = hlMap[i + 2] = 255; hlMap[i + 3] = Math.round(ma * 255);
+      rimMap[i] = rimMap[i + 1] = rimMap[i + 2] = Math.round(Math.min(1, rim) * 255); rimMap[i + 3] = 255;
 
-      hlMap[i] = 255;
-      hlMap[i + 1] = 255;
-      hlMap[i + 2] = 255;
-      hlMap[i + 3] = Math.round(vibAlpha * 255);
-
-      rimMap[i] = 255;
-      rimMap[i + 1] = 255;
-      rimMap[i + 2] = 255;
-      rimMap[i + 3] = Math.round(rimAlpha * 255);
+      const aad = Math.max(Math.abs(nx) + Math.abs(ny), 0.0001);
+      covMap[i] = covMap[i + 1] = covMap[i + 2] = 255;
+      covMap[i + 3] = Math.round(optClamp01(0.5 - sd / aad) * 255);
     }
   }
-
-  return { dmapIn, sideFactor, hlMap, rimMap, scaleIn };
+  return { dmapIn, keyMap, hlMap, rimMap, covMap, scaleIn };
 }

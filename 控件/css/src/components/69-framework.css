@@ -29,7 +29,8 @@
   .c-menu,
   .c-glass-sheet,
   .c-toast,
-  .c-dock__pill
+  .c-dock__pill,
+  .c-combobox__panel
 ) {
   --gd-veil-a: calc(
     var(--gd-c0, 0.14) +
@@ -77,51 +78,51 @@
 
 /* 8 个 kind 专属曲线参数、模糊与圆角：Light 数值写在此处，Dark 在下方 [data-theme="dark"] 覆写 */
 .g-glass-surface[data-glass-kind="chrome"] {
-  --gd-c0: 0.68;
-  --gd-m1: -0.88;
-  --gd-dm: 0.60;
+  --gd-c0: 0.48;
+  --gd-m1: -0.86;
+  --gd-dm: 0.78;
   --gd-blur: var(--m-chrome-blur);
   border-radius: var(--gd-surface-r, var(--r-md));
   corner-shape: round;
 }
 .g-glass-surface[data-glass-kind="panel"] {
-  --gd-c0: 0.80;
-  --gd-m1: -0.76;
-  --gd-dm: 0.52;
+  --gd-c0: 0.78;
+  --gd-m1: -1.2;
+  --gd-dm: 1.2;
   --gd-blur: var(--m-panel-blur);
   border-radius: var(--gd-surface-r, var(--r-lg));
   corner-shape: round;
 }
 .g-glass-surface[data-glass-kind="capsule"] {
-  --gd-c0: 0.52;
-  --gd-m1: -0.76;
-  --gd-dm: 0.54;
+  --gd-c0: 0.55;
+  --gd-m1: -0.98;
+  --gd-dm: 0.88;
   --gd-blur: var(--m-popover-blur);
   border-radius: var(--r-pill);
   corner-shape: round;
   clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
 }
 .g-glass-surface[data-glass-kind="dock"] {
-  --gd-c0: 0.60;
-  --gd-m1: -0.86;
-  --gd-dm: 0.62;
+  --gd-c0: 0.52;
+  --gd-m1: -0.93;
+  --gd-dm: 0.84;
   --gd-blur: var(--m-dock-blur);
   border-radius: var(--r-pill);
   corner-shape: round;
   clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
 }
 .g-glass-surface[data-glass-kind="menu"] {
-  --gd-c0: 0.86;
-  --gd-m1: -0.60;
-  --gd-dm: 0.32;
+  --gd-c0: 0.72;
+  --gd-m1: -1.03;
+  --gd-dm: 1.02;
   --gd-blur: var(--m-popover-blur);
   border-radius: var(--gd-surface-r, var(--r-md));
   corner-shape: round;
 }
 .g-glass-surface[data-glass-kind="sheet"] {
-  --gd-c0: 0.90;
-  --gd-m1: -0.56;
-  --gd-dm: 0.24;
+  --gd-c0: 0.84;
+  --gd-m1: -1.28;
+  --gd-dm: 1.26;
   --gd-blur: var(--m-sheet-blur);
   border-radius: var(--gd-surface-r, var(--r-xl));
   corner-shape: round;
@@ -129,17 +130,17 @@
 }
 .g-glass-surface[data-glass-kind="toast"] {
   --gd-c0: 0.78;
-  --gd-m1: -0.80;
-  --gd-dm: 0.52;
+  --gd-m1: -1.2;
+  --gd-dm: 1.12;
   --gd-blur: var(--m-popover-blur);
   border-radius: var(--r-pill);
   corner-shape: round;
   clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
 }
 .g-glass-surface[data-glass-kind="thumb"] {
-  --gd-c0: 0.48;
-  --gd-m1: -0.68;
-  --gd-dm: 0.46;
+  --gd-c0: 0.45;
+  --gd-m1: -0.8;
+  --gd-dm: 0.72;
   --gd-blur: var(--m-panel-blur);
   border-radius: var(--r-pill);
   corner-shape: round;
@@ -147,14 +148,14 @@
 }
 
 /* Dark 模式 8 档曲线端点 */
-[data-theme="dark"] .g-glass-surface[data-glass-kind="chrome"] { --gd-c0: 0.72; --gd-m1: -0.88; --gd-dm: 0.60; }
-[data-theme="dark"] .g-glass-surface[data-glass-kind="panel"] { --gd-c0: 0.82; --gd-m1: -0.72; --gd-dm: 0.48; }
-[data-theme="dark"] .g-glass-surface[data-glass-kind="capsule"] { --gd-c0: 0.58; --gd-m1: -0.84; --gd-dm: 0.62; }
-[data-theme="dark"] .g-glass-surface[data-glass-kind="dock"] { --gd-c0: 0.64; --gd-m1: -0.88; --gd-dm: 0.64; }
-[data-theme="dark"] .g-glass-surface[data-glass-kind="menu"] { --gd-c0: 0.88; --gd-m1: -0.60; --gd-dm: 0.32; }
-[data-theme="dark"] .g-glass-surface[data-glass-kind="sheet"] { --gd-c0: 0.90; --gd-m1: -0.52; --gd-dm: 0.24; }
-[data-theme="dark"] .g-glass-surface[data-glass-kind="toast"] { --gd-c0: 0.80; --gd-m1: -0.80; --gd-dm: 0.52; }
-[data-theme="dark"] .g-glass-surface[data-glass-kind="thumb"] { --gd-c0: 0.54; --gd-m1: -0.72; --gd-dm: 0.46; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="chrome"] { --gd-c0: 0.52; --gd-m1: -0.83; --gd-dm: 0.64; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="panel"] { --gd-c0: 0.82; --gd-m1: -1.02; --gd-dm: 0.88; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="capsule"] { --gd-c0: 0.56; --gd-m1: -0.9; --gd-dm: 0.7; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="dock"] { --gd-c0: 0.58; --gd-m1: -0.94; --gd-dm: 0.74; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="menu"] { --gd-c0: 0.78; --gd-m1: -0.96; --gd-dm: 0.86; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="sheet"] { --gd-c0: 0.86; --gd-m1: -1.08; --gd-dm: 0.92; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="toast"] { --gd-c0: 0.8; --gd-m1: -1.0; --gd-dm: 0.8; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="thumb"] { --gd-c0: 0.5; --gd-m1: -0.8; --gd-dm: 0.62; }
 
 /* 深色模式外投影略重（不打内圈假灰蓝侧暗，两侧压暗归 DeskCanvas 滤镜） */
 [data-theme="dark"] .g-glass-surface {
@@ -1185,4 +1186,56 @@
 /* Secondary helper label on glass accessory keeps >= 4.5:1 contrast in light & dark themes */
 .fw-mini-accessory .fw-sub-secondary {
   color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   DeskCanvas 原版镜片统一挂载规则（由 svg_lens.rs 打 data-gd-lens-mounted="true"）
+   正常 SVG 镜片模式下 CSS 表面完全透明（透明涂层在 filter 内部 FaceGrade 后、暗弧与高光前混合），
+   不在 backdrop-filter 输出上盖任何半透漆或 inset 亮线；blur / solid 模式走下方原 CSS 曲线涂层兜底。
+   ========================================================================== */
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .c-topveil {
+  /* 顶栏模糊/染纱若夹在胶囊与内容之间，胶囊会采到已模糊底而「一坨」；正常镜片模式下移除它，直接采贯穿内容 */
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .l-app .l-main {
+  /* .l-main 实色底（如 #1e1e20）会挡住壁纸，让镜片折射不到底层彩色内容 */
+  background: transparent;
+}
+
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"] {
+  background-color: transparent;
+  background-image: none;
+  box-shadow: 0 10px 26px -14px rgb(0 0 0 / calc(0.24 * var(--shadow-k, 1)));
+  corner-shape: round;
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:is(
+  .g-glass-surface, .c-menu, .c-combobox__panel, .c-popover, .c-glass-sheet,
+  .c-glass-panel, .c-glass-chrome, .c-toast, .c-dock__pill
+) {
+  backdrop-filter: var(--gd-lens-filter, blur(6px));
+  -webkit-backdrop-filter: var(--gd-lens-filter, blur(6px));
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].c-capsule {
+  box-shadow: 0 6px 20px -8px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].c-capsule::before {
+  backdrop-filter: var(--gd-lens-filter, blur(6px));
+  -webkit-backdrop-filter: var(--gd-lens-filter, blur(6px));
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  border-radius: 0;
+  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].c-capsule::after {
+  opacity: 0 !important;
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:not(.c-capsule)::before {
+  /* 隐藏旧 ::before 外黑线/乘性压暗层，不在滤镜输出上叠旧层 */
+  opacity: 0 !important;
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"] .c-menu__arrow {
+  display: none;
 }

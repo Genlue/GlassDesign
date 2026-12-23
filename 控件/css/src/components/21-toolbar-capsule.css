@@ -112,9 +112,9 @@
   --ctl-gap: var(--s-2);
   --seg-pad: 0;
   /* 四段内切圆弧水滴曲线由共享 ResizeObserver 写入 --droplet-clip；首帧前回落标准胶囊圆角 */
-  --gd-c0: 0.52;
-  --gd-m1: -0.76;
-  --gd-dm: 0.54;
+  --gd-c0: 0.55;
+  --gd-m1: -0.98;
+  --gd-dm: 0.88;
   position: relative;
   z-index: 0;
   display: inline-flex;
@@ -131,9 +131,9 @@
 }
 
 [data-theme="dark"] .c-capsule {
-  --gd-c0: 0.58;
-  --gd-m1: -0.84;
-  --gd-dm: 0.62;
+  --gd-c0: 0.56;
+  --gd-m1: -0.9;
+  --gd-dm: 0.7;
 }
 
 /* 玻璃镜片本体（::before）：涂层消费 --gd-veil-a 曲线；SVG 档位走 DeskCanvas 锐利折射，Auto 走 CSS 模糊兜底 */

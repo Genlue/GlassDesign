@@ -80,48 +80,48 @@
 
 /* 经典材质场景的通透度分段曲线系数：c(t) = c0 + m1*t + dm*max(0, t-0.5) */
 .c-glass-chrome {
-  --gd-c0: 0.68;
-  --gd-m1: -0.88;
-  --gd-dm: 0.60;
+  --gd-c0: 0.48;
+  --gd-m1: -0.86;
+  --gd-dm: 0.78;
   --glass-w: 0.55;
   --glass-blur-k: 0.6;
   --glass-blur-base: var(--m-chrome-blur);
   --lg-rim-fade: 18px;
 }
 .c-glass-panel {
-  --gd-c0: 0.80;
-  --gd-m1: -0.76;
-  --gd-dm: 0.52;
+  --gd-c0: 0.78;
+  --gd-m1: -1.2;
+  --gd-dm: 1.2;
 }
 .c-menu {
-  --gd-c0: 0.86;
-  --gd-m1: -0.60;
-  --gd-dm: 0.32;
+  --gd-c0: 0.72;
+  --gd-m1: -1.03;
+  --gd-dm: 1.02;
 }
 .c-glass-sheet {
-  --gd-c0: 0.90;
-  --gd-m1: -0.56;
-  --gd-dm: 0.24;
+  --gd-c0: 0.84;
+  --gd-m1: -1.28;
+  --gd-dm: 1.26;
 }
 [data-theme="dark"] .c-glass-chrome {
-  --gd-c0: 0.72;
-  --gd-m1: -0.88;
-  --gd-dm: 0.60;
+  --gd-c0: 0.52;
+  --gd-m1: -0.83;
+  --gd-dm: 0.64;
 }
 [data-theme="dark"] .c-glass-panel {
   --gd-c0: 0.82;
-  --gd-m1: -0.72;
-  --gd-dm: 0.48;
+  --gd-m1: -1.02;
+  --gd-dm: 0.88;
 }
 [data-theme="dark"] .c-menu {
-  --gd-c0: 0.88;
-  --gd-m1: -0.60;
-  --gd-dm: 0.32;
+  --gd-c0: 0.78;
+  --gd-m1: -0.96;
+  --gd-dm: 0.86;
 }
 [data-theme="dark"] .c-glass-sheet {
-  --gd-c0: 0.90;
-  --gd-m1: -0.52;
-  --gd-dm: 0.24;
+  --gd-c0: 0.86;
+  --gd-m1: -1.08;
+  --gd-dm: 0.92;
 }
 
 /* L4 sheet —— 最重，另外带一层外影 */
@@ -219,3 +219,15 @@
   background: color-mix(in srgb, var(--surface-sunken) 86%, transparent);
 }
 
+/* Combobox 下拉与菜单同曲线（SVG 镜片模式下透明，blur 模式消费 --gd-veil-a） */
+.c-combobox__panel {
+  --gd-c0: 0.72;
+  --gd-m1: -1.03;
+  --gd-dm: 1.02;
+  corner-shape: round;
+}
+[data-theme="dark"] .c-combobox__panel {
+  --gd-c0: 0.78;
+  --gd-m1: -0.96;
+  --gd-dm: 0.86;
+}

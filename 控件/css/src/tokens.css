@@ -1,3 +1,9 @@
+@property --gd-veil-a {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.1;
+}
+
 /* ==========================================================================
    Lumina · Design Tokens
    Golden Gate / Liquid Glass
