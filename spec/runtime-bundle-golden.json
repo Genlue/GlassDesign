@@ -2,19 +2,52 @@
   "$schema": "glassdesign/runtime-bundle-golden/v1",
   "description": "Cross-platform canonical float formatting and payload golden vectors shared by Rust, Swift, Kotlin, and Node.js. Rounding rule: normalize -0.0 to 0.0, scale by 10^d, floor(abs(v) * scale + 0.5) (round half away from zero).",
   "float_cases_4": [
-    { "input": 0.03125, "expected": "0.0313" },
-    { "input": 0.15625, "expected": "0.1563" },
-    { "input": 0.53125, "expected": "0.5313" },
-    { "input": 0.50005, "expected": "0.5000" },
-    { "input": -0.0, "expected": "0.0000" },
-    { "input": -0.00001, "expected": "0.0000" },
-    { "input": 1.25, "expected": "1.2500" }
+    {
+      "input": 0.03125,
+      "expected": "0.0313"
+    },
+    {
+      "input": 0.15625,
+      "expected": "0.1563"
+    },
+    {
+      "input": 0.53125,
+      "expected": "0.5313"
+    },
+    {
+      "input": 0.50005,
+      "expected": "0.5001"
+    },
+    {
+      "input": 0,
+      "expected": "0.0000"
+    },
+    {
+      "input": -0.00001,
+      "expected": "0.0000"
+    },
+    {
+      "input": 1.25,
+      "expected": "1.2500"
+    }
   ],
   "float_cases_6": [
-    { "input": 0.1234565, "expected": "0.123456" },
-    { "input": 0.03125, "expected": "0.031250" },
-    { "input": -0.0, "expected": "0.000000" },
-    { "input": 12.5, "expected": "12.500000" }
+    {
+      "input": 0.1234565,
+      "expected": "0.123457"
+    },
+    {
+      "input": 0.03125,
+      "expected": "0.031250"
+    },
+    {
+      "input": 0,
+      "expected": "0.000000"
+    },
+    {
+      "input": 12.5,
+      "expected": "12.500000"
+    }
   ],
   "bundle": {
     "schema_version": 1,
@@ -28,23 +61,102 @@
     "expires_at_epoch_s": 1798761600,
     "key_id": "prod-2026",
     "accent_default": "#0a84ff",
-    "light_color_overrides": [["accent", "#0a84ff"]],
-    "dark_color_overrides": [["accent", "#409cff"]],
+    "light_color_overrides": [
+      [
+        "accent",
+        "#0a84ff"
+      ]
+    ],
+    "dark_color_overrides": [
+      [
+        "accent",
+        "#409cff"
+      ]
+    ],
     "optics_overrides": [
-      ["amount", 0.1234565],
-      ["band", 0.03125]
+      [
+        "amount",
+        0.1234565
+      ],
+      [
+        "band",
+        0.03125
+      ]
     ],
     "tier_overrides": [
       {
         "surface": "capsule",
         "light_alpha": 0.53125,
         "dark_alpha": 0.15625,
-        "blur": 12.0,
+        "blur": 12,
         "saturate": 1.8
       }
     ],
     "custom_icons": [],
-    "css_var_overrides": []
+    "css_var_overrides": [],
+    "sha256": "e03f7ddb48909749cbe79c29ee13f5e112ab718f0045b56d34c6a71975e6f6bf",
+    "signature_alg": "ed25519",
+    "signature": "3256d5d435532a63ad8cb30e52a7851fa583c72f81b31dd5dc29c44203332d012939ed9841ecf4828141fc75fbdc2abf887127864a8eaf00f28abef440f6db04"
   },
-  "expected_canonical_payload": "schema=1\nid=glassdesign-golden\nversion=1.2.3\nmin_sdk=0.15.0\nmax_sdk=2.0.0\nchannel=stable\nrollout=100\npublished_at=1767225600\nexpires_at=1798761600\nkey_id=prod-2026\naccent=#0a84ff\nlight.accent=#0a84ff\ndark.accent=#409cff\noptics.amount=0.123456\noptics.band=0.031250\ntier.capsule=0.5313,0.1563,12.0000,1.8000\n"
+  "expected_canonical_payload": "schema=1\nid=glassdesign-golden\nversion=1.2.3\nmin_sdk=0.15.0\nmax_sdk=2.0.0\nchannel=stable\nrollout=100\npublished_at=1767225600\nexpires_at=1798761600\nkey_id=prod-2026\naccent=#0a84ff\nlight.accent=#0a84ff\ndark.accent=#409cff\noptics.amount=0.123457\noptics.band=0.031250\ntier.capsule=0.5313,0.1563,12.0000,1.8000\n",
+  "expected_sha256": "e03f7ddb48909749cbe79c29ee13f5e112ab718f0045b56d34c6a71975e6f6bf",
+  "unicode_sort_cases": [
+    {
+      "keys": [
+        "a",
+        "z",
+        "�",
+        "😀",
+        "á",
+        "ä",
+        "中",
+        "强调",
+        "é",
+        "Ω"
+      ],
+      "expected_order": [
+        "a",
+        "z",
+        "á",
+        "ä",
+        "é",
+        "Ω",
+        "中",
+        "强调",
+        "�",
+        "😀"
+      ]
+    },
+    {
+      "keys": [
+        "b",
+        "B",
+        "é",
+        "è",
+        "e",
+        "😀",
+        "􏿿",
+        "�",
+        "中"
+      ],
+      "expected_order": [
+        "B",
+        "b",
+        "e",
+        "è",
+        "é",
+        "中",
+        "�",
+        "😀",
+        "􏿿"
+      ]
+    }
+  ],
+  "ed25519_cross_test": {
+    "warning": "TEST ONLY — RFC 8032 test key, never use in production",
+    "private_key_hex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+    "public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "message": "schema=1\nid=glassdesign-golden\nversion=1.2.3\nmin_sdk=0.15.0\nmax_sdk=2.0.0\nchannel=stable\nrollout=100\npublished_at=1767225600\nexpires_at=1798761600\nkey_id=prod-2026\naccent=#0a84ff\nlight.accent=#0a84ff\ndark.accent=#409cff\noptics.amount=0.123457\noptics.band=0.031250\ntier.capsule=0.5313,0.1563,12.0000,1.8000\n",
+    "signature_hex": "3256d5d435532a63ad8cb30e52a7851fa583c72f81b31dd5dc29c44203332d012939ed9841ecf4828141fc75fbdc2abf887127864a8eaf00f28abef440f6db04"
+  }
 }

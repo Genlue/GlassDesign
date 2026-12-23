@@ -8,13 +8,14 @@
  *
  * Usage:
  *   node scripts/visual-regression.mjs --verify-self
- *   node scripts/visual-regression.mjs --baseline=tests/visual-baselines --actual=dist/visual-actual --threshold=0.005
+ *   node scripts/visual-regression.mjs --baseline=tests/visual-baselines --actual=dist/visual-actual --threshold=0.005 --channel-tolerance=4
  *   node scripts/visual-regression.mjs --update-baseline --actual=dist/visual-actual --baseline=tests/visual-baselines
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
 
 const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -222,7 +223,28 @@ function runSelfTest() {
     console.error("Visual regression self-test FAILED: interlaced PNG was not rejected");
     process.exit(1);
   }
-  console.log("[OK] Visual regression PNG decoder & pixel-diff self-test passed (1/64 pixel delta detected, interlace guard verified).");
+  // Verify channelTolerance parameterization is shared by diffImages and heatmap
+  const imgC = new Uint8Array(w * h * 4).fill(200);
+  imgC[0] = 210; // red channel delta = 10 on 1 pixel
+  const decC = decodePng(encodeSyntheticRgbaPng(w, h, imgC));
+  const tolLoose = diffImages(decA, decC, 20);
+  const tolStrict = diffImages(decA, decC, 4);
+  const heatLoose = decodePng(buildDiffHeatmapPng(decA, decC, 20));
+  const heatStrict = decodePng(buildDiffHeatmapPng(decA, decC, 4));
+  if (
+    tolLoose.mismatchedPixels !== 0 ||
+    tolStrict.mismatchedPixels !== 1 ||
+    heatLoose.rgba[0] === 255 ||
+    heatStrict.rgba[0] !== 255 ||
+    heatStrict.rgba[1] !== 45
+  ) {
+    console.error("Visual regression self-test FAILED: channelTolerance parameterization broken", {
+      tolLoose,
+      tolStrict,
+    });
+    process.exit(1);
+  }
+  console.log("[OK] Visual regression PNG decoder & pixel-diff self-test passed (1/64 pixel delta detected, interlace guard verified, channelTolerance verified).");
 }
 
 function parseArgs(argv) {
@@ -233,6 +255,7 @@ function parseArgs(argv) {
     actual: "dist/visual-actual",
     report: "dist/visual-regression-report.json",
     threshold: 0.005,
+    channelTolerance: 4,
   };
   for (const arg of argv) {
     if (arg === "--verify-self") args.verifySelf = true;
@@ -240,10 +263,19 @@ function parseArgs(argv) {
     else if (arg.startsWith("--baseline=")) args.baseline = arg.slice("--baseline=".length);
     else if (arg.startsWith("--actual=")) args.actual = arg.slice("--actual=".length);
     else if (arg.startsWith("--report=")) args.report = arg.slice("--report=".length);
+    else if (arg.startsWith("--channel-tolerance=")) {
+      const raw = arg.slice("--channel-tolerance=".length);
+      const parsed = Number(raw);
+      if (raw.trim() === "" || !Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 0 || parsed > 255) {
+        console.error(`ERROR: Invalid --channel-tolerance=${raw} (must be an integer in [0, 255])`);
+        process.exit(1);
+      }
+      args.channelTolerance = parsed;
+    }
     else if (arg.startsWith("--threshold=")) {
       const raw = arg.slice("--threshold=".length);
       const parsed = Number(raw);
-      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+      if (raw.trim() === "" || !Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
         console.error(`ERROR: Invalid --threshold=${raw} (must be a finite number in [0, 1])`);
         process.exit(1);
       }
@@ -267,7 +299,7 @@ function listPngFilesRecursive(dir, baseDir = dir) {
   return out.sort();
 }
 
-function buildDiffHeatmapPng(a, b, channelTolerance = 4) {
+export function buildDiffHeatmapPng(a, b, channelTolerance = 4) {
   const w = Math.min(a.width, b.width);
   const h = Math.min(a.height, b.height);
   const out = new Uint8Array(w * h * 4);
@@ -298,8 +330,8 @@ function buildDiffHeatmapPng(a, b, channelTolerance = 4) {
   return encodeSyntheticRgbaPng(w, h, out);
 }
 
-function main() {
-  const args = parseArgs(process.argv.slice(2));
+export function main(argv = process.argv.slice(2)) {
+  const args = parseArgs(argv);
   if (args.verifySelf) {
     runSelfTest();
     return;
@@ -312,6 +344,10 @@ function main() {
 
   const files = listPngFilesRecursive(args.actual);
   if (args.updateBaseline) {
+    if (files.length === 0) {
+      console.error(`ERROR: No PNG images found in ${args.actual}; refusing to update baseline with 0 images.`);
+      process.exit(1);
+    }
     for (const f of files) {
       const dst = path.join(args.baseline, f);
       fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -323,6 +359,10 @@ function main() {
 
   const baselineFiles = listPngFilesRecursive(args.baseline);
   const allFiles = [...new Set([...files, ...baselineFiles])].sort();
+  if (allFiles.length === 0) {
+    console.error(`ERROR: No baseline or actual PNG images found (baseline=${args.baseline}, actual=${args.actual}). Refusing to pass an empty visual gate.`);
+    process.exit(1);
+  }
   const diffDir = path.join(path.dirname(args.report), "visual-diffs");
   const results = [];
   let failed = 0;
@@ -341,7 +381,7 @@ function main() {
     }
     const baseImg = decodePng(fs.readFileSync(basePath));
     const actualImg = decodePng(fs.readFileSync(actualPath));
-    const stat = diffImages(baseImg, actualImg);
+    const stat = diffImages(baseImg, actualImg, args.channelTolerance);
     const pass = !stat.dimensionMismatch && stat.mismatchRatio <= args.threshold;
     let diffImage = null;
     if (!pass) {
@@ -349,21 +389,24 @@ function main() {
       if (!stat.dimensionMismatch) {
         const diffPath = path.join(diffDir, f);
         fs.mkdirSync(path.dirname(diffPath), { recursive: true });
-        fs.writeFileSync(diffPath, buildDiffHeatmapPng(baseImg, actualImg));
+        fs.writeFileSync(diffPath, buildDiffHeatmapPng(baseImg, actualImg, args.channelTolerance));
         diffImage = diffPath.replace(/\\/g, "/");
       }
     }
     results.push({ file: f, status: pass ? "pass" : "fail", diffImage, ...stat });
   }
 
+  const total = results.length;
   fs.mkdirSync(path.dirname(args.report), { recursive: true });
   fs.writeFileSync(
     args.report,
-    JSON.stringify({ threshold: args.threshold, total: results.length, failed, results }, null, 2) + "\n",
+    JSON.stringify({ threshold: args.threshold, channelTolerance: args.channelTolerance, total, failed, results }, null, 2) + "\n",
     "utf8"
   );
-  console.log(`[${failed === 0 ? "OK" : "FAIL"}] Visual regression checked ${results.length} image(s), ${failed} failed. Report: ${args.report}`);
-  if (failed > 0) process.exit(1);
+  console.log(`[${failed === 0 && total > 0 ? "OK" : "FAIL"}] Visual regression checked ${total} image(s), ${failed} failed (channelTolerance=${args.channelTolerance}). Report: ${args.report}`);
+  if (failed > 0 || total === 0) process.exit(1);
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

@@ -853,6 +853,392 @@ public func FfiConverterTypeFfiOverlayStack_lower(_ value: FfiOverlayStack) -> U
 
 
 
+public protocol FfiResourceManagerProtocol : AnyObject {
+    
+    func activateBundle(bundle: FfiRuntimeResourceBundle, hmacSecret: String?, nowEpochS: UInt64?, explicitUserApproval: Bool)  -> FfiActivationOutcome
+    
+    func activateJsonBundle(rawJson: String, hmacSecret: String?, nowEpochS: UInt64?, explicitUserApproval: Bool)  -> FfiActivationOutcome
+    
+    func activeVersion()  -> String?
+    
+    func addTrustedEd25519Key(keyId: String, publicKeyHex: String)  -> Bool
+    
+    func channel()  -> FfiRolloutChannel
+    
+    func clearQuarantine() 
+    
+    func clearTrustedKeys() 
+    
+    func consent()  -> FfiResourceConsent
+    
+    /**
+     * Disables remote updates and immediately clears active/previous overrides while keeping
+     * high-water marks and quarantine lists.
+     */
+    func disableAndClear() 
+    
+    func exportStateJson()  -> String
+    
+    func importStateJson(rawJson: String)  -> Bool
+    
+    func importStateJsonVerified(rawJson: String, nowEpochS: UInt64?)  -> Bool
+    
+    func isCircuitBreakerTripped()  -> Bool
+    
+    func isUsingEmbeddedFallback()  -> Bool
+    
+    func quarantinedVersions()  -> [String]
+    
+    func removeTrustedEd25519Key(keyId: String)  -> Bool
+    
+    func reportRenderFailure()  -> Bool
+    
+    func resetCircuitBreaker() 
+    
+    func resetToEmbedded() 
+    
+    func resolveCustomIcon(key: String)  -> String?
+    
+    func resolveIcon(key: String)  -> String?
+    
+    func resolveOptics(surface: FfiSurfaceKind)  -> FfiGlassOptics
+    
+    func resolveTier(surface: FfiSurfaceKind)  -> FfiGlassTierSpec
+    
+    func rollback()  -> FfiRollbackResult
+    
+    func setChannel(channel: FfiRolloutChannel) 
+    
+    func setConsent(consent: FfiResourceConsent) 
+    
+    func toCssOverrideStylesheet()  -> String
+    
+}
+
+open class FfiResourceManager:
+    FfiResourceManagerProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_glass_ffi_fn_clone_ffiresourcemanager(self.pointer, $0) }
+    }
+public convenience init(sdkVersion: String, consent: FfiResourceConsent, channel: FfiRolloutChannel, installId: String) {
+    let pointer =
+        try! rustCall() {
+    uniffi_glass_ffi_fn_constructor_ffiresourcemanager_new(
+        FfiConverterString.lower(sdkVersion),
+        FfiConverterTypeFfiResourceConsent.lower(consent),
+        FfiConverterTypeFfiRolloutChannel.lower(channel),
+        FfiConverterString.lower(installId),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_glass_ffi_fn_free_ffiresourcemanager(pointer, $0) }
+    }
+
+    
+
+    
+open func activateBundle(bundle: FfiRuntimeResourceBundle, hmacSecret: String?, nowEpochS: UInt64?, explicitUserApproval: Bool) -> FfiActivationOutcome {
+    return try!  FfiConverterTypeFfiActivationOutcome.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_activate_bundle(self.uniffiClonePointer(),
+        FfiConverterTypeFfiRuntimeResourceBundle.lower(bundle),
+        FfiConverterOptionString.lower(hmacSecret),
+        FfiConverterOptionUInt64.lower(nowEpochS),
+        FfiConverterBool.lower(explicitUserApproval),$0
+    )
+})
+}
+    
+open func activateJsonBundle(rawJson: String, hmacSecret: String?, nowEpochS: UInt64?, explicitUserApproval: Bool) -> FfiActivationOutcome {
+    return try!  FfiConverterTypeFfiActivationOutcome.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_activate_json_bundle(self.uniffiClonePointer(),
+        FfiConverterString.lower(rawJson),
+        FfiConverterOptionString.lower(hmacSecret),
+        FfiConverterOptionUInt64.lower(nowEpochS),
+        FfiConverterBool.lower(explicitUserApproval),$0
+    )
+})
+}
+    
+open func activeVersion() -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_active_version(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func addTrustedEd25519Key(keyId: String, publicKeyHex: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_add_trusted_ed25519_key(self.uniffiClonePointer(),
+        FfiConverterString.lower(keyId),
+        FfiConverterString.lower(publicKeyHex),$0
+    )
+})
+}
+    
+open func channel() -> FfiRolloutChannel {
+    return try!  FfiConverterTypeFfiRolloutChannel.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_channel(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func clearQuarantine() {try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_clear_quarantine(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+open func clearTrustedKeys() {try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_clear_trusted_keys(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+open func consent() -> FfiResourceConsent {
+    return try!  FfiConverterTypeFfiResourceConsent.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_consent(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Disables remote updates and immediately clears active/previous overrides while keeping
+     * high-water marks and quarantine lists.
+     */
+open func disableAndClear() {try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_disable_and_clear(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+open func exportStateJson() -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_export_state_json(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func importStateJson(rawJson: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_import_state_json(self.uniffiClonePointer(),
+        FfiConverterString.lower(rawJson),$0
+    )
+})
+}
+    
+open func importStateJsonVerified(rawJson: String, nowEpochS: UInt64?) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_import_state_json_verified(self.uniffiClonePointer(),
+        FfiConverterString.lower(rawJson),
+        FfiConverterOptionUInt64.lower(nowEpochS),$0
+    )
+})
+}
+    
+open func isCircuitBreakerTripped() -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_is_circuit_breaker_tripped(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func isUsingEmbeddedFallback() -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_is_using_embedded_fallback(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func quarantinedVersions() -> [String] {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_quarantined_versions(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func removeTrustedEd25519Key(keyId: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_remove_trusted_ed25519_key(self.uniffiClonePointer(),
+        FfiConverterString.lower(keyId),$0
+    )
+})
+}
+    
+open func reportRenderFailure() -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_report_render_failure(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func resetCircuitBreaker() {try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_reset_circuit_breaker(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+open func resetToEmbedded() {try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_reset_to_embedded(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+open func resolveCustomIcon(key: String) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_custom_icon(self.uniffiClonePointer(),
+        FfiConverterString.lower(key),$0
+    )
+})
+}
+    
+open func resolveIcon(key: String) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_icon(self.uniffiClonePointer(),
+        FfiConverterString.lower(key),$0
+    )
+})
+}
+    
+open func resolveOptics(surface: FfiSurfaceKind) -> FfiGlassOptics {
+    return try!  FfiConverterTypeFfiGlassOptics.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_optics(self.uniffiClonePointer(),
+        FfiConverterTypeFfiSurfaceKind.lower(surface),$0
+    )
+})
+}
+    
+open func resolveTier(surface: FfiSurfaceKind) -> FfiGlassTierSpec {
+    return try!  FfiConverterTypeFfiGlassTierSpec.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_tier(self.uniffiClonePointer(),
+        FfiConverterTypeFfiSurfaceKind.lower(surface),$0
+    )
+})
+}
+    
+open func rollback() -> FfiRollbackResult {
+    return try!  FfiConverterTypeFfiRollbackResult.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_rollback(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func setChannel(channel: FfiRolloutChannel) {try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_set_channel(self.uniffiClonePointer(),
+        FfiConverterTypeFfiRolloutChannel.lower(channel),$0
+    )
+}
+}
+    
+open func setConsent(consent: FfiResourceConsent) {try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_set_consent(self.uniffiClonePointer(),
+        FfiConverterTypeFfiResourceConsent.lower(consent),$0
+    )
+}
+}
+    
+open func toCssOverrideStylesheet() -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_method_ffiresourcemanager_to_css_override_stylesheet(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiResourceManager: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = FfiResourceManager
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> FfiResourceManager {
+        return FfiResourceManager(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: FfiResourceManager) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiResourceManager {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: FfiResourceManager, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiResourceManager_lift(_ pointer: UnsafeMutableRawPointer) throws -> FfiResourceManager {
+    return try FfiConverterTypeFfiResourceManager.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiResourceManager_lower(_ value: FfiResourceManager) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeFfiResourceManager.lower(value)
+}
+
+
+
+
 public protocol FfiVarHeightsProtocol : AnyObject {
     
     func indexAt(y: Double)  -> UInt32
@@ -1143,6 +1529,88 @@ public func FfiConverterTypeFfiAccentPalette_lift(_ buf: RustBuffer) throws -> F
 #endif
 public func FfiConverterTypeFfiAccentPalette_lower(_ value: FfiAccentPalette) -> RustBuffer {
     return FfiConverterTypeFfiAccentPalette.lower(value)
+}
+
+
+public struct FfiActivationOutcome {
+    public var ok: Bool
+    public var errorCode: String?
+    public var activeVersion: String?
+    public var previousVersion: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ok: Bool, errorCode: String?, activeVersion: String?, previousVersion: String?) {
+        self.ok = ok
+        self.errorCode = errorCode
+        self.activeVersion = activeVersion
+        self.previousVersion = previousVersion
+    }
+}
+
+
+
+extension FfiActivationOutcome: Equatable, Hashable {
+    public static func ==(lhs: FfiActivationOutcome, rhs: FfiActivationOutcome) -> Bool {
+        if lhs.ok != rhs.ok {
+            return false
+        }
+        if lhs.errorCode != rhs.errorCode {
+            return false
+        }
+        if lhs.activeVersion != rhs.activeVersion {
+            return false
+        }
+        if lhs.previousVersion != rhs.previousVersion {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(ok)
+        hasher.combine(errorCode)
+        hasher.combine(activeVersion)
+        hasher.combine(previousVersion)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiActivationOutcome: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiActivationOutcome {
+        return
+            try FfiActivationOutcome(
+                ok: FfiConverterBool.read(from: &buf), 
+                errorCode: FfiConverterOptionString.read(from: &buf), 
+                activeVersion: FfiConverterOptionString.read(from: &buf), 
+                previousVersion: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiActivationOutcome, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.ok, into: &buf)
+        FfiConverterOptionString.write(value.errorCode, into: &buf)
+        FfiConverterOptionString.write(value.activeVersion, into: &buf)
+        FfiConverterOptionString.write(value.previousVersion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiActivationOutcome_lift(_ buf: RustBuffer) throws -> FfiActivationOutcome {
+    return try FfiConverterTypeFfiActivationOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiActivationOutcome_lower(_ value: FfiActivationOutcome) -> RustBuffer {
+    return FfiConverterTypeFfiActivationOutcome.lower(value)
 }
 
 
@@ -2698,6 +3166,138 @@ public func FfiConverterTypeFfiInPlaceLayout_lower(_ value: FfiInPlaceLayout) ->
 }
 
 
+public struct FfiKeyFloat {
+    public var key: String
+    public var value: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, value: Double) {
+        self.key = key
+        self.value = value
+    }
+}
+
+
+
+extension FfiKeyFloat: Equatable, Hashable {
+    public static func ==(lhs: FfiKeyFloat, rhs: FfiKeyFloat) -> Bool {
+        if lhs.key != rhs.key {
+            return false
+        }
+        if lhs.value != rhs.value {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(key)
+        hasher.combine(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiKeyFloat: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiKeyFloat {
+        return
+            try FfiKeyFloat(
+                key: FfiConverterString.read(from: &buf), 
+                value: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiKeyFloat, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterDouble.write(value.value, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiKeyFloat_lift(_ buf: RustBuffer) throws -> FfiKeyFloat {
+    return try FfiConverterTypeFfiKeyFloat.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiKeyFloat_lower(_ value: FfiKeyFloat) -> RustBuffer {
+    return FfiConverterTypeFfiKeyFloat.lower(value)
+}
+
+
+public struct FfiKeyValue {
+    public var key: String
+    public var value: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, value: String) {
+        self.key = key
+        self.value = value
+    }
+}
+
+
+
+extension FfiKeyValue: Equatable, Hashable {
+    public static func ==(lhs: FfiKeyValue, rhs: FfiKeyValue) -> Bool {
+        if lhs.key != rhs.key {
+            return false
+        }
+        if lhs.value != rhs.value {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(key)
+        hasher.combine(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiKeyValue: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiKeyValue {
+        return
+            try FfiKeyValue(
+                key: FfiConverterString.read(from: &buf), 
+                value: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiKeyValue, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.value, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiKeyValue_lift(_ buf: RustBuffer) throws -> FfiKeyValue {
+    return try FfiConverterTypeFfiKeyValue.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiKeyValue_lower(_ value: FfiKeyValue) -> RustBuffer {
+    return FfiConverterTypeFfiKeyValue.lower(value)
+}
+
+
 public struct FfiMetricsTokens {
     public var toolbarHeight: Double
     public var capsuleHeight: Double
@@ -3585,6 +4185,290 @@ public func FfiConverterTypeFfiRgba_lift(_ buf: RustBuffer) throws -> FfiRgba {
 #endif
 public func FfiConverterTypeFfiRgba_lower(_ value: FfiRgba) -> RustBuffer {
     return FfiConverterTypeFfiRgba.lower(value)
+}
+
+
+public struct FfiRollbackResult {
+    public var rolledBack: Bool
+    public var activeVersion: String?
+    public var usingEmbeddedFallback: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rolledBack: Bool, activeVersion: String?, usingEmbeddedFallback: Bool) {
+        self.rolledBack = rolledBack
+        self.activeVersion = activeVersion
+        self.usingEmbeddedFallback = usingEmbeddedFallback
+    }
+}
+
+
+
+extension FfiRollbackResult: Equatable, Hashable {
+    public static func ==(lhs: FfiRollbackResult, rhs: FfiRollbackResult) -> Bool {
+        if lhs.rolledBack != rhs.rolledBack {
+            return false
+        }
+        if lhs.activeVersion != rhs.activeVersion {
+            return false
+        }
+        if lhs.usingEmbeddedFallback != rhs.usingEmbeddedFallback {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(rolledBack)
+        hasher.combine(activeVersion)
+        hasher.combine(usingEmbeddedFallback)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRollbackResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRollbackResult {
+        return
+            try FfiRollbackResult(
+                rolledBack: FfiConverterBool.read(from: &buf), 
+                activeVersion: FfiConverterOptionString.read(from: &buf), 
+                usingEmbeddedFallback: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiRollbackResult, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.rolledBack, into: &buf)
+        FfiConverterOptionString.write(value.activeVersion, into: &buf)
+        FfiConverterBool.write(value.usingEmbeddedFallback, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRollbackResult_lift(_ buf: RustBuffer) throws -> FfiRollbackResult {
+    return try FfiConverterTypeFfiRollbackResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRollbackResult_lower(_ value: FfiRollbackResult) -> RustBuffer {
+    return FfiConverterTypeFfiRollbackResult.lower(value)
+}
+
+
+public struct FfiRuntimeResourceBundle {
+    public var schemaVersion: UInt32
+    public var bundleId: String
+    public var version: String
+    public var minSdkVersion: String
+    public var maxSdkVersion: String?
+    public var channel: FfiRolloutChannel
+    public var rolloutPercent: UInt8
+    public var publishedAtEpochS: UInt64
+    public var expiresAtEpochS: UInt64?
+    public var keyId: String?
+    public var sha256: String
+    public var signatureAlg: String
+    public var signature: String
+    public var accentDefault: String?
+    public var lightColorOverrides: [FfiKeyValue]
+    public var darkColorOverrides: [FfiKeyValue]
+    public var opticsOverrides: [FfiKeyFloat]
+    public var tierOverrides: [FfiTierOverride]
+    public var customIcons: [FfiKeyValue]
+    public var cssVarOverrides: [FfiKeyValue]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(schemaVersion: UInt32, bundleId: String, version: String, minSdkVersion: String, maxSdkVersion: String?, channel: FfiRolloutChannel, rolloutPercent: UInt8, publishedAtEpochS: UInt64, expiresAtEpochS: UInt64?, keyId: String?, sha256: String, signatureAlg: String, signature: String, accentDefault: String?, lightColorOverrides: [FfiKeyValue], darkColorOverrides: [FfiKeyValue], opticsOverrides: [FfiKeyFloat], tierOverrides: [FfiTierOverride], customIcons: [FfiKeyValue], cssVarOverrides: [FfiKeyValue]) {
+        self.schemaVersion = schemaVersion
+        self.bundleId = bundleId
+        self.version = version
+        self.minSdkVersion = minSdkVersion
+        self.maxSdkVersion = maxSdkVersion
+        self.channel = channel
+        self.rolloutPercent = rolloutPercent
+        self.publishedAtEpochS = publishedAtEpochS
+        self.expiresAtEpochS = expiresAtEpochS
+        self.keyId = keyId
+        self.sha256 = sha256
+        self.signatureAlg = signatureAlg
+        self.signature = signature
+        self.accentDefault = accentDefault
+        self.lightColorOverrides = lightColorOverrides
+        self.darkColorOverrides = darkColorOverrides
+        self.opticsOverrides = opticsOverrides
+        self.tierOverrides = tierOverrides
+        self.customIcons = customIcons
+        self.cssVarOverrides = cssVarOverrides
+    }
+}
+
+
+
+extension FfiRuntimeResourceBundle: Equatable, Hashable {
+    public static func ==(lhs: FfiRuntimeResourceBundle, rhs: FfiRuntimeResourceBundle) -> Bool {
+        if lhs.schemaVersion != rhs.schemaVersion {
+            return false
+        }
+        if lhs.bundleId != rhs.bundleId {
+            return false
+        }
+        if lhs.version != rhs.version {
+            return false
+        }
+        if lhs.minSdkVersion != rhs.minSdkVersion {
+            return false
+        }
+        if lhs.maxSdkVersion != rhs.maxSdkVersion {
+            return false
+        }
+        if lhs.channel != rhs.channel {
+            return false
+        }
+        if lhs.rolloutPercent != rhs.rolloutPercent {
+            return false
+        }
+        if lhs.publishedAtEpochS != rhs.publishedAtEpochS {
+            return false
+        }
+        if lhs.expiresAtEpochS != rhs.expiresAtEpochS {
+            return false
+        }
+        if lhs.keyId != rhs.keyId {
+            return false
+        }
+        if lhs.sha256 != rhs.sha256 {
+            return false
+        }
+        if lhs.signatureAlg != rhs.signatureAlg {
+            return false
+        }
+        if lhs.signature != rhs.signature {
+            return false
+        }
+        if lhs.accentDefault != rhs.accentDefault {
+            return false
+        }
+        if lhs.lightColorOverrides != rhs.lightColorOverrides {
+            return false
+        }
+        if lhs.darkColorOverrides != rhs.darkColorOverrides {
+            return false
+        }
+        if lhs.opticsOverrides != rhs.opticsOverrides {
+            return false
+        }
+        if lhs.tierOverrides != rhs.tierOverrides {
+            return false
+        }
+        if lhs.customIcons != rhs.customIcons {
+            return false
+        }
+        if lhs.cssVarOverrides != rhs.cssVarOverrides {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(schemaVersion)
+        hasher.combine(bundleId)
+        hasher.combine(version)
+        hasher.combine(minSdkVersion)
+        hasher.combine(maxSdkVersion)
+        hasher.combine(channel)
+        hasher.combine(rolloutPercent)
+        hasher.combine(publishedAtEpochS)
+        hasher.combine(expiresAtEpochS)
+        hasher.combine(keyId)
+        hasher.combine(sha256)
+        hasher.combine(signatureAlg)
+        hasher.combine(signature)
+        hasher.combine(accentDefault)
+        hasher.combine(lightColorOverrides)
+        hasher.combine(darkColorOverrides)
+        hasher.combine(opticsOverrides)
+        hasher.combine(tierOverrides)
+        hasher.combine(customIcons)
+        hasher.combine(cssVarOverrides)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRuntimeResourceBundle: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRuntimeResourceBundle {
+        return
+            try FfiRuntimeResourceBundle(
+                schemaVersion: FfiConverterUInt32.read(from: &buf), 
+                bundleId: FfiConverterString.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf), 
+                minSdkVersion: FfiConverterString.read(from: &buf), 
+                maxSdkVersion: FfiConverterOptionString.read(from: &buf), 
+                channel: FfiConverterTypeFfiRolloutChannel.read(from: &buf), 
+                rolloutPercent: FfiConverterUInt8.read(from: &buf), 
+                publishedAtEpochS: FfiConverterUInt64.read(from: &buf), 
+                expiresAtEpochS: FfiConverterOptionUInt64.read(from: &buf), 
+                keyId: FfiConverterOptionString.read(from: &buf), 
+                sha256: FfiConverterString.read(from: &buf), 
+                signatureAlg: FfiConverterString.read(from: &buf), 
+                signature: FfiConverterString.read(from: &buf), 
+                accentDefault: FfiConverterOptionString.read(from: &buf), 
+                lightColorOverrides: FfiConverterSequenceTypeFfiKeyValue.read(from: &buf), 
+                darkColorOverrides: FfiConverterSequenceTypeFfiKeyValue.read(from: &buf), 
+                opticsOverrides: FfiConverterSequenceTypeFfiKeyFloat.read(from: &buf), 
+                tierOverrides: FfiConverterSequenceTypeFfiTierOverride.read(from: &buf), 
+                customIcons: FfiConverterSequenceTypeFfiKeyValue.read(from: &buf), 
+                cssVarOverrides: FfiConverterSequenceTypeFfiKeyValue.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiRuntimeResourceBundle, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.schemaVersion, into: &buf)
+        FfiConverterString.write(value.bundleId, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterString.write(value.minSdkVersion, into: &buf)
+        FfiConverterOptionString.write(value.maxSdkVersion, into: &buf)
+        FfiConverterTypeFfiRolloutChannel.write(value.channel, into: &buf)
+        FfiConverterUInt8.write(value.rolloutPercent, into: &buf)
+        FfiConverterUInt64.write(value.publishedAtEpochS, into: &buf)
+        FfiConverterOptionUInt64.write(value.expiresAtEpochS, into: &buf)
+        FfiConverterOptionString.write(value.keyId, into: &buf)
+        FfiConverterString.write(value.sha256, into: &buf)
+        FfiConverterString.write(value.signatureAlg, into: &buf)
+        FfiConverterString.write(value.signature, into: &buf)
+        FfiConverterOptionString.write(value.accentDefault, into: &buf)
+        FfiConverterSequenceTypeFfiKeyValue.write(value.lightColorOverrides, into: &buf)
+        FfiConverterSequenceTypeFfiKeyValue.write(value.darkColorOverrides, into: &buf)
+        FfiConverterSequenceTypeFfiKeyFloat.write(value.opticsOverrides, into: &buf)
+        FfiConverterSequenceTypeFfiTierOverride.write(value.tierOverrides, into: &buf)
+        FfiConverterSequenceTypeFfiKeyValue.write(value.customIcons, into: &buf)
+        FfiConverterSequenceTypeFfiKeyValue.write(value.cssVarOverrides, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRuntimeResourceBundle_lift(_ buf: RustBuffer) throws -> FfiRuntimeResourceBundle {
+    return try FfiConverterTypeFfiRuntimeResourceBundle.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRuntimeResourceBundle_lower(_ value: FfiRuntimeResourceBundle) -> RustBuffer {
+    return FfiConverterTypeFfiRuntimeResourceBundle.lower(value)
 }
 
 
@@ -4701,6 +5585,96 @@ public func FfiConverterTypeFfiSwatchPreset_lift(_ buf: RustBuffer) throws -> Ff
 #endif
 public func FfiConverterTypeFfiSwatchPreset_lower(_ value: FfiSwatchPreset) -> RustBuffer {
     return FfiConverterTypeFfiSwatchPreset.lower(value)
+}
+
+
+public struct FfiTierOverride {
+    public var surface: FfiSurfaceKind
+    public var lightAlpha: Double?
+    public var darkAlpha: Double?
+    public var blur: Double?
+    public var saturate: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(surface: FfiSurfaceKind, lightAlpha: Double?, darkAlpha: Double?, blur: Double?, saturate: Double?) {
+        self.surface = surface
+        self.lightAlpha = lightAlpha
+        self.darkAlpha = darkAlpha
+        self.blur = blur
+        self.saturate = saturate
+    }
+}
+
+
+
+extension FfiTierOverride: Equatable, Hashable {
+    public static func ==(lhs: FfiTierOverride, rhs: FfiTierOverride) -> Bool {
+        if lhs.surface != rhs.surface {
+            return false
+        }
+        if lhs.lightAlpha != rhs.lightAlpha {
+            return false
+        }
+        if lhs.darkAlpha != rhs.darkAlpha {
+            return false
+        }
+        if lhs.blur != rhs.blur {
+            return false
+        }
+        if lhs.saturate != rhs.saturate {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(surface)
+        hasher.combine(lightAlpha)
+        hasher.combine(darkAlpha)
+        hasher.combine(blur)
+        hasher.combine(saturate)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiTierOverride: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiTierOverride {
+        return
+            try FfiTierOverride(
+                surface: FfiConverterTypeFfiSurfaceKind.read(from: &buf), 
+                lightAlpha: FfiConverterOptionDouble.read(from: &buf), 
+                darkAlpha: FfiConverterOptionDouble.read(from: &buf), 
+                blur: FfiConverterOptionDouble.read(from: &buf), 
+                saturate: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiTierOverride, into buf: inout [UInt8]) {
+        FfiConverterTypeFfiSurfaceKind.write(value.surface, into: &buf)
+        FfiConverterOptionDouble.write(value.lightAlpha, into: &buf)
+        FfiConverterOptionDouble.write(value.darkAlpha, into: &buf)
+        FfiConverterOptionDouble.write(value.blur, into: &buf)
+        FfiConverterOptionDouble.write(value.saturate, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiTierOverride_lift(_ buf: RustBuffer) throws -> FfiTierOverride {
+    return try FfiConverterTypeFfiTierOverride.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiTierOverride_lower(_ value: FfiTierOverride) -> RustBuffer {
+    return FfiConverterTypeFfiTierOverride.lower(value)
 }
 
 
@@ -5929,6 +6903,148 @@ extension FfiPopoverPlacement: Equatable, Hashable {}
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
+public enum FfiResourceConsent {
+    
+    case disabled
+    case notifyOnly
+    case autoApplyCompatible
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiResourceConsent: FfiConverterRustBuffer {
+    typealias SwiftType = FfiResourceConsent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiResourceConsent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .disabled
+        
+        case 2: return .notifyOnly
+        
+        case 3: return .autoApplyCompatible
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiResourceConsent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .disabled:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .notifyOnly:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .autoApplyCompatible:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiResourceConsent_lift(_ buf: RustBuffer) throws -> FfiResourceConsent {
+    return try FfiConverterTypeFfiResourceConsent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiResourceConsent_lower(_ value: FfiResourceConsent) -> RustBuffer {
+    return FfiConverterTypeFfiResourceConsent.lower(value)
+}
+
+
+
+extension FfiResourceConsent: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum FfiRolloutChannel {
+    
+    case stable
+    case beta
+    case canary
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRolloutChannel: FfiConverterRustBuffer {
+    typealias SwiftType = FfiRolloutChannel
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRolloutChannel {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .stable
+        
+        case 2: return .beta
+        
+        case 3: return .canary
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiRolloutChannel, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .stable:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .beta:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .canary:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRolloutChannel_lift(_ buf: RustBuffer) throws -> FfiRolloutChannel {
+    return try FfiConverterTypeFfiRolloutChannel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRolloutChannel_lower(_ value: FfiRolloutChannel) -> RustBuffer {
+    return FfiConverterTypeFfiRolloutChannel.lower(value)
+}
+
+
+
+extension FfiRolloutChannel: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
 public enum FfiSelectionMode {
     
     case none
@@ -6481,6 +7597,30 @@ fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = UInt64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
     typealias SwiftType = Double?
 
@@ -6849,6 +7989,56 @@ fileprivate struct FfiConverterSequenceTypeFfiFlatTreeRow: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFfiKeyFloat: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiKeyFloat]
+
+    public static func write(_ value: [FfiKeyFloat], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiKeyFloat.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiKeyFloat] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiKeyFloat]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiKeyFloat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiKeyValue: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiKeyValue]
+
+    public static func write(_ value: [FfiKeyValue], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiKeyValue.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiKeyValue] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiKeyValue]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiKeyValue.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFfiSwatchPreset: FfiConverterRustBuffer {
     typealias SwiftType = [FfiSwatchPreset]
 
@@ -6866,6 +8056,31 @@ fileprivate struct FfiConverterSequenceTypeFfiSwatchPreset: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiSwatchPreset.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiTierOverride: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiTierOverride]
+
+    public static func write(_ value: [FfiTierOverride], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiTierOverride.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiTierOverride] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiTierOverride]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiTierOverride.read(from: &buf))
         }
         return seq
     }
@@ -7140,6 +8355,13 @@ public func computeSectionWaveWeights(count: UInt32, activeIdx: UInt32, trackHei
     )
 })
 }
+public func computeSha256Hex(input: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_func_compute_sha256_hex(
+        FfiConverterString.lower(input),$0
+    )
+})
+}
 public func cycleTableSort(current: FfiSortSpec?, key: String, server: Bool) -> FfiSortSpec? {
     return try!  FfiConverterOptionTypeFfiSortSpec.lift(try! rustCall() {
     uniffi_glass_ffi_fn_func_cycle_table_sort(
@@ -7270,6 +8492,24 @@ public func isLeapYear(year: Int32) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_glass_ffi_fn_func_is_leap_year(
         FfiConverterInt32.lower(year),$0
+    )
+})
+}
+public func isRolloutEligible(bundleId: String, installId: String, rolloutPercent: UInt8) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_func_is_rollout_eligible(
+        FfiConverterString.lower(bundleId),
+        FfiConverterString.lower(installId),
+        FfiConverterUInt8.lower(rolloutPercent),$0
+    )
+})
+}
+public func isSdkVersionCompatible(sdk: String, minSdk: String, maxSdk: String?) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_func_is_sdk_version_compatible(
+        FfiConverterString.lower(sdk),
+        FfiConverterString.lower(minSdk),
+        FfiConverterOptionString.lower(maxSdk),$0
     )
 })
 }
@@ -7491,6 +8731,16 @@ public func reorderTableColumns(order: [String], from: UInt32, insert: UInt32) -
     )
 })
 }
+/**
+ * Computes the exact 13-line canonical manifest payload for native CryptoKit/JCA verification.
+ */
+public func runtimeManifestCanonicalPayload(manifestJson: String) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_func_runtime_manifest_canonical_payload(
+        FfiConverterString.lower(manifestJson),$0
+    )
+})
+}
 public func selectionClick(mode: FfiSelectionMode, selected: [String], anchor: String?, id: String, order: [String], toggle: Bool, range: Bool) -> FfiSelectionResult {
     return try!  FfiConverterTypeFfiSelectionResult.lift(try! rustCall() {
     uniffi_glass_ffi_fn_func_selection_click(
@@ -7622,6 +8872,37 @@ public func typographyTokens() -> FfiTypographyTokens {
     )
 })
 }
+public func verifyEd25519Raw(publicKeyHex: String, message: String, signatureHex: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_func_verify_ed25519_raw(
+        FfiConverterString.lower(publicKeyHex),
+        FfiConverterString.lower(message),
+        FfiConverterString.lower(signatureHex),$0
+    )
+})
+}
+/**
+ * Verifies downloaded bundle file text against `manifest.bundle_file_sha256`.
+ */
+public func verifyManifestBundleFileSha256(manifestJson: String, fileText: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_func_verify_manifest_bundle_file_sha256(
+        FfiConverterString.lower(manifestJson),
+        FfiConverterString.lower(fileText),$0
+    )
+})
+}
+/**
+ * Parses and Ed25519-verifies a runtime manifest JSON against a 64-char hex public key.
+ */
+public func verifyRuntimeManifestEd25519(manifestJson: String, publicKeyHex: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_glass_ffi_fn_func_verify_runtime_manifest_ed25519(
+        FfiConverterString.lower(manifestJson),
+        FfiConverterString.lower(publicKeyHex),$0
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -7698,6 +8979,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_glass_ffi_checksum_func_compute_section_wave_weights() != 8520) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_glass_ffi_checksum_func_compute_sha256_hex() != 42283) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_glass_ffi_checksum_func_cycle_table_sort() != 317) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7750,6 +9034,12 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_glass_ffi_checksum_func_is_leap_year() != 58750) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_func_is_rollout_eligible() != 14243) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_func_is_sdk_version_compatible() != 58120) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_glass_ffi_checksum_func_localized_strings() != 16384) {
@@ -7833,6 +9123,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_glass_ffi_checksum_func_reorder_table_columns() != 48050) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_glass_ffi_checksum_func_runtime_manifest_canonical_payload() != 14877) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_glass_ffi_checksum_func_selection_click() != 19844) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7881,6 +9174,15 @@ private var initializationResult: InitializationResult = {
     if (uniffi_glass_ffi_checksum_func_typography_tokens() != 55785) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_glass_ffi_checksum_func_verify_ed25519_raw() != 11227) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_func_verify_manifest_bundle_file_sha256() != 8174) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_func_verify_runtime_manifest_ed25519() != 5980) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_glass_ffi_checksum_method_ffioverlaystack_has_active_descendant() != 27076) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7914,6 +9216,87 @@ private var initializationResult: InitializationResult = {
     if (uniffi_glass_ffi_checksum_method_ffioverlaystack_z_index() != 7458) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_activate_bundle() != 59524) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_activate_json_bundle() != 28128) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_active_version() != 54613) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_add_trusted_ed25519_key() != 55567) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_channel() != 6553) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_clear_quarantine() != 29115) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_clear_trusted_keys() != 3718) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_consent() != 44445) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_disable_and_clear() != 63134) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_export_state_json() != 42603) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_import_state_json() != 28410) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_import_state_json_verified() != 49936) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_is_circuit_breaker_tripped() != 40682) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_is_using_embedded_fallback() != 25568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_quarantined_versions() != 53274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_remove_trusted_ed25519_key() != 45137) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_report_render_failure() != 47539) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_reset_circuit_breaker() != 15824) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_reset_to_embedded() != 43830) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_custom_icon() != 24039) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_icon() != 34721) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_optics() != 59000) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_tier() != 7911) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_rollback() != 44614) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_set_channel() != 64036) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_set_consent() != 49573) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_method_ffiresourcemanager_to_css_override_stylesheet() != 43933) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_glass_ffi_checksum_method_ffivarheights_index_at() != 35935) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7936,6 +9319,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_glass_ffi_checksum_constructor_ffioverlaystack_new() != 13529) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_glass_ffi_checksum_constructor_ffiresourcemanager_new() != 36479) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_glass_ffi_checksum_constructor_ffivarheights_from_heights() != 2199) {

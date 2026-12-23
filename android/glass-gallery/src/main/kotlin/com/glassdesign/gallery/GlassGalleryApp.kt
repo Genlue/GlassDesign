@@ -60,6 +60,7 @@ import com.glassdesign.gallery.sections.AppearanceScreen
 import com.glassdesign.gallery.sections.BasicsScreen
 import com.glassdesign.gallery.sections.DataScreen
 import com.glassdesign.gallery.sections.FormsScreen
+import com.glassdesign.gallery.sections.FrameworkDogfoodScreen
 import com.glassdesign.gallery.sections.NavigationScreen
 import com.glassdesign.gallery.sections.OverlaysScreen
 import com.glassdesign.gallery.sections.PanelsScreen
@@ -75,7 +76,8 @@ import com.glassdesign.tokens.GlassGeneratedTokens
 @Composable
 fun GlassGalleryApp() {
     var themeMode by remember { mutableStateOf(ThemeMode.System) }
-    var accentHex by remember { mutableStateOf(GlassGeneratedTokens.DEFAULT_ACCENT_HEX) }
+    // null = follow runtime resource bundle's accentDefault (or SDK default when no bundle active).
+    var accentHex by remember { mutableStateOf<String?>(null) }
     var effectsTier by remember { mutableStateOf(GlassEffectsTier.Auto) }
     var locale by remember { mutableStateOf(GlassLocale.ZhCn) }
     var opticsRegistry by remember { mutableStateOf(GlassOpticsRegistry.default()) }
@@ -425,6 +427,7 @@ fun GlassGalleryApp() {
                             GalleryPage.Panels -> PanelsScreen(locale = locale)
                             GalleryPage.Toolbars -> ToolbarsScreen(locale = locale)
                             GalleryPage.Overlays -> OverlaysScreen(locale = locale)
+                            GalleryPage.Framework -> FrameworkDogfoodScreen(locale = locale)
                             GalleryPage.Tuner -> TunerScreen(
                                 locale = locale,
                                 opticsRegistry = opticsRegistry,

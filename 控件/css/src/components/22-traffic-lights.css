@@ -162,3 +162,49 @@
   fill: var(--tl-off-dot, rgb(0 0 0 / 0.34));
 }
 
+/* ==========================================================================
+   微内凹（soft concave）融合打光覆写（2026-12-23 追加）
+   原则：不用内圈阴影环、不打重黑阴影、不留一圈独立内沿——从最外缘到圆心做连续、低对比的
+   曲率明暗过渡，让明暗差融入按钮本色本身；外描边降透明弱化“凸起外圈”感，外投影压到极轻接触影。
+   不改动原有颜色令牌与图形显隐规则，仅在末尾追加覆盖。
+   ========================================================================== */
+.c-traffic {
+  filter: none;
+}
+
+.c-traffic[data-focused="0"] {
+  filter: none;
+}
+
+.c-traffic__rim {
+  stroke-opacity: 0;
+}
+
+.c-traffic__light::after {
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: none;
+  background: radial-gradient(
+    circle at 50% 64%,
+    rgb(255 255 255 / 0.22) 0%,
+    rgb(255 255 255 / 0.09) 38%,
+    color-mix(in srgb, var(--tl-rim) 14%, transparent) 74%,
+    color-mix(in srgb, var(--tl-rim) 28%, transparent) 100%
+  );
+}
+
+.c-traffic__light:active::after,
+.c-traffic__light[data-active="1"]::after {
+  background: radial-gradient(
+    circle at 50% 64%,
+    rgb(255 255 255 / 0.10) 0%,
+    rgb(255 255 255 / 0.03) 36%,
+    color-mix(in srgb, var(--tl-rim) 26%, transparent) 74%,
+    color-mix(in srgb, var(--tl-rim) 42%, transparent) 100%
+  );
+}
+
+.c-traffic[data-focused="0"] .c-traffic__light::after {
+  opacity: 0.6;
+}
+

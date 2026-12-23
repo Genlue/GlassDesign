@@ -1,13 +1,20 @@
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use leptos::ev;
+use leptos::portal::Portal;
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 
-use crate::base::i18n::Locale;
+use crate::base::i18n::{t, Locale};
 use crate::base::icon::{Icon, IconName};
-use crate::layout::glass_primitives::{
-    GlassEffectContainer, GlassSurface, GlassSurfaceKind,
+use crate::base::id::next_id;
+use crate::base::overlay::{
+    listen_window, schedule_after, GlobalListener, OverlayHost, OverlayId, OverlayKind,
 };
+use crate::layout::glass_primitives::{GlassSurface, GlassSurfaceKind};
+use crate::widgets::button::{IconButton, IconButtonVariant};
+use crate::widgets::form_field::FormField;
 
 fn is_en_locale() -> bool {
     use_context::<RwSignal<Locale, LocalStorage>>()
@@ -19,9 +26,34 @@ fn is_en_locale() -> bool {
 // 1. GlassNavigationSplitView (SwiftUI 27 adaptive 2- or 3-column split shell)
 // ============================================================================
 
+fn split_mode_for_width(w: f64) -> &'static str {
+    if w < 720.0 {
+        "narrow"
+    } else if w < 1100.0 {
+        "medium"
+    } else {
+        "wide"
+    }
+}
+
+/// Adaptive 2- or 3-column split view (SwiftUI `NavigationSplitView` semantics).
+///
+/// - `sidebar` optional; `content` optional (omitted → classic 2-column `sidebar + detail`,
+///   provided → up to 3 columns); `detail` required.
+/// - Uses CSS container queries (`container-name: gsplit`) so responsiveness depends on
+///   the component's **own rendered width**, not just window width:
+///   * wide (≥1100px): inline `sidebar` (when `sidebar_open` / internal toggle allows)
+///     + inline `content` (when present and toggled open) + `detail`.
+///   * medium (720–1100px): `sidebar` becomes an overlay drawer (floating above detail)
+///     while `content + detail` remain 2 inline columns; toggle button opens drawer.
+///   * narrow (<720px): single `detail` column; both `sidebar` and `content` open from
+///     the built-in capsule controls as floating drawers with scrim and `Escape` close.
+/// - Omitting `sidebar_open` uses an internal state signal so drawers/columns stay interactive.
+/// - Columns are separated by surface tone / hairline rather than heavy hard borders.
 #[component]
 pub fn GlassNavigationSplitView(
-    #[prop(optional, default = Signal::derive(|| true))] sidebar_open: Signal<bool>,
+    #[prop(optional)] sidebar_open: Option<Signal<bool>>,
+    #[prop(optional)] on_sidebar_open_change: Option<Callback<bool>>,
     #[prop(optional, default = 240.0)] sidebar_width: f64,
     #[prop(optional, default = 300.0)] content_width: f64,
     #[prop(optional)] sidebar: Option<ChildrenFn>,
@@ -40,29 +72,177 @@ pub fn GlassNavigationSplitView(
         content_width.clamp(200.0, 520.0)
     );
 
+    let has_sidebar = sidebar.is_some();
+    let has_content = content.is_some();
+
+    let internal_sidebar_open = RwSignal::new(true);
+    let internal_content_open = RwSignal::new(true);
+    let drawer_sidebar = RwSignal::new(false);
+    let drawer_content = RwSignal::new(false);
+    let mode = RwSignal::new("wide");
+
+    let effective_sidebar_open = Signal::derive(move || {
+        sidebar_open
+            .map(|s| s.get())
+            .unwrap_or_else(|| internal_sidebar_open.get())
+    });
+
+    let wrapper_ref = NodeRef::<leptos::html::Div>::new();
+    let measure_mode = Rc::new(move || {
+        if let Some(el) = wrapper_ref.get() {
+            let m = split_mode_for_width(el.client_width() as f64);
+            if mode.get_untracked() != m {
+                mode.set(m);
+            }
+        }
+    });
+
+    Effect::new({
+        let measure_mode = measure_mode.clone();
+        move |_| {
+            measure_mode();
+        }
+    });
+    let resize_listener = window_event_listener(leptos::ev::resize, move |_| measure_mode());
+    on_cleanup(move || resize_listener.remove());
+
+    let toggle_sidebar = move || {
+        let w = wrapper_ref
+            .get()
+            .map(|el| el.client_width() as f64)
+            .unwrap_or(1280.0);
+        if w >= 1100.0 {
+            let next = !effective_sidebar_open.get_untracked();
+            internal_sidebar_open.set(next);
+            if let Some(cb) = on_sidebar_open_change {
+                cb.run(next);
+            }
+        } else {
+            let next = !drawer_sidebar.get_untracked();
+            drawer_sidebar.set(next);
+            if next {
+                drawer_content.set(false);
+            }
+        }
+    };
+
+    let toggle_content = move || {
+        let w = wrapper_ref
+            .get()
+            .map(|el| el.client_width() as f64)
+            .unwrap_or(1280.0);
+        if w >= 720.0 {
+            let next = !internal_content_open.get_untracked();
+            internal_content_open.set(next);
+        } else {
+            let next = !drawer_content.get_untracked();
+            drawer_content.set(next);
+            if next {
+                drawer_sidebar.set(false);
+            }
+        }
+    };
+
+    // Escape closes open split drawers (only when one is open).
+    let esc_listener = window_event_listener(leptos::ev::keydown, move |ev: ev::KeyboardEvent| {
+        if ev.key() == "Escape"
+            && (drawer_sidebar.get_untracked() || drawer_content.get_untracked())
+        {
+            ev.prevent_default();
+            drawer_sidebar.set(false);
+            drawer_content.set(false);
+        }
+    });
+    on_cleanup(move || esc_listener.remove());
+
+    let close_drawers = move || {
+        drawer_sidebar.set(false);
+        drawer_content.set(false);
+    };
+
+    let sidebar_drawer_close_label = move || if is_en_locale() { "Close sidebar" } else { "关闭侧栏" };
+    let content_drawer_close_label = move || if is_en_locale() { "Close list" } else { "关闭列表" };
+
     view! {
         <div
-            class=cls
+            class="g-nav-split-wrap"
             style=style
-            data-sidebar-open=move || if sidebar_open.get() { "true" } else { "false" }
+            node_ref=wrapper_ref
+            data-split-mode=move || mode.get()
+            on:transitionend=move |_| {}
         >
-            {sidebar.map(|render_sidebar| {
-                view! {
-                    <aside class="g-nav-split__sidebar">
-                        {render_sidebar()}
+            <div
+                class=cls
+                data-sidebar-open=move || if effective_sidebar_open.get() { "true" } else { "false" }
+                data-content-open=move || if internal_content_open.get() { "true" } else { "false" }
+                data-drawer-sidebar=move || if drawer_sidebar.get() { "true" } else { "false" }
+                data-drawer-content=move || if drawer_content.get() { "true" } else { "false" }
+            >
+                {sidebar.map(|render_sidebar| view! {
+                    <aside class="g-nav-split__sidebar" data-glass-tone="pane">
+                        <div class="g-nav-split__drawer-bar">
+                            <button
+                                type="button"
+                                class="g-nav-split__drawer-close"
+                                aria-label=sidebar_drawer_close_label
+                                on:click=move |_| drawer_sidebar.set(false)
+                            >
+                                <Icon name=IconName::X size=14 />
+                            </button>
+                        </div>
+                        <div class="g-nav-split__col-body">{render_sidebar()}</div>
                     </aside>
-                }
-            })}
-            {content.map(|render_content| {
-                view! {
-                    <section class="g-nav-split__content">
-                        {render_content()}
+                })}
+                {content.map(|render_content| view! {
+                    <section class="g-nav-split__content" data-glass-tone="pane">
+                        <div class="g-nav-split__drawer-bar">
+                            <button
+                                type="button"
+                                class="g-nav-split__drawer-close"
+                                aria-label=content_drawer_close_label
+                                on:click=move |_| drawer_content.set(false)
+                            >
+                                <Icon name=IconName::X size=14 />
+                            </button>
+                        </div>
+                        <div class="g-nav-split__col-body">{render_content()}</div>
                     </section>
-                }
-            })}
-            <main class="g-nav-split__detail">
-                {detail()}
-            </main>
+                })}
+                <main class="g-nav-split__detail">
+                    <div class="g-nav-split__controls" data-tauri-drag-region="false">
+                        {has_sidebar.then(|| view! {
+                            <GlassSurface kind=GlassSurfaceKind::Capsule class="g-nav-split__ctrl-glass">
+                                <IconButton
+                                    icon=IconName::PANEL_LEFT
+                                    label=if is_en_locale() { "Toggle sidebar" } else { "切换侧栏" }
+                                    variant=IconButtonVariant::Plain
+                                    on_click=Callback::new(move |_| toggle_sidebar())
+                                />
+                            </GlassSurface>
+                        })}
+                        {has_content.then(|| view! {
+                            <GlassSurface kind=GlassSurfaceKind::Capsule class="g-nav-split__ctrl-glass">
+                                <IconButton
+                                    icon=IconName::COLUMNS_2
+                                    label=if is_en_locale() { "Toggle list column" } else { "切换列表栏" }
+                                    variant=IconButtonVariant::Plain
+                                    on_click=Callback::new(move |_| toggle_content())
+                                />
+                            </GlassSurface>
+                        })}
+                    </div>
+                    <div class="g-nav-split__detail-body">{detail()}</div>
+                </main>
+                {move || {
+                    (drawer_sidebar.get() || drawer_content.get()).then(|| view! {
+                        <div
+                            class="g-nav-split__scrim"
+                            aria-hidden="true"
+                            on:click=move |_| close_drawers()
+                        ></div>
+                    })
+                }}
+            </div>
         </div>
     }
 }
@@ -71,17 +251,63 @@ pub fn GlassNavigationSplitView(
 // 2. GlassNavigationStack (Declarative path-based navigation stack)
 // ============================================================================
 
+/// One pushed route entry on a [`GlassNavigationStack`].
+///
+/// Fields stay public for struct-literal compatibility; `GlassNavEntry::new(id, title)`
+/// is the concise constructor for business code.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GlassNavEntry {
     pub id: String,
     pub title: String,
 }
 
+impl GlassNavEntry {
+    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+        }
+    }
+}
+
+fn pop_navigation_entry(path: &RwSignal<Vec<GlassNavEntry>>) {
+    path.update(|entries| {
+        entries.pop();
+    });
+}
+
+/// Declarative path-based navigation stack with real route rendering.
+///
+/// - `path` is a `RwSignal<Vec<GlassNavEntry>>`. When empty, renders root `children()`.
+///   When non-empty and `render` is supplied, renders `render(top_entry)` reactively as
+///   `path` changes (keyed by entry `id` so pushed pages mount/unmount cleanly with a
+///   directional slide+fade transition). When `render` is omitted, falls back to `children()`.
+/// - Floating glass back capsule triggers `on_pop` if given, otherwise pops `path` directly.
+/// - `Alt+Left` on window pops when `can_go_back` (listener cleaned up on unmount).
+///
+/// # Example
+/// ```ignore
+/// let path = RwSignal::new(Vec::<GlassNavEntry>::new());
+/// view! {
+///     <GlassNavigationStack
+///         path=path
+///         root_title="首页"
+///         render=Callback::new(move |entry: GlassNavEntry| -> leptos::prelude::AnyView {
+///             view! { <div class="detail-page">{entry.title}</div> }.into_any()
+///         })
+///     >
+///         <button on:click=move |_| path.update(|p| p.push(GlassNavEntry::new("detail", "详情")))>
+///             "打开详情"
+///         </button>
+///     </GlassNavigationStack>
+/// }
+/// ```
 #[component]
 pub fn GlassNavigationStack(
-    path: ReadSignal<Vec<GlassNavEntry>>,
-    on_pop: Callback<()>,
+    path: RwSignal<Vec<GlassNavEntry>>,
     #[prop(into, optional)] root_title: MaybeProp<String>,
+    #[prop(optional)] on_pop: Option<Callback<()>>,
+    #[prop(optional)] render: Option<Callback<GlassNavEntry, leptos::prelude::AnyView>>,
     children: Children,
     #[prop(into, optional)] class: String,
 ) -> impl IntoView {
@@ -105,23 +331,74 @@ pub fn GlassNavigationStack(
 
     let back_label = move || if is_en_locale() { "Back" } else { "返回" };
 
+    let do_pop = move || match on_pop {
+        Some(cb) => cb.run(()),
+        None => pop_navigation_entry(&path),
+    };
+
+    let key_listener = window_event_listener(leptos::ev::keydown, move |ev: ev::KeyboardEvent| {
+        if ev.alt_key() && ev.key() == "ArrowLeft" && can_go_back() {
+            ev.prevent_default();
+            do_pop();
+        }
+    });
+    on_cleanup(move || key_listener.remove());
+
+    // Track push vs pop direction for CSS enter animation.
+    let prev_depth = RwSignal::new(path.get_untracked().len());
+    let nav_dir = RwSignal::new("push");
+    Effect::new(move |_| {
+        let len = path.get().len();
+        let prev = prev_depth.get_untracked();
+        if len != prev {
+            prev_depth.set(len);
+            nav_dir.set(if len < prev { "pop" } else { "push" });
+        }
+    });
+
     view! {
         <div class=cls>
             <header class="g-nav-stack__bar">
                 <Show when=can_go_back>
-                    <button
-                        type="button"
-                        class="g-nav-stack__back"
-                        aria-label=back_label
-                        on:click=move |_| on_pop.run(())
-                    >
-                        <Icon name=IconName::CHEVRON_LEFT size=14 />
-                        <span>{back_label}</span>
-                    </button>
+                    <GlassSurface kind=GlassSurfaceKind::Capsule class="g-nav-stack__back-glass">
+                        <button
+                            type="button"
+                            class="g-nav-stack__back"
+                            aria-label=back_label
+                            on:click=move |_| do_pop()
+                        >
+                            <Icon name=IconName::CHEVRON_LEFT size=14 />
+                            <span>{back_label}</span>
+                        </button>
+                    </GlassSurface>
                 </Show>
                 <span class="g-nav-stack__title">{current_title}</span>
             </header>
-            <div class="g-nav-stack__body">{children()}</div>
+            <div class="g-nav-stack__body">
+                // Root stays mounted (children is FnOnce); hidden while a rendered route is active.
+                <div
+                    class="g-nav-stack__root"
+                    data-hidden=move || {
+                        let root_active = path.get().is_empty() || render.is_none();
+                        if root_active { "false" } else { "true" }
+                    }
+                >
+                    {children()}
+                </div>
+                {move || render.map(|render_cb| view! {
+                    <For
+                        each=move || path.get().last().cloned()
+                        key=|entry| entry.id.clone()
+                        children=move |entry| {
+                            view! {
+                                <div class="g-nav-stack__page" data-dir=move || nav_dir.get()>
+                                    {render_cb.run(entry)}
+                                </div>
+                            }
+                        }
+                    />
+                })}
+            </div>
         </div>
     }
 }
@@ -188,12 +465,74 @@ pub struct GlassTabBarItem {
     pub icon: Option<IconName>,
 }
 
+impl GlassTabBarItem {
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            icon: None,
+        }
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+}
+
+fn focus_tab_button(list_el: &web_sys::HtmlElement, target_id: &str) {
+    if let Ok(list) = list_el.query_selector_all("[role='tab']") {
+        for i in 0..list.length() {
+            if let Some(node) = list.item(i) {
+                if let Ok(el) = node.dyn_into::<web_sys::HtmlElement>() {
+                    if el.get_attribute("data-tab-id").as_deref() == Some(target_id) {
+                        let _ = el.focus();
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn place_tabbar_indicator(list_ref: NodeRef<leptos::html::Div>) {
+    let Some(list_el) = list_ref.get_untracked() else { return };
+    let Ok(Some(active)) = list_el.query_selector("[role='tab'][aria-selected='true']") else {
+        return;
+    };
+    let Ok(active_html) = active.dyn_into::<web_sys::HtmlElement>() else { return };
+    let x = active_html.offset_left();
+    let w = active_html.offset_width();
+    let style = web_sys::HtmlElement::style(&list_el);
+    let _ = style.set_property("--gd-ind-x", &format!("{x}px"));
+    let _ = style.set_property("--gd-ind-w", &format!("{w}px"));
+    let _ = list_el.set_attribute("data-ind-ready", "true");
+}
+
+/// Floating Liquid Glass tab bar with sliding capsule selection indicator,
+/// WAI-ARIA keyboard navigation, optional `auto_minimize` (SwiftUI 27
+/// `toolbarMinimizationBehavior(.onScrollDown)` mapping) and an optional detached
+/// prominent accent circle action.
+///
+/// Minimal declaration needs only **2 required props**: `items` + `selected` (`RwSignal<String>`).
+/// Omitting `on_select` updates `selected` directly; providing `on_select` also runs your callback.
+///
+/// - `auto_minimize = true` (default false): listens (capture phase, cleaned up on unmount)
+///   to scroll events on window/scroll ancestors. Scrolling **down** past a threshold
+///   minimizes the capsule to compact icon circles; scrolling **up** or reaching top/bottom
+///   scroll edges restores full labels smoothly. Reduced-motion disables transition via CSS.
+/// - Selection indicator position/size is measured from the selected tab's
+///   `offsetLeft` / `offsetWidth` into `--gd-ind-x` / `--gd-ind-w` CSS vars.
+/// - `ArrowLeft` / `ArrowRight` wrap and move both selection and DOM focus; `Home`/`End` jump.
+/// - `minimized=true` smoothly collapses labels via width/opacity (not `display:none`),
+///   and every tab button always carries `aria-label=label`.
 #[component]
 pub fn GlassTabBar(
-    items: Signal<Vec<GlassTabBarItem>>,
-    selected: Signal<String>,
-    on_select: Callback<String>,
-    #[prop(optional, default = Signal::derive(|| false))] minimized: Signal<bool>,
+    #[prop(into)] items: Signal<Vec<GlassTabBarItem>>,
+    #[prop(into)] selected: RwSignal<String>,
+    #[prop(optional)] on_select: Option<Callback<String>>,
+    #[prop(into, optional, default = Signal::derive(|| false))] minimized: Signal<bool>,
+    #[prop(optional)] auto_minimize: bool,
     #[prop(optional)] prominent_icon: Option<IconName>,
     #[prop(into, optional)] prominent_label: MaybeProp<String>,
     #[prop(optional)] on_prominent_click: Option<Callback<()>>,
@@ -205,56 +544,240 @@ pub fn GlassTabBar(
         format!("g-tabbar {class}")
     };
 
+    let list_ref = NodeRef::<leptos::html::Div>::new();
+    let root_ref = NodeRef::<leptos::html::Div>::new();
+    let auto_min = RwSignal::new(false);
+    let is_minimized = Signal::derive(move || minimized.get() || auto_min.get());
+
+    let select_item = move |id: String| {
+        selected.set(id.clone());
+        if let Some(cb) = on_select {
+            cb.run(id);
+        }
+    };
+
+    Effect::new(move |_| {
+        let _ = selected.get();
+        let _ = is_minimized.get();
+        let _ = items.get();
+        place_tabbar_indicator(list_ref);
+    });
+
+    Effect::new(move |_| {
+        let _ = is_minimized.get();
+        schedule_after(340.0, move || place_tabbar_indicator(list_ref));
+    });
+
+    let resize_listener = window_event_listener(leptos::ev::resize, move |_| {
+        place_tabbar_indicator(list_ref);
+    });
+    on_cleanup(move || resize_listener.remove());
+
+    // Scroll-driven minimization (toolbarMinimizationBehavior(.onScrollDown)).
+    let scroll_listener = StoredValue::new_local(None::<GlobalListener>);
+    if auto_minimize {
+        let last_top = Rc::new(std::cell::Cell::new(None::<f64>));
+
+        let find_scroller = Rc::new(move || -> Option<web_sys::Element> {
+            let mut cur = root_ref.get_untracked().and_then(|r| r.parent_element());
+            while let Some(el) = cur {
+                if let Some(win) = web_sys::window() {
+                    if let Ok(Some(cs)) = win.get_computed_style(&el) {
+                        let oy = cs.get_property_value("overflow-y").unwrap_or_default();
+                        if (oy == "auto" || oy == "scroll") && el.scroll_height() > el.client_height() + 4 {
+                            return Some(el);
+                        }
+                    }
+                }
+                cur = el.parent_element();
+            }
+            None
+        });
+
+        let down_acc = Rc::new(std::cell::Cell::new(0.0_f64));
+        let l = listen_window("scroll", true, move |ev| {
+            // 底部悬浮栏挂在 .l-main 下而非 .l-stage 内部，祖先链找不到内容滚动容器；
+            // 优先取触发本次 scroll 事件的实际滚动元素（捕获阶段 target 即滚动容器）。
+            let target_scroller = ev
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .filter(|el| {
+                    web_sys::window()
+                        .and_then(|w| w.get_computed_style(el).ok().flatten())
+                        .map(|cs| {
+                            let oy = cs.get_property_value("overflow-y").unwrap_or_default();
+                            (oy == "auto" || oy == "scroll")
+                                && el.scroll_height() > el.client_height() + 4
+                        })
+                        .unwrap_or(false)
+                });
+            let scroller = target_scroller.or_else(|| find_scroller());
+            let (st, near_edge) = match &scroller {
+                Some(el) => {
+                    let top = el.scroll_top() as f64;
+                    let bottom_edge =
+                        top + el.client_height() as f64 >= el.scroll_height() as f64 - 4.0;
+                    (top, top <= 4.0 || bottom_edge)
+                }
+                None => {
+                    let win = web_sys::window();
+                    let top = win.as_ref().map(|w| w.scroll_y().unwrap_or(0.0)).unwrap_or(0.0);
+                    (top, top <= 4.0)
+                }
+            };
+            let prev = last_top.get().unwrap_or(0.0);
+            if (st - prev).abs() < 0.5 {
+                return;
+            }
+            last_top.set(Some(st));
+            let delta = st - prev;
+            if near_edge || delta < -1.0 {
+                down_acc.set(0.0);
+                if auto_min.get_untracked() {
+                    auto_min.set(false);
+                }
+            } else if delta > 0.0 {
+                let acc = if delta >= 8.0 { delta } else { down_acc.get() + delta };
+                down_acc.set(acc);
+                if acc > 24.0 && !auto_min.get_untracked() {
+                    auto_min.set(true);
+                }
+            }
+        });
+        scroll_listener.set_value(l);
+    }
+    on_cleanup(move || scroll_listener.set_value(None));
+
+    let on_keydown = move |ev: ev::KeyboardEvent| {
+        let all = items.get_untracked();
+        if all.is_empty() {
+            return;
+        }
+        let cur = selected.get_untracked();
+        let cur_idx = all.iter().position(|i| i.id == cur).unwrap_or(0);
+        let next_idx = match ev.key().as_str() {
+            "ArrowRight" => (cur_idx + 1) % all.len(),
+            "ArrowLeft" => {
+                if cur_idx == 0 {
+                    all.len() - 1
+                } else {
+                    cur_idx - 1
+                }
+            }
+            "Home" => 0,
+            "End" => all.len() - 1,
+            _ => return,
+        };
+        ev.prevent_default();
+        let next_id = all[next_idx].id.clone();
+        select_item(next_id.clone());
+        if let Some(list_el) = list_ref.get() {
+            focus_tab_button(&list_el, &next_id);
+        }
+    };
+
+    let default_prominent_label = move || {
+        let custom = prominent_label.get().unwrap_or_default();
+        if custom.is_empty() {
+            if is_en_locale() { "New" } else { "新建" }.to_string()
+        } else {
+            custom
+        }
+    };
+
     view! {
         <div
             class=cls
-            role="tablist"
-            data-minimized=move || if minimized.get() { "true" } else { "false" }
+            node_ref=root_ref
+            data-minimized=move || if is_minimized.get() { "true" } else { "false" }
+            data-auto-minimize=if auto_minimize { "true" } else { "false" }
         >
-            <GlassEffectContainer spacing=8.0>
-                <GlassSurface kind=GlassSurfaceKind::Capsule class="g-tabbar__pill">
+            <GlassSurface kind=GlassSurfaceKind::Capsule class="g-tabbar__pill">
+                <div
+                    class="g-tabbar__list"
+                    role="tablist"
+                    node_ref=list_ref
+                    on:keydown=on_keydown
+                    on:transitionend=move |_| place_tabbar_indicator(list_ref)
+                >
+                    <div class="g-tabbar__indicator" aria-hidden="true"></div>
                     <For
                         each=move || items.get()
                         key=|item| item.id.clone()
                         children=move |item| {
                             let id = item.id.clone();
                             let id_click = item.id.clone();
+                            let label = item.label.clone();
                             let is_active = Signal::derive(move || selected.get() == id);
                             view! {
                                 <button
                                     type="button"
                                     role="tab"
                                     class="g-tabbar__item"
+                                    data-tab-id={item.id.clone()}
+                                    aria-label={label.clone()}
                                     aria-selected=move || if is_active.get() { "true" } else { "false" }
                                     tabindex=move || if is_active.get() { "0" } else { "-1" }
-                                    on:click=move |_| on_select.run(id_click.clone())
+                                    on:click=move |_| select_item(id_click.clone())
                                 >
-                                    {item.icon.map(|ic| view! { <Icon name=ic size=16 /> })}
-                                    <span class="g-tabbar__label">{item.label.clone()}</span>
+                                    {item.icon.map(|ic| view! { <span class="g-tabbar__icon"><Icon name=ic size=16 /></span> })}
+                                    <span class="g-tabbar__label">{label.clone()}</span>
                                 </button>
                             }
                         }
                     />
-                </GlassSurface>
-                {prominent_icon.map(|ic| {
-                    view! {
-                        <GlassSurface kind=GlassSurfaceKind::Capsule circle=true interactive=true>
-                            <button
-                                type="button"
-                                class="g-tabbar__prominent"
-                                aria-label=move || prominent_label.get().unwrap_or_else(|| "Action".to_string())
-                                on:click=move |_| {
-                                    if let Some(cb) = on_prominent_click {
-                                        cb.run(());
-                                    }
+                </div>
+            </GlassSurface>
+            {prominent_icon.map(|ic| {
+                view! {
+                    <GlassSurface kind=GlassSurfaceKind::Capsule circle=true interactive=true class="g-tabbar__prominent-glass">
+                        <button
+                            type="button"
+                            class="g-tabbar__prominent"
+                            aria-label={default_prominent_label()}
+                            title={default_prominent_label()}
+                            on:click=move |_| {
+                                if let Some(cb) = on_prominent_click {
+                                    cb.run(());
                                 }
-                            >
-                                <Icon name=ic size=18 />
-                            </button>
-                        </GlassSurface>
-                    }
-                })}
-            </GlassEffectContainer>
+                            }
+                        >
+                            <Icon name=ic size=18 />
+                        </button>
+                    </GlassSurface>
+                }
+            })}
+        </div>
+    }
+}
+
+/// Bottom bar group pairing a floating capsule bar with an optional attached accessory
+/// directly above it — SwiftUI 27 `tabViewBottomAccessory` mapping.
+///
+/// Renders a centered vertical flex group (`accessory` above `children`) with a constant
+/// token gap so the accessory moves smoothly with the capsule as it minimizes or expands.
+/// Place inside `GlassFrameworkApp::bottom_bar` for automatic bottom-edge floating placement
+/// and automatic scroll-content bottom safe inset, or inside any layout container.
+#[component]
+pub fn GlassBottomBar(
+    /// Optional attached accessory (mini player / status strip) rendered right above the bar.
+    #[prop(optional)]
+    accessory: Option<ChildrenFn>,
+    #[prop(into, optional)] class: String,
+    /// The floating bar itself (typically `GlassTabBar` or `Capsule`).
+    children: Children,
+) -> impl IntoView {
+    let cls = if class.is_empty() {
+        "g-bottom-bar".to_string()
+    } else {
+        format!("g-bottom-bar {class}")
+    };
+    view! {
+        <div class=cls>
+            {accessory.map(|acc| view! {
+                <div class="g-bottom-bar__accessory">{acc()}</div>
+            })}
+            <div class="g-bottom-bar__main">{children()}</div>
         </div>
     }
 }
@@ -272,19 +795,156 @@ pub struct GlassCommandAction {
     pub icon: Option<IconName>,
 }
 
+impl GlassCommandAction {
+    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            subtitle: None,
+            shortcut: None,
+            icon: None,
+        }
+    }
+
+    pub fn subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.subtitle = Some(subtitle.into());
+        self
+    }
+
+    pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
+        self.shortcut = Some(shortcut.into());
+        self
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+}
+
+fn palette_default_open() -> Signal<bool> {
+    Signal::derive(|| false)
+}
+fn palette_noop_close() -> Callback<()> {
+    Callback::new(|()| {})
+}
+fn palette_noop_exec() -> Callback<String> {
+    Callback::new(|_: String| {})
+}
+
+/// Spotlight-style Liquid Glass command palette (`Ctrl+K` / `⌘K` toggles globally).
+///
+/// - Rendered via `<Portal>` to `document.body` (escapes transform/backdrop containing blocks).
+/// - Registered in `OverlayHost` (`OverlayKind::Dialog`): `Esc` dismiss and `Tab` focus trap
+///   are arbitrated by the shared stack (not duplicated locally); z-index comes from `host.z(id)`
+///   and scrim uses the `--scrim` token. Focus is returned to the pre-open element on close.
+/// - Global `Ctrl+K` / `⌘K` listener on window toggles palette. With a `RwSignal<bool>` passed as
+///   `open`, pass `on_open_change` too (e.g. `Callback::new(move |v| open_rw.set(v))`) so external
+///   state stays in sync; internal effective open state also tracks so it works standalone.
+/// - `ArrowUp`/`ArrowDown` wrap, `Enter` executes active action and closes. Unique DOM ids per
+///   instance (`next_id`) prevent multi-instance conflicts. Localized text.
 #[component]
 pub fn GlassCommandPalette(
-    open: Signal<bool>,
-    on_close: Callback<()>,
-    actions: Signal<Vec<GlassCommandAction>>,
-    on_execute: Callback<String>,
+    #[prop(into, optional, default = palette_default_open())] open: Signal<bool>,
+    #[prop(optional, default = palette_noop_close())] on_close: Callback<()>,
+    #[prop(into)] actions: Signal<Vec<GlassCommandAction>>,
+    #[prop(optional, default = palette_noop_exec())] on_execute: Callback<String>,
+    #[prop(optional)] on_open_change: Option<Callback<bool>>,
     #[prop(into, optional)] placeholder: MaybeProp<String>,
+    #[prop(optional, default = true)] global_hotkey: bool,
 ) -> impl IntoView {
+    let host = OverlayHost::use_or_provide();
     let (query, set_query) = signal(String::new());
-    // Track active item by stable ID (never stale usize index inside keyed <For>).
     let active_id = RwSignal::new(Option::<String>::None);
     let input_ref = NodeRef::<leptos::html::Input>::new();
-    let listbox_id = "gd-command-palette-listbox";
+    let panel_ref = NodeRef::<leptos::html::Div>::new();
+    let layer: RwSignal<Option<OverlayId>> = RwSignal::new(None);
+
+    let instance_id = next_id("gd-cmd");
+    let instance_id_sv = StoredValue::new(instance_id.clone());
+    let listbox_id = StoredValue::new(format!("{instance_id}-listbox"));
+    let listbox_id_for_input = StoredValue::new(format!("{instance_id}-listbox"));
+
+    // Internal effective open so Ctrl+K works even when `open` is a static/derived Signal.
+    let internal_open = RwSignal::new(open.get_untracked());
+    let prev_external_open = RwSignal::new(open.get_untracked());
+    Effect::new(move |_| {
+        let ext = open.get();
+        if ext != prev_external_open.get_untracked() {
+            prev_external_open.set(ext);
+            internal_open.set(ext);
+        }
+    });
+    let effective_open = Signal::derive(move || internal_open.get());
+
+    let open_palette = move || {
+        internal_open.set(true);
+        if let Some(cb) = on_open_change {
+            cb.run(true);
+        }
+    };
+    let request_close = move || {
+        if !effective_open.get_untracked() {
+            return;
+        }
+        internal_open.set(false);
+        on_close.run(());
+        if let Some(cb) = on_open_change {
+            cb.run(false);
+        }
+    };
+
+    // Global Ctrl+K / ⌘K shortcut.
+    let key_listener = window_event_listener(leptos::ev::keydown, move |ev: ev::KeyboardEvent| {
+        if !global_hotkey { return; }
+        if (ev.ctrl_key() || ev.meta_key()) && ev.key().eq_ignore_ascii_case("k") {
+            ev.prevent_default();
+            ev.stop_propagation();
+            if effective_open.get_untracked() {
+                request_close();
+            } else {
+                open_palette();
+            }
+        }
+    });
+    on_cleanup(move || key_listener.remove());
+
+    // dismiss 必须在组件作用域创建，不能放进 Effect：Effect 重跑会 dispose 内部新建的
+    // StoredValue（Callback 底层即 StoredValue<Arc<..>>），导致 OverlayHost 持有失效句柄后 Esc 无效。
+    let dismiss_cb = Callback::new(move |_| request_close());
+
+    // Push/remove overlay stack entry, bind focus trap + focus return, focus input.
+    Effect::new(move |_| {
+        let is_open = effective_open.get();
+        if is_open {
+            if layer.get_untracked().is_none() {
+                let id = host.push(OverlayKind::Dialog, dismiss_cb);
+                layer.set(Some(id));
+            }
+            if let (Some(id), Some(el)) = (layer.get_untracked(), panel_ref.get()) {
+                host.bind(id, el.into());
+            }
+            set_query.set(String::new());
+            if let Some(input) = input_ref.get() {
+                let _ = input.focus();
+            }
+        } else {
+            if let Some(id) = layer.get_untracked() {
+                host.remove(id);
+                layer.set(None);
+            }
+            set_query.set(String::new());
+            active_id.set(None);
+        }
+    });
+    on_cleanup({
+        move || {
+            if let Some(id) = layer.get_untracked() {
+                host.remove(id);
+                layer.set(None);
+            }
+        }
+    });
 
     let filtered = Signal::derive(move || {
         let q = query.get().trim().to_lowercase();
@@ -304,7 +964,6 @@ pub fn GlassCommandPalette(
             .collect::<Vec<_>>()
     });
 
-    // Keep active_id valid whenever filtered changes.
     Effect::new(move |_| {
         let items = filtered.get();
         let current = active_id.get_untracked();
@@ -314,19 +973,6 @@ pub fn GlassCommandPalette(
             .unwrap_or(false);
         if !still_present {
             active_id.set(items.first().map(|a| a.id.clone()));
-        }
-    });
-
-    // Reset query and focus input reliably when opening.
-    Effect::new(move |_| {
-        if open.get() {
-            set_query.set(String::new());
-            if let Some(el) = input_ref.get() {
-                let _ = el.focus();
-            }
-        } else {
-            set_query.set(String::new());
-            active_id.set(None);
         }
     });
 
@@ -342,19 +988,33 @@ pub fn GlassCommandPalette(
 
     let empty_text = move || {
         if is_en_locale() {
-            "No matching commands"
+            t().no_results.to_string()
         } else {
-            "未找到匹配的命令"
+            "未找到匹配的命令".to_string()
+        }
+    };
+
+    let dialog_label = move || {
+        if is_en_locale() {
+            "Command palette"
+        } else {
+            "命令面板"
+        }
+    };
+
+    let execute_active = move || {
+        let items = filtered.get_untracked();
+        if let Some(cid) = active_id.get_untracked() {
+            if items.iter().any(|a| a.id == cid) {
+                on_execute.run(cid);
+                request_close();
+            }
         }
     };
 
     let on_keydown = move |ev: ev::KeyboardEvent| {
         let items = filtered.get_untracked();
         match ev.key().as_str() {
-            "Escape" => {
-                ev.prevent_default();
-                on_close.run(());
-            }
             "ArrowDown" => {
                 ev.prevent_default();
                 if items.is_empty() {
@@ -381,93 +1041,118 @@ pub fn GlassCommandPalette(
             }
             "Enter" => {
                 ev.prevent_default();
-                if let Some(cid) = active_id.get_untracked() {
-                    if items.iter().any(|a| a.id == cid) {
-                        on_execute.run(cid);
-                        on_close.run(());
-                    }
-                }
+                execute_active();
             }
+            // Escape and Tab are handled once by OverlayHost's document-level arbiter.
             _ => {}
         }
     };
 
     view! {
-        <Show when=move || open.get()>
-            <div
-                class="g-cmd-backdrop"
-                role="dialog"
-                aria-modal="true"
-                on:click=move |_| on_close.run(())
-                on:keydown=on_keydown
-            >
-                <div on:click=move |ev| ev.stop_propagation()>
-                    <GlassSurface kind=GlassSurfaceKind::Sheet class="g-cmd-panel">
-                        <input
-                            node_ref=input_ref
-                            type="text"
-                            role="combobox"
-                            aria-expanded="true"
-                            aria-controls=listbox_id
-                            aria-activedescendant=move || {
-                                active_id.get().map(|id| format!("gd-cmd-opt-{id}")).unwrap_or_default()
-                            }
-                            class="g-cmd-input"
-                            placeholder=default_placeholder
-                            prop:value=move || query.get()
-                            on:input=move |ev| {
-                                set_query.set(event_target_value(&ev));
-                            }
-                        />
-                        <div id=listbox_id class="g-cmd-list" role="listbox">
-                            <Show
-                                when=move || !filtered.get().is_empty()
-                                fallback=move || view! {
-                                    <div class="g-cmd-item" style="justify-content:center; opacity:0.65;">
-                                        {empty_text}
-                                    </div>
-                                }
-                            >
-                                <For
-                                    each=move || filtered.get()
-                                    key=|item| item.id.clone()
-                                    children=move |item| {
-                                        let id_active = item.id.clone();
-                                        let id_hover = item.id.clone();
-                                        let id_click = item.id.clone();
-                                        let dom_id = format!("gd-cmd-opt-{}", item.id);
-                                        let is_selected = Signal::derive(move || active_id.get().as_deref() == Some(id_active.as_str()));
-                                        view! {
-                                            <button
-                                                id=dom_id
-                                                type="button"
-                                                role="option"
-                                                class="g-cmd-item"
-                                                aria-selected=move || if is_selected.get() { "true" } else { "false" }
-                                                data-active=move || if is_selected.get() { "true" } else { "false" }
-                                                on:mouseenter=move |_| active_id.set(Some(id_hover.clone()))
-                                                on:click=move |_| {
-                                                    on_execute.run(id_click.clone());
-                                                    on_close.run(());
-                                                }
-                                            >
-                                                <span class="l-row l-row--2">
-                                                    {item.icon.map(|ic| view! { <Icon name=ic size=15 /> })}
-                                                    <span>{item.title.clone()}</span>
-                                                </span>
-                                                {item.shortcut.clone().map(|sc| view! {
-                                                    <span class="g-cmd-item__shortcut">{sc}</span>
-                                                })}
-                                            </button>
-                                        }
+        <Portal>
+            <Show when=move || effective_open.get()>
+                <div
+                    class="c-dialog-scrim g-cmd-scrim"
+                    data-palette-id=instance_id_sv.get_value()
+                    style=move || {
+                        let z = layer
+                            .get()
+                            .map(|id| host.z(id))
+                            .unwrap_or_else(|| OverlayKind::Dialog.base_z());
+                        format!("z-index:{z};")
+                    }
+                    on:pointerdown=move |ev| {
+                        if ev.target() == ev.current_target() {
+                            request_close();
+                        }
+                    }
+                >
+                    <div
+                        class="g-cmd-panel-wrap"
+                        node_ref=panel_ref
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label=dialog_label
+                        on:keydown=on_keydown
+                    >
+                        <GlassSurface kind=GlassSurfaceKind::Sheet class="g-cmd-panel">
+                            <div class="g-cmd-input-row">
+                                <span class="g-cmd-input-icon" aria-hidden="true">
+                                    <Icon name=IconName::SEARCH size=16 />
+                                </span>
+                                <input
+                                    node_ref=input_ref
+                                    type="text"
+                                    role="combobox"
+                                    aria-expanded="true"
+                                    aria-controls=listbox_id_for_input.get_value()
+                                    aria-activedescendant={move || {
+                                        active_id.get().and_then(|aid| {
+                                            filtered.get().iter().position(|a| a.id == aid)
+                                        }).map(|pos| listbox_id_for_input.with_value(|s| format!("{s}-opt-{pos}")))
+                                    }}
+                                    class="g-cmd-input"
+                                    placeholder=default_placeholder
+                                    prop:value=move || query.get()
+                                    on:input=move |ev| {
+                                        set_query.set(event_target_value(&ev));
                                     }
                                 />
-                            </Show>
-                        </div>
-                    </GlassSurface>
+                            </div>
+                            <div id=listbox_id.get_value() class="g-cmd-list" role="listbox">
+                                <Show
+                                    when=move || !filtered.get().is_empty()
+                                    fallback=move || view! {
+                                        <div class="g-cmd-empty">{empty_text}</div>
+                                    }
+                                >
+                                    <For
+                                        each={move || filtered.get().into_iter().enumerate().collect::<Vec<_>>()}
+                                        key=|(_, item)| item.id.clone()
+                                        children=move |(idx, item)| {
+                                            let id_active = item.id.clone();
+                                            let id_hover = item.id.clone();
+                                            let id_click = item.id.clone();
+                                            let dom_id = listbox_id.with_value(|s| format!("{s}-opt-{idx}"));
+                                            let is_selected = Signal::derive(move || active_id.get().as_deref() == Some(id_active.as_str()));
+                                            view! {
+                                                <button
+                                                    id=dom_id
+                                                    type="button"
+                                                    tabindex="-1"
+                                                    role="option"
+                                                    class="g-cmd-item"
+                                                    aria-selected=move || if is_selected.get() { "true" } else { "false" }
+                                                    data-active=move || if is_selected.get() { "true" } else { "false" }
+                                                    on:mouseenter=move |_| active_id.set(Some(id_hover.clone()))
+                                                    on:click=move |_| {
+                                                        on_execute.run(id_click.clone());
+                                                        request_close();
+                                                    }
+                                                >
+                                                    <span class="g-cmd-item__main">
+                                                        {item.icon.map(|ic| view! { <span class="g-cmd-item__icon"><Icon name=ic size=15 /></span> })}
+                                                        <span class="g-cmd-item__text">
+                                                            <span class="g-cmd-item__title">{item.title.clone()}</span>
+                                                            {item.subtitle.clone().map(|sub| view! {
+                                                                <span class="g-cmd-item__sub">{sub}</span>
+                                                            })}
+                                                        </span>
+                                                    </span>
+                                                    {item.shortcut.clone().map(|sc| view! {
+                                                        <span class="g-cmd-item__shortcut">{sc}</span>
+                                                    })}
+                                                </button>
+                                            }
+                                        }
+                                    />
+                                </Show>
+                            </div>
+                        </GlassSurface>
+                    </div>
                 </div>
-            </div>
-        </Show>
+            </Show>
+        </Portal>
     }
 }
 
@@ -475,7 +1160,7 @@ pub fn GlassCommandPalette(
 // 6. GlassFormValidator (Cross-platform declarative form validation helper)
 // ============================================================================
 
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct GlassFormValidator {
     errors: BTreeMap<String, String>,
 }
@@ -516,5 +1201,148 @@ impl GlassFormValidator {
 
     pub fn clear(&mut self) {
         self.errors.clear();
+    }
+}
+
+/// Reactive extensions on `RwSignal<GlassFormValidator>` for declarative validation UIs.
+pub trait GlassFormValidatorExt {
+    /// Derived `Signal<Option<String>>` for a single field's error message.
+    fn field_error(&self, field: &str) -> Signal<Option<String>>;
+    /// Derived `Signal<String>` (empty string when valid) convenient for `FormField::error`.
+    fn field_error_text(&self, field: &str) -> Signal<String>;
+    /// Derived `Signal<bool>` true while the whole form has no errors.
+    fn form_valid(&self) -> Signal<bool>;
+    /// Reactive `validate_required` that notifies derived signals when results change.
+    fn set_required(&self, field: &str, value: &str, message: &str);
+    /// Reactive `validate_rule` that notifies derived signals when results change.
+    fn set_rule(&self, field: &str, condition: bool, message: &str);
+    /// Reactive `clear` of all validation errors.
+    fn clear_errors(&self);
+}
+
+impl GlassFormValidatorExt for RwSignal<GlassFormValidator> {
+    fn field_error(&self, field: &str) -> Signal<Option<String>> {
+        let f = field.to_string();
+        let sig = *self;
+        Signal::derive(move || sig.get().error_for(&f).map(str::to_string))
+    }
+
+    fn field_error_text(&self, field: &str) -> Signal<String> {
+        let f = field.to_string();
+        let sig = *self;
+        Signal::derive(move || sig.get().error_for(&f).unwrap_or("").to_string())
+    }
+
+    fn form_valid(&self) -> Signal<bool> {
+        let sig = *self;
+        Signal::derive(move || sig.get().is_valid())
+    }
+
+    fn set_required(&self, field: &str, value: &str, message: &str) {
+        self.update(|v| v.validate_required(field, value, message));
+    }
+
+    fn set_rule(&self, field: &str, condition: bool, message: &str) {
+        self.update(|v| v.validate_rule(field, condition, message));
+    }
+
+    fn clear_errors(&self) {
+        self.update(|v| v.clear());
+    }
+}
+
+/// Declarative validated field wrapping [`crate::widgets::form_field::FormField`].
+///
+/// Automatically binds `validator`'s `field` error signal into `FormField::error`
+/// so the default error visual (`data-invalid` + alert text) appears without manual wiring.
+#[component]
+pub fn GlassValidatedField(
+    validator: RwSignal<GlassFormValidator>,
+    #[prop(into)] field: String,
+    #[prop(into, optional)] label: String,
+    #[prop(into, optional)] hint: String,
+    #[prop(optional)] required: bool,
+    #[prop(optional)] inline: bool,
+    children: Children,
+) -> impl IntoView {
+    let err_signal = validator.field_error_text(&field);
+    view! {
+        <FormField
+            label=label
+            hint=hint
+            required=required
+            inline=inline
+            error=err_signal
+        >
+            {children()}
+        </FormField>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use leptos::reactive::owner::Owner;
+
+    #[test]
+    fn validator_tracks_required_and_rules() {
+        let mut v = GlassFormValidator::new();
+        assert!(v.is_valid());
+        v.validate_required("name", "  ", "名称不能为空");
+        assert_eq!(v.error_for("name"), Some("名称不能为空"));
+        assert!(!v.is_valid());
+        v.validate_required("name", "Lumina", "名称不能为空");
+        assert_eq!(v.error_for("name"), None);
+        v.validate_rule("port", 7000 < 1024, "端口需 >= 1024");
+        assert!(!v.is_valid());
+        v.validate_rule("port", true, "端口需 >= 1024");
+        assert!(v.is_valid());
+        v.validate_rule("port", false, "端口需 >= 1024");
+        v.clear();
+        assert!(v.is_valid());
+    }
+
+    #[test]
+    fn validator_signal_ext_is_reactive_on_host() {
+        let owner = Owner::new();
+        owner.set();
+        let sig = RwSignal::new(GlassFormValidator::new());
+        let err = sig.field_error("email");
+        let text = sig.field_error_text("email");
+        let valid = sig.form_valid();
+        assert!(valid.get());
+        assert_eq!(err.get(), None);
+
+        sig.set_required("email", "", "请输入邮箱");
+        assert_eq!(err.get().as_deref(), Some("请输入邮箱"));
+        assert_eq!(text.get(), "请输入邮箱");
+        assert!(!valid.get());
+
+        sig.set_required("email", "a@b.co", "请输入邮箱");
+        assert_eq!(err.get(), None);
+        assert!(valid.get());
+    }
+
+    #[test]
+    fn nav_entry_and_pop_logic() {
+        let a = GlassNavEntry::new("detail", "详情");
+        let b = GlassNavEntry::new("settings", "设置");
+        assert_eq!(a.id, "detail");
+        assert_eq!(a.title, "详情");
+        let owner = Owner::new();
+        owner.set();
+        let path = RwSignal::new(vec![a.clone(), b.clone()]);
+        pop_navigation_entry(&path);
+        assert_eq!(path.get(), vec![a]);
+        pop_navigation_entry(&path);
+        assert!(path.get_untracked().is_empty());
+    }
+
+    #[test]
+    fn split_mode_breakpoints() {
+        assert_eq!(split_mode_for_width(419.0), "narrow");
+        assert_eq!(split_mode_for_width(720.0), "medium");
+        assert_eq!(split_mode_for_width(1099.0), "medium");
+        assert_eq!(split_mode_for_width(1100.0), "wide");
     }
 }

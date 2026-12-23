@@ -35,5 +35,5 @@ ${parts.join('\n')}
 `;
 
 const target = resolve(ROOT, '控件', 'css', 'glass.css');
-writeFileSync(target, out, 'utf8');
+writeFileSync(target, out.replace(/\r\n?/g, '\n'), 'utf8');
 console.log(`glass.css · ${(statSync(target).size / 1024).toFixed(1)} KB`);

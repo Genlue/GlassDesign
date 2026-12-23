@@ -18,7 +18,9 @@ public extension EnvironmentValues {
 
 // MARK: - Concentric Corner Geometry (Strict Pure Circle on 1:1 Circles)
 
-/// Concentric shape enforcing SwiftUI 27 corner alignment (`innerRadius = max(0, outerRadius - inset)`).
+/// Concentric shape enforcing fixed-geometry corner approximation (`innerRadius = max(0, outerRadius - inset)`).
+/// This is a deterministic geometric approximation; for native macOS 26+ container-relative concentricity
+/// prefer `.containerShape(RoundedRectangle(...))` paired with `ConcentricRectangle()` or `GlassConcentricBackground`.
 /// When `isCircle == true`, strictly renders a pure `Circle()` — never a squircle.
 public struct GlassConcentricShape: InsettableShape, Sendable {
     public var outerRadius: CGFloat
@@ -62,14 +64,13 @@ public extension View {
         interactive: Bool = false,
         shadowEnabled: Bool = true
     ) -> some View {
-        modifier(
-            GlassEffectPrimitiveModifier(
-                kind: kind,
-                shape: shape,
-                tint: tint,
-                interactive: interactive,
-                shadowEnabled: shadowEnabled
-            )
+        // Single material + nesting guard pipeline: thin compatibility entry over `glassSurface`.
+        glassSurface(
+            kind,
+            in: shape,
+            tint: tint,
+            interactive: interactive,
+            shadowEnabled: shadowEnabled
         )
     }
 
@@ -102,46 +103,43 @@ public extension View {
             self
         }
     }
+
+    /// Convenience `glassUnion` overload owning its own `Namespace` so callers only supply `id:`.
+    func glassUnion<ID: Hashable & Sendable>(id: ID) -> some View {
+        modifier(GlassUnionModifier(id: id))
+    }
 }
 
-private struct GlassEffectPrimitiveModifier<S: InsettableShape>: ViewModifier {
-    @Environment(GlassTheme.self) private var theme
-    @Environment(\.isInsideGlassSurface) private var isInsideGlassSurface
-    @Environment(\.appearsActive) private var appearsActive
-    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+private struct GlassUnionModifier<ID: Hashable & Sendable>: ViewModifier {
+    @Namespace private var namespace
+    let id: ID
 
-    let kind: FfiSurfaceKind
-    let shape: S
-    let tint: Color?
-    let interactive: Bool
-    let shadowEnabled: Bool
-
+    @ViewBuilder
     func body(content: Content) -> some View {
-        if isInsideGlassSurface {
-            let colors = theme.colors
-            let highContrast = colorSchemeContrast == .increased
-            let fill = (!reduceTransparency ? tint?.opacity(colors.isDark ? 0.16 : 0.12) : nil)
-                ?? colors.surfaceControl
-            content
-                .background(fill, in: shape)
-                .overlay(
-                    shape.strokeBorder(
-                        highContrast ? colors.lineStrong : colors.lineSoft,
-                        lineWidth: highContrast ? 1.0 : GlassMetrics.hairline
-                    )
-                )
-                .environment(\.isInsideGlassSurface, true)
+        if #available(macOS 26.0, *) {
+            content.glassEffectUnion(id: id, namespace: namespace)
         } else {
             content
-                .glassSurface(
-                    kind,
-                    in: shape,
-                    tint: tint,
-                    interactive: interactive && appearsActive,
-                    shadowEnabled: shadowEnabled
-                )
-                .environment(\.isInsideGlassSurface, true)
+        }
+    }
+}
+
+/// Concentric container-relative fill for content placed near the edge of a
+/// `containerShape(...)` container on macOS 26+, falling back to a continuous rounded rectangle on macOS 14–15.
+public struct GlassConcentricBackground: View {
+    private let fill: Color
+    private let fallbackCornerRadius: CGFloat
+
+    public init(fill: Color, fallbackCornerRadius: CGFloat = 12) {
+        self.fill = fill
+        self.fallbackCornerRadius = max(0, fallbackCornerRadius)
+    }
+
+    public var body: some View {
+        if #available(macOS 26.0, *) {
+            ConcentricRectangle().fill(fill)
+        } else {
+            RoundedRectangle(cornerRadius: fallbackCornerRadius, style: .continuous).fill(fill)
         }
     }
 }
@@ -154,10 +152,12 @@ public enum GlassScrollEdgePosition: Sendable {
     case bottom
 }
 
-/// Optical scroll-edge veil rendered beneath floating toolbars or tab bars on macOS 14–15,
-/// complementing native `.glassScrollEdgeStyle(...)` on macOS 26+.
+/// Supplemental optical scroll-edge veil intended for custom non-native floating bars
+/// (e.g. custom capsule tab bars). Prefer native `.glassScrollEdgeStyle(...)` for native bars
+/// and `NavigationStack`/`NavigationSplitView` chrome; on macOS 26+ native chrome applies
+/// `scrollEdgeEffectStyle` automatically without stacking a veil.
 public struct GlassScrollEdgeVeil: View {
-    @Environment(GlassTheme.self) private var theme
+    @Environment(\.glassTheme) private var theme
 
     public let style: GlassScrollEdgeStyle
     public let position: GlassScrollEdgePosition

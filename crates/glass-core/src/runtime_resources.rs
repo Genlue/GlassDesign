@@ -22,9 +22,27 @@ pub const RUNTIME_RESOURCE_SCHEMA_VERSION: u32 = 1;
 /// Default consecutive render failure threshold before automatic rollback.
 pub const DEFAULT_MAX_FAILURES_BEFORE_ROLLBACK: u32 = 3;
 
+/// Maximum absolute float magnitude accepted for optics/tier overrides before canonical serialization.
+/// Keeps fixed-point formatting well inside u64 range on every platform.
+pub const MAX_CANONICAL_FLOAT_ABS: f64 = 1_000_000_000.0;
+
+/// Maximum allowed length (in characters, all valid inputs are ASCII) of an SVG fragment or bare path `d`.
+pub const MAX_SVG_FRAGMENT_LEN: usize = 16_384;
+
+/// Allowed clock skew in seconds when checking `published_at_epoch_s` against `now`.
+pub const PUBLISHED_AT_CLOCK_SKEW_S: u64 = 300;
+
+fn is_canonical_float_safe(v: f64) -> bool {
+    v.is_finite() && v.abs() <= MAX_CANONICAL_FLOAT_ABS
+}
+
 /* ==========================================================================
    SemVer 2.0 Compatibility & Ordering
    ========================================================================== */
+
+/// Maximum numeric component (`major`/`minor`/`patch`) aligned with Kotlin `Int` / Swift `Int32`
+/// cross-platform policy (`i32::MAX` = 2_147_483_647).
+pub const MAX_SEMVER_NUMERIC_COMPONENT: u32 = 2_147_483_647;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SemVer {
@@ -32,6 +50,21 @@ pub struct SemVer {
     pub minor: u32,
     pub patch: u32,
     pub prerelease: Option<String>,
+}
+
+/// Validates dot-separated SemVer identifier segments (`[0-9A-Za-z-]+`, no empty segments).
+/// When `disallow_numeric_leading_zero` is true (prerelease), purely numeric segments of length > 1
+/// may not start with `'0'`. Build metadata passes `false`.
+fn is_valid_semver_identifiers(s: &str, disallow_numeric_leading_zero: bool) -> bool {
+    !s.is_empty()
+        && s.split('.').all(|seg| {
+            !seg.is_empty()
+                && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                && !(disallow_numeric_leading_zero
+                    && seg.len() > 1
+                    && seg.starts_with('0')
+                    && seg.bytes().all(|b| b.is_ascii_digit()))
+        })
 }
 
 impl SemVer {
@@ -45,13 +78,17 @@ impl SemVer {
     }
 
     /// Parses SemVer 2.0 `"major.minor.patch[-prerelease][+build]"` (optional leading `'v'`).
+    /// Numeric components are bounded to `0..=2_147_483_647` (`i32::MAX`) for cross-platform parity.
+    /// Build metadata must be non-empty dot-separated `[0-9A-Za-z-]` segments (numeric leading zeros
+    /// allowed in build, disallowed in prerelease per SemVer 2.0). Build metadata is not retained,
+    /// so `PartialEq`/`Ord` compare SemVer precedence only.
     pub fn parse(raw: &str) -> Option<Self> {
         let trimmed = raw.trim();
         let trimmed = trimmed.strip_prefix('v').unwrap_or(trimmed);
         // Strip build metadata (+...)
         let without_build = match trimmed.split_once('+') {
             Some((left, build)) => {
-                if build.is_empty() {
+                if !is_valid_semver_identifiers(build, false) {
                     return None;
                 }
                 left
@@ -60,17 +97,7 @@ impl SemVer {
         };
         let (core, prerelease) = match without_build.split_once('-') {
             Some((c, pre)) => {
-                if pre.is_empty()
-                    || pre.split('.').any(|seg| {
-                        seg.is_empty()
-                            || !seg
-                                .bytes()
-                                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                            || (seg.len() > 1
-                                && seg.starts_with('0')
-                                && seg.bytes().all(|b| b.is_ascii_digit()))
-                    })
-                {
+                if !is_valid_semver_identifiers(pre, true) {
                     return None;
                 }
                 (c, Some(pre.to_string()))
@@ -91,7 +118,9 @@ impl SemVer {
             {
                 return None;
             }
-            s.parse::<u32>().ok()
+            s.parse::<u32>()
+                .ok()
+                .filter(|&n| n <= MAX_SEMVER_NUMERIC_COMPONENT)
         };
         let major = valid_num(major_s)?;
         let minor = valid_num(minor_s)?;
@@ -889,6 +918,9 @@ pub enum BundleValidationError {
     InvalidSignature,
     CircuitBreakerTripped,
     InvalidBundleJson,
+    VersionReplay,
+    PublishedInFuture,
+    PublishedAtRollback,
 }
 
 impl BundleValidationError {
@@ -910,6 +942,9 @@ impl BundleValidationError {
             Self::InvalidSignature => "invalid_signature",
             Self::CircuitBreakerTripped => "circuit_breaker_tripped",
             Self::InvalidBundleJson => "invalid_bundle_json",
+            Self::VersionReplay => "version_replay",
+            Self::PublishedInFuture => "published_in_future",
+            Self::PublishedAtRollback => "published_at_rollback",
         }
     }
 }
@@ -944,6 +979,8 @@ pub struct ResourceManager {
     pub quarantined_versions: Vec<(String, String)>,
     /// Monotonic highest SemVer ever activated, preserved across rollback/reset to prevent downgrade attacks.
     pub high_water_version: Option<String>,
+    /// Monotonic highest `published_at_epoch_s` ever activated (prevents stale-timestamp replay).
+    pub last_published_at_epoch_s: u64,
     /// Optional wall-clock epoch seconds used to check `expires_at_epoch_s`.
     pub current_epoch_s: Option<u64>,
     /// Strictly `false` by default (Fail-Closed). May only be enabled in isolated unit tests.
@@ -969,6 +1006,7 @@ impl ResourceManager {
             circuit_breaker_tripped: false,
             quarantined_versions: Vec::new(),
             high_water_version: None,
+            last_published_at_epoch_s: 0,
             current_epoch_s: None,
             allow_unsigned_for_testing: false,
         }
@@ -1016,6 +1054,25 @@ impl ResourceManager {
             _ => {}
         }
 
+        // Reject non-finite/out-of-domain floats and duplicate override keys before canonical serialization
+        // so `format_canonical_fixed` can never overflow platform UInt64 conversions.
+        if bundle.optics_overrides.iter().any(|(_, v)| !is_canonical_float_safe(*v))
+            || bundle.tier_overrides.iter().any(|t| {
+                [t.light_alpha, t.dark_alpha, t.blur, t.saturate]
+                    .into_iter()
+                    .flatten()
+                    .any(|v| !is_canonical_float_safe(v))
+            })
+            || has_duplicate_keys(&bundle.light_color_overrides)
+            || has_duplicate_keys(&bundle.dark_color_overrides)
+            || has_duplicate_keys(&bundle.optics_overrides)
+            || has_duplicate_keys(&bundle.custom_icons)
+            || has_duplicate_keys(&bundle.css_var_overrides)
+            || has_duplicate_tier_surfaces(&bundle.tier_overrides)
+        {
+            return Err(BundleValidationError::InvalidBundleJson);
+        }
+
         // Security-first: verify integrity and cryptographic signature BEFORE trusting metadata fields.
         let payload = bundle.canonical_payload();
         let computed = sha256_hex(payload.as_bytes());
@@ -1059,6 +1116,15 @@ impl ResourceManager {
             }
         }
 
+        if let Some(now) = now_epoch_s {
+            if bundle.published_at_epoch_s > now.saturating_add(PUBLISHED_AT_CLOCK_SKEW_S) {
+                return Err(BundleValidationError::PublishedInFuture);
+            }
+        }
+        if bundle.published_at_epoch_s < self.last_published_at_epoch_s {
+            return Err(BundleValidationError::PublishedAtRollback);
+        }
+
         let Some(candidate_ver) = SemVer::parse(&bundle.version) else {
             return Err(BundleValidationError::InvalidVersion);
         };
@@ -1071,10 +1137,14 @@ impl ResourceManager {
                 }
             }
         }
+        let mut matches_high_water = false;
         if let Some(hw) = &self.high_water_version {
             if let Some(hw_ver) = SemVer::parse(hw) {
                 if candidate_ver < hw_ver {
                     return Err(BundleValidationError::DowngradeNotAllowed);
+                }
+                if candidate_ver == hw_ver || bundle.version == *hw {
+                    matches_high_water = true;
                 }
             }
         }
@@ -1085,6 +1155,25 @@ impl ResourceManager {
             .any(|(id, ver)| id == &bundle.bundle_id && ver == &bundle.version)
         {
             return Err(BundleValidationError::BundleQuarantined);
+        }
+
+        // Same-version replay protection: re-activating the high-water version (or the active version)
+        // is only idempotent when an active bundle exists with identical bundle_id and content sha256
+        // (sha256 hex comparison is ASCII case-insensitive). Quarantine is checked above before replay.
+        let matches_active_version = self
+            .active
+            .as_ref()
+            .and_then(|a| SemVer::parse(&a.version).map(|av| av == candidate_ver || a.version == bundle.version))
+            .unwrap_or(false);
+        if matches_high_water || matches_active_version {
+            let idempotent = self
+                .active
+                .as_ref()
+                .map(|a| a.bundle_id == bundle.bundle_id && a.sha256.eq_ignore_ascii_case(&bundle.sha256))
+                .unwrap_or(false);
+            if !idempotent {
+                return Err(BundleValidationError::VersionReplay);
+            }
         }
 
         if !is_sdk_compatible(
@@ -1122,6 +1211,23 @@ impl ResourceManager {
         explicit_user_approval: bool,
     ) -> Result<ActivationReceipt, BundleValidationError> {
         self.validate_bundle_at(&bundle, verifier, now_epoch_s, explicit_user_approval)?;
+        // Idempotent re-activation of the exact same active bundle (same bundle_id, SemVer precedence,
+        // and case-insensitive sha256) must not shift `active` into `previous` or clobber `previous`.
+        if let Some(active) = &self.active {
+            let is_same_active = active.bundle_id == bundle.bundle_id
+                && active.sha256.eq_ignore_ascii_case(&bundle.sha256)
+                && SemVer::parse(&active.version)
+                    .zip(SemVer::parse(&bundle.version))
+                    .map(|(av, cv)| av.cmp(&cv) == Ordering::Equal)
+                    .unwrap_or(false);
+            if is_same_active {
+                return Ok(ActivationReceipt {
+                    bundle_id: bundle.bundle_id.clone(),
+                    version: bundle.version.clone(),
+                    previous_version: Some(active.version.clone()),
+                });
+            }
+        }
         if let Some(cand_ver) = SemVer::parse(&bundle.version) {
             let should_advance = self
                 .high_water_version
@@ -1133,6 +1239,9 @@ impl ResourceManager {
                 self.high_water_version = Some(bundle.version.clone());
             }
         }
+        self.last_published_at_epoch_s = self
+            .last_published_at_epoch_s
+            .max(bundle.published_at_epoch_s);
         let prev_ver = self.active.as_ref().map(|b| b.version.clone());
         let receipt = ActivationReceipt {
             bundle_id: bundle.bundle_id.clone(),
@@ -1169,14 +1278,15 @@ impl ResourceManager {
         self.activate_bundle_at(bundle, verifier, now_epoch_s, explicit_user_approval)
     }
 
-    /// Atomically rolls back to the previous verified bundle, or to embedded SDK defaults if none exists.
-    /// Does not permanently lock the circuit breaker when a healthy previous bundle is restored.
+    /// Rolls back to the previous verified bundle ONLY when `previous` exists (`rolled_back = true`).
+    /// When `previous` is `None`, keeps the current `active` bundle untouched and returns `rolled_back = false`.
+    /// Use `reset_to_embedded()` to explicitly clear to embedded SDK defaults.
     pub fn rollback(&mut self) -> RollbackResult {
-        if self.active.is_none() && self.previous.is_none() {
+        if self.previous.is_none() {
             return RollbackResult {
                 rolled_back: false,
-                active_version: None,
-                using_embedded_fallback: true,
+                active_version: self.active.as_ref().map(|b| b.version.clone()),
+                using_embedded_fallback: self.active.is_none(),
             };
         }
         self.active = self.previous.take();
@@ -1189,6 +1299,16 @@ impl ResourceManager {
             active_version: self.active.as_ref().map(|b| b.version.clone()),
             using_embedded_fallback: self.active.is_none(),
         }
+    }
+
+    /// Disables remote updates and immediately clears any active/previous runtime overrides.
+    /// Preserves `high_water_version`, quarantine list, and `last_published_at_epoch_s` to prevent replay.
+    pub fn disable_and_clear(&mut self) {
+        self.consent = ResourceConsent::Disabled;
+        self.active = None;
+        self.previous = None;
+        self.consecutive_failures = 0;
+        self.circuit_breaker_tripped = false;
     }
 
     /// Resets directly to embedded offline defaults and clears the circuit breaker.
@@ -1231,8 +1351,15 @@ impl ResourceManager {
                     self.quarantined_versions.push(entry);
                 }
             }
-            let res = self.rollback();
-            if res.using_embedded_fallback {
+            if self.previous.is_some() {
+                let res = self.rollback();
+                if res.using_embedded_fallback {
+                    self.circuit_breaker_tripped = true;
+                }
+            } else {
+                // No healthy previous bundle: drop to embedded defaults and trip circuit breaker.
+                self.active = None;
+                self.consecutive_failures = 0;
                 self.circuit_breaker_tripped = true;
             }
             return true;
@@ -1261,6 +1388,10 @@ impl ResourceManager {
             Some(v) => s.push_str(&format!("\"high_water_version\":{},", escape_json_str(v))),
             None => s.push_str("\"high_water_version\":null,"),
         }
+        s.push_str(&format!(
+            "\"last_published_at_epoch_s\":{},",
+            self.last_published_at_epoch_s
+        ));
         match &self.active {
             Some(b) => s.push_str(&format!("\"active\":{},", b.to_json())),
             None => s.push_str("\"active\":null,"),
@@ -1284,16 +1415,29 @@ impl ResourceManager {
         s
     }
 
-    /// Restores safe preferences, quarantine, and high-water mark from `export_state_json()`.
+    /// Restores persistent state from `export_state_json()` with monotonic watermark & quarantine merging.
     /// Fail-closed: never activates persisted `active`/`previous` bundles without cryptographic verification.
     /// Use `import_state_json_verified` when a verifier is available.
+    /// Consent/channel merge semantics are identical to `import_state_json_verified`.
     pub fn import_state_json(&mut self, raw: &str) -> Result<(), BundleParseError> {
         self.import_state_json_verified(raw, None, self.current_epoch_s)
     }
 
     /// Restores persistent state and cryptographically re-verifies any persisted `active`/`previous` bundles
     /// (sha256, signature, schema, expiration, SDK compatibility, and quarantine) before restoring them.
-    /// Any tampered, unsigned (when fail-closed), expired, or incompatible bundle is safely dropped.
+    /// Any tampered, unsigned (when fail-closed), expired, or incompatible bundle is safely dropped (`previous`
+    /// is verified by the exact same predicate as `active`, so a bad `previous` never affects a valid `active`).
+    ///
+    /// Merge semantics:
+    /// - `high_water_version` is the SemVer maximum of the current value and a valid snapshot value
+    ///   (missing/null/unparseable snapshot values preserve the current in-memory high-water mark).
+    /// - `last_published_at_epoch_s` is monotonic non-decreasing: `max(current, snapshot, active.published_at)`.
+    /// - `quarantined_versions` is the union of current and snapshot entries (current entries are never cleared).
+    /// - `consent` / `channel`: when the manager already holds an in-memory bundle (`active` or `previous` is
+    ///   `Some`, i.e. running state rather than cold-start restore), current `consent` and `channel` are kept
+    ///   unchanged. On a cold-start restore (`active` and `previous` both `None`), snapshot preferences may be
+    ///   restored — EXCEPT that a `Disabled` current `consent` is NEVER promoted to `NotifyOnly` or
+    ///   `AutoApplyCompatible` by importing a snapshot (explicit `set_consent` / user action is required).
     pub fn import_state_json_verified(
         &mut self,
         raw: &str,
@@ -1303,39 +1447,70 @@ impl ResourceManager {
         let root = JsonParser::new(raw).parse_root()?;
         let obj = root.as_object().ok_or(BundleParseError::InvalidJson)?;
 
-        let next_consent = match obj_get(obj, "consent") {
+        let cold_start_restore = self.active.is_none() && self.previous.is_none();
+        let snapshot_consent = match obj_get(obj, "consent") {
             Some(v) => {
                 let s = v.as_str().ok_or(BundleParseError::InvalidField("consent"))?;
                 ResourceConsent::from_str(s).ok_or(BundleParseError::InvalidField("consent"))?
             }
             None => self.consent,
         };
-        let next_channel = match obj_get(obj, "channel") {
+        let next_consent = if self.consent == ResourceConsent::Disabled {
+            ResourceConsent::Disabled
+        } else if cold_start_restore {
+            snapshot_consent
+        } else {
+            self.consent
+        };
+        let snapshot_channel = match obj_get(obj, "channel") {
             Some(v) => {
                 let s = v.as_str().ok_or(BundleParseError::InvalidField("channel"))?;
                 RolloutChannel::from_str(s).ok_or(BundleParseError::InvalidField("channel"))?
             }
             None => self.channel,
         };
+        let next_channel = if cold_start_restore {
+            snapshot_channel
+        } else {
+            self.channel
+        };
         let next_cb = match obj_get(obj, "circuit_breaker_tripped") {
             Some(JsonValue::Bool(b)) => *b,
             Some(_) => return Err(BundleParseError::InvalidField("circuit_breaker_tripped")),
             None => self.circuit_breaker_tripped,
         };
-        let next_hw = match obj_get(obj, "high_water_version") {
-            None | Some(JsonValue::Null) => None,
-            Some(v) => {
-                let s = v
-                    .as_str()
-                    .ok_or(BundleParseError::InvalidField("high_water_version"))?;
-                if SemVer::parse(s).is_none() {
-                    return Err(BundleParseError::InvalidField("high_water_version"));
-                }
-                Some(s.to_string())
-            }
+        let snapshot_hw = match obj_get(obj, "high_water_version") {
+            Some(JsonValue::Str(s)) if SemVer::parse(s).is_some() => Some(s.clone()),
+            _ => None,
         };
-        let next_quarantine =
-            parse_string_pairs(obj_get(obj, "quarantined_versions"), "quarantined_versions")?;
+        let next_hw = match (
+            self.high_water_version.as_ref().and_then(|s| SemVer::parse(s)),
+            snapshot_hw.as_ref().and_then(|s| SemVer::parse(s)),
+        ) {
+            (Some(cur), Some(snap)) => {
+                if cur >= snap {
+                    self.high_water_version.clone()
+                } else {
+                    snapshot_hw.clone()
+                }
+            }
+            (Some(_), None) => self.high_water_version.clone(),
+            (None, Some(_)) => snapshot_hw.clone(),
+            (None, None) => None,
+        };
+        let next_last_published = match obj_get(obj, "last_published_at_epoch_s") {
+            None => 0,
+            Some(v) => v
+                .as_u64()
+                .ok_or(BundleParseError::InvalidField("last_published_at_epoch_s"))?,
+        }
+        .max(self.last_published_at_epoch_s);
+        let mut merged_quarantine = self.quarantined_versions.clone();
+        for entry in parse_string_pairs(obj_get(obj, "quarantined_versions"), "quarantined_versions")? {
+            if !merged_quarantine.contains(&entry) {
+                merged_quarantine.push(entry);
+            }
+        }
         let parsed_active = match obj_get(obj, "active") {
             None | Some(JsonValue::Null) => None,
             Some(v) => Some(RuntimeResourceBundle::from_json_value(v)?),
@@ -1353,6 +1528,14 @@ impl ResourceManager {
                 || b.bundle_id.trim().is_empty()
                 || b.rollout_percent > 100
                 || SemVer::parse(&b.version).is_none()
+                || !b.optics_overrides.iter().all(|(_, v)| is_canonical_float_safe(*v))
+                || b.tier_overrides.iter().any(|t| {
+                    [t.light_alpha, t.dark_alpha, t.blur, t.saturate]
+                        .into_iter()
+                        .flatten()
+                        .any(|v| !is_canonical_float_safe(v))
+                })
+                || has_duplicate_tier_surfaces(&b.tier_overrides)
             {
                 return false;
             }
@@ -1364,7 +1547,7 @@ impl ResourceManager {
             if !is_sdk_compatible(&self.sdk_version, &b.min_sdk_version, b.max_sdk_version.as_deref()) {
                 return false;
             }
-            if next_quarantine
+            if merged_quarantine
                 .iter()
                 .any(|(id, ver)| id == &b.bundle_id && ver == &b.version)
             {
@@ -1396,8 +1579,14 @@ impl ResourceManager {
         self.consent = next_consent;
         self.channel = next_channel;
         self.circuit_breaker_tripped = next_cb;
-        self.quarantined_versions = next_quarantine;
+        self.quarantined_versions = merged_quarantine;
         self.high_water_version = next_hw;
+        self.last_published_at_epoch_s = next_last_published.max(
+            verified_active
+                .as_ref()
+                .map(|b| b.published_at_epoch_s)
+                .unwrap_or(0),
+        );
         self.active = verified_active;
         self.previous = verified_previous;
         self.consecutive_failures = 0;
@@ -1490,8 +1679,22 @@ impl ResourceManager {
     }
 
     /// Generates a safe, deterministic CSS custom-property override sheet for Windows/Web hosts.
-    /// Includes accent, semantic light/dark color tokens, optics/tier CSS custom properties, and
-    /// validated custom CSS variable overrides. Returns an empty string when using embedded defaults.
+    ///
+    /// Only emits CSS custom properties that are actually consumed via `var()` in `控件/css/src`:
+    /// - `accent_default` -> `--accent` (and `--accent-rgb: R G B` when given as `#rrggbb`)
+    /// - semantic color tokens (`textPrimary` -> `--text-primary`, etc.)
+    /// - optics consumed by CSS: `blur_k` -> `--glass-blur-k` (unitless multiplier), `vibrancy` ->
+    ///   `--lg-vibrancy` (unitless factor, CSS multiplies by `100%`), `coating` -> `--lg-coating`
+    ///   (unitless ratio), `stroke_alpha` -> `--lg-stroke-alpha`, `bloom` -> `--lg-bloom`,
+    ///   `hl_bottom` -> `--hl-bottom`, `dark_alpha` -> `--lg-dark-alpha`.
+    /// - tier blur for dedicated CSS material surfaces (`--m-chrome-blur`, `--m-panel-blur`,
+    ///   `--m-dock-blur`, `--m-popover-blur` for menu, `--m-sheet-blur`, all in `px`) and chrome
+    ///   `saturate` -> `--m-chrome-sat` (percentage for `saturate(var(--m-chrome-sat))`).
+    ///
+    /// Optical parameters consumed by the pre-baked SVG displacement map or native material pipeline
+    /// (`band`, `amount`, `depth`, `dispersion`, `sheen`, `corner_k`, etc.) and per-tier alpha values
+    /// (whose `--m-*-a` declarations are not referenced via `var()`) are applied natively through
+    /// `resolve_optics()` / `resolve_tier()` and are intentionally NOT emitted as fake CSS variables.
     pub fn to_css_override_stylesheet(&self) -> String {
         let Some(bundle) = &self.active else {
             return String::new();
@@ -1503,6 +1706,9 @@ impl ResourceManager {
         if let Some(accent) = &bundle.accent_default {
             if is_safe_css_value(accent) {
                 root_decls.push(format!("  --accent: {accent};"));
+            }
+            if let Some((r, g, b)) = hex_rgb_channels(accent) {
+                root_decls.push(format!("  --accent-rgb: {r} {g} {b};"));
             }
         }
 
@@ -1522,43 +1728,46 @@ impl ResourceManager {
             }
         }
 
-        // Expose validated optics overrides as CSS custom properties (`--glass-optics-<k>`)
         for (k, v) in &bundle.optics_overrides {
-            if v.is_finite() {
-                let norm = k.replace('_', "-").to_ascii_lowercase();
-                let var = format!("--glass-optics-{norm}");
-                if is_safe_css_var_name(&var) {
-                    root_decls.push(format!("  {var}: {v:.4};"));
-                }
+            if !is_canonical_float_safe(*v) {
+                continue;
+            }
+            let var = match k.as_str() {
+                "blur_k" | "blurK" => Some("--glass-blur-k"),
+                "vibrancy" => Some("--lg-vibrancy"),
+                "coating" => Some("--lg-coating"),
+                "stroke_alpha" | "strokeAlpha" => Some("--lg-stroke-alpha"),
+                "bloom" => Some("--lg-bloom"),
+                "hl_bottom" | "hlBottom" => Some("--hl-bottom"),
+                "dark_alpha" | "darkAlpha" => Some("--lg-dark-alpha"),
+                _ => None,
+            };
+            if let Some(var) = var {
+                root_decls.push(format!("  {var}: {v:.4};"));
             }
         }
 
-        // Expose validated tier overrides as CSS custom properties (`--glass-tier-<surface>-*`)
         for t in &bundle.tier_overrides {
-            let s = t.surface.as_str();
-            if let Some(la) = t.light_alpha.filter(|v| v.is_finite()) {
-                root_decls.push(format!(
-                    "  --glass-tier-{s}-alpha: {:.4};",
-                    la.clamp(0.0, 1.0)
-                ));
+            if let Some(blur) = t.blur.filter(|v| is_canonical_float_safe(*v)) {
+                let blur_var = match t.surface {
+                    SurfaceKind::Chrome => Some("--m-chrome-blur"),
+                    SurfaceKind::Panel => Some("--m-panel-blur"),
+                    SurfaceKind::Dock => Some("--m-dock-blur"),
+                    SurfaceKind::Menu => Some("--m-popover-blur"),
+                    SurfaceKind::Sheet => Some("--m-sheet-blur"),
+                    SurfaceKind::Capsule | SurfaceKind::Toast | SurfaceKind::Thumb => None,
+                };
+                if let Some(var) = blur_var {
+                    root_decls.push(format!("  {var}: {:.2}px;", blur.clamp(0.0, 64.0)));
+                }
             }
-            if let Some(da) = t.dark_alpha.filter(|v| v.is_finite()) {
-                dark_decls.push(format!(
-                    "  --glass-tier-{s}-alpha: {:.4};",
-                    da.clamp(0.0, 1.0)
-                ));
-            }
-            if let Some(blur) = t.blur.filter(|v| v.is_finite()) {
-                root_decls.push(format!(
-                    "  --glass-tier-{s}-blur: {:.2}px;",
-                    blur.clamp(0.0, 64.0)
-                ));
-            }
-            if let Some(sat) = t.saturate.filter(|v| v.is_finite()) {
-                root_decls.push(format!(
-                    "  --glass-tier-{s}-saturate: {:.3};",
-                    sat.clamp(0.5, 3.0)
-                ));
+            if t.surface == SurfaceKind::Chrome {
+                if let Some(sat) = t.saturate.filter(|v| is_canonical_float_safe(*v)) {
+                    root_decls.push(format!(
+                        "  --m-chrome-sat: {:.2}%;",
+                        sat.clamp(0.5, 3.0) * 100.0
+                    ));
+                }
             }
         }
 
@@ -1567,6 +1776,26 @@ impl ResourceManager {
                 root_decls.push(format!("  {k}: {v};"));
             }
         }
+
+        // Deduplicate per-selector CSS custom properties (last value wins, stable position) so
+        // `accent_default` and explicit color overrides never emit conflicting duplicate lines.
+        fn dedup_decls(decls: Vec<String>) -> Vec<String> {
+            let mut out: Vec<String> = Vec::with_capacity(decls.len());
+            for d in decls {
+                let key = d.split(':').next().unwrap_or(&d).trim().to_string();
+                if let Some(slot) = out
+                    .iter_mut()
+                    .find(|line| line.split(':').next().unwrap_or(line).trim() == key)
+                {
+                    *slot = d;
+                } else {
+                    out.push(d);
+                }
+            }
+            out
+        }
+        let root_decls = dedup_decls(root_decls);
+        let dark_decls = dedup_decls(dark_decls);
 
         let mut css = String::new();
         if !root_decls.is_empty() {
@@ -1613,218 +1842,204 @@ pub fn is_safe_css_value(val: &str) -> bool {
         return false;
     }
     let lower = trimmed.to_ascii_lowercase();
+    // Strip ASCII whitespace for function/scheme token checks so `url (...)` or `javascript :`
+    // obfuscation cannot bypass substring checks, while leaving normal spaced values untouched.
+    let compact: String = lower.chars().filter(|c| !c.is_ascii_whitespace()).collect();
     !lower.contains("/*")
         && !lower.contains("*/")
-        && !lower.contains("url(")
-        && !lower.contains("image-set(")
-        && !lower.contains("@import")
-        && !lower.contains("expression(")
-        && !lower.contains("javascript:")
-        && !lower.contains("vbscript:")
-        && !lower.contains("behavior:")
+        && !compact.contains("url(")
+        && !compact.contains("image-set(")
+        && !compact.contains("@import")
+        && !compact.contains("expression(")
+        && !compact.contains("javascript:")
+        && !compact.contains("vbscript:")
+        && !compact.contains("behavior:")
         && !lower.contains("-moz-binding")
 }
 
-/// Defense-in-depth allowlist sanitizer ensuring runtime custom icon SVG fragments cannot inject scripts,
-/// styles, external images, links, closing `</svg>` breakouts, HTML entities, or event handlers.
+/// Strict cross-platform SVG icon fragment sanitizer (`spec/svg-safety-vectors.json`).
+///
+/// Subset grammar shared by Rust, Kotlin, Swift, and Node:
+/// - Trimmed input must be non-empty and `<= 16_384` chars (all valid inputs are pure ASCII).
+/// - Bare SVG path `d` strings (not starting with `<`) allow only SVG path commands, digits, and separators.
+/// - Markup consists ONLY of exact-lowercase, self-closing `<tag .../>` elements from the parser intersection
+///   `path, circle, rect, line, polyline, polygon` (NO `ellipse`, `g`, `svg`, `use`, closing tags, comments,
+///   CDATA, declarations, entities `&`, or stray text outside tags — only ASCII whitespace between tags).
+/// - Attributes are exact lowercase, non-duplicate, per-tag + common presentation allowlist, formatted
+///   strictly as `name="value"` (no whitespace around `=`, double quotes only, non-empty values).
+/// - Attribute values contain only printable ASCII excluding `< > ' & \ ; ( ) { }` and forbid case-insensitive
+///   substrings `url`, `expression`, `javascript`, `vbscript`, `data:`, `behavior`, `@`.
 pub fn is_safe_svg_fragment(raw: &str) -> bool {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return false;
-    }
-    if !trimmed.starts_with('<') {
-        // Bare SVG path `d` string: allow ONLY valid SVG path commands, digits, separators, and whitespace.
-        return trimmed.bytes().all(|b| {
-            matches!(
-                b,
-                b'M' | b'm'
-                    | b'L'
-                    | b'l'
-                    | b'H'
-                    | b'h'
-                    | b'V'
-                    | b'v'
-                    | b'C'
-                    | b'c'
-                    | b'S'
-                    | b's'
-                    | b'Q'
-                    | b'q'
-                    | b'T'
-                    | b't'
-                    | b'A'
-                    | b'a'
-                    | b'Z'
-                    | b'z'
-                    | b'0'..=b'9'
-                    | b' '
-                    | b'\t'
-                    | b'\n'
-                    | b'\r'
-                    | b'.'
-                    | b','
-                    | b'+'
-                    | b'-'
-                    | b'e'
-                    | b'E'
-            )
-        });
-    }
-
-    // Reject HTML/XML entities (prevents entity-encoded event handlers or javascript: schemes)
-    if trimmed.contains('&') {
-        return false;
-    }
-
-    let lower = trimmed.to_ascii_lowercase();
-    const FORBIDDEN_SUBSTRINGS: &[&str] = &[
-        "javascript:",
-        "vbscript:",
-        "data:",
-        "xlink:href",
-        "href=",
-        "style=",
-        "<!--",
-        "<![cdata[",
-    ];
-    if FORBIDDEN_SUBSTRINGS.iter().any(|bad| lower.contains(bad)) {
-        return false;
-    }
-
-    // Enforce strict geometric SVG tag allowlist, balanced tag stack, and per-tag attribute allowlist.
-    const ALLOWED_TAGS: &[&str] = &[
-        "path", "circle", "rect", "line", "polyline", "polygon", "ellipse", "g",
-    ];
-    const ALLOWED_ATTRS: &[&str] = &[
-        "d",
-        "cx",
-        "cy",
-        "r",
-        "rx",
-        "ry",
-        "x",
-        "y",
-        "x1",
-        "y1",
-        "x2",
-        "y2",
-        "width",
-        "height",
-        "points",
+    const SVG_TAGS: &[&str] = &["path", "circle", "rect", "line", "polyline", "polygon"];
+    const COMMON_ATTRS: &[&str] = &[
         "fill",
         "stroke",
         "stroke-width",
         "stroke-linecap",
         "stroke-linejoin",
-        "stroke-miterlimit",
-        "stroke-dasharray",
-        "stroke-dashoffset",
         "opacity",
         "fill-opacity",
         "stroke-opacity",
-        "fill-rule",
-        "clip-rule",
-        "transform",
     ];
-    let bytes = lower.as_bytes();
-    let mut i = 0;
-    let mut tag_stack: Vec<&str> = Vec::new();
-    let mut seen_tag = false;
-    while i < bytes.len() {
-        if bytes[i] == b'<' {
-            seen_tag = true;
-            let mut j = i + 1;
-            let is_closing = if j < bytes.len() && bytes[j] == b'/' {
-                j += 1;
-                true
-            } else {
-                false
-            };
-            let name_start = j;
-            while j < bytes.len()
-                && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'-' || bytes[j] == b':')
-            {
-                j += 1;
-            }
-            let tag_name = &lower[name_start..j];
-            if tag_name.is_empty() || !ALLOWED_TAGS.contains(&tag_name) {
-                return false;
-            }
-            // Parse attributes strictly until `>` or `/>`
-            let mut self_closing = false;
-            loop {
-                while j < bytes.len() && matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r') {
-                    j += 1;
-                }
-                if j >= bytes.len() {
-                    return false;
-                }
-                if bytes[j] == b'>' {
-                    j += 1;
-                    break;
-                }
-                if bytes[j] == b'/' {
-                    if is_closing || j + 1 >= bytes.len() || bytes[j + 1] != b'>' {
-                        return false;
-                    }
-                    self_closing = true;
-                    j += 2;
-                    break;
-                }
-                if is_closing {
-                    // Closing tags must not contain attributes
-                    return false;
-                }
-                let attr_start = j;
-                while j < bytes.len() && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'-') {
-                    j += 1;
-                }
-                let attr_name = &lower[attr_start..j];
-                if attr_name.is_empty() || !ALLOWED_ATTRS.contains(&attr_name) {
-                    return false;
-                }
-                // Disallow whitespace before `=` to keep attribute syntax canonical
-                if j >= bytes.len() || bytes[j] != b'=' {
-                    return false;
-                }
-                j += 1;
-                if j >= bytes.len() || (bytes[j] != b'"' && bytes[j] != b'\'') {
-                    return false;
-                }
-                let quote = bytes[j];
-                j += 1;
-                let val_start = j;
-                while j < bytes.len() && bytes[j] != quote {
-                    if bytes[j] == b'<' || bytes[j] == b'>' {
-                        return false;
-                    }
-                    j += 1;
-                }
-                if j >= bytes.len() {
-                    return false;
-                }
-                let attr_val = &lower[val_start..j];
-                if attr_val.contains("url(") || attr_val.contains("expression(") {
-                    return false;
-                }
-                j += 1; // closing quote
-            }
-            if is_closing {
-                if tag_stack.pop() != Some(tag_name) {
-                    return false;
-                }
-            } else if !self_closing {
-                tag_stack.push(tag_name);
-            }
-            i = j;
-        } else if matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r') {
-            i += 1;
-        } else {
-            // Reject stray text nodes or stray '>' outside geometric tags
-            return false;
+    fn geometry_attrs(tag: &str) -> Option<&'static [&'static str]> {
+        match tag {
+            "path" => Some(&["d"]),
+            "circle" => Some(&["cx", "cy", "r"]),
+            "rect" => Some(&["x", "y", "width", "height", "rx", "ry"]),
+            "line" => Some(&["x1", "y1", "x2", "y2"]),
+            "polyline" | "polygon" => Some(&["points"]),
+            _ => None,
         }
     }
-    seen_tag && tag_stack.is_empty()
+
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_SVG_FRAGMENT_LEN {
+        return false;
+    }
+    if !trimmed.starts_with('<') {
+        return trimmed.bytes().all(|b| {
+            matches!(
+                b,
+                b'M' | b'm'
+                    | b'L' | b'l'
+                    | b'H' | b'h'
+                    | b'V' | b'v'
+                    | b'C' | b'c'
+                    | b'S' | b's'
+                    | b'Q' | b'q'
+                    | b'T' | b't'
+                    | b'A' | b'a'
+                    | b'Z' | b'z'
+                    | b'0'..=b'9'
+                    | b' ' | b'\t' | b'\n' | b'\r'
+                    | b'.' | b',' | b'+' | b'-'
+                    | b'e' | b'E'
+            )
+        });
+    }
+
+    let bytes = trimmed.as_bytes();
+    if bytes.iter().any(|b| *b == b'&') {
+        return false;
+    }
+
+    let mut i = 0;
+    let mut seen_tag = false;
+    while i < bytes.len() {
+        if bytes[i] != b'<' {
+            if matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r') {
+                i += 1;
+                continue;
+            }
+            return false;
+        }
+        seen_tag = true;
+        let mut j = i + 1;
+        if j >= bytes.len() || matches!(bytes[j], b'/' | b'!' | b'?') {
+            return false;
+        }
+        let name_start = j;
+        while j < bytes.len() && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'-') {
+            j += 1;
+        }
+        let tag_name = &trimmed[name_start..j];
+        if !SVG_TAGS.contains(&tag_name) {
+            return false;
+        }
+        let geom = geometry_attrs(tag_name).unwrap_or(&[]);
+        let mut seen_attrs: Vec<&str> = Vec::new();
+        loop {
+            while j < bytes.len() && matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r') {
+                j += 1;
+            }
+            if j >= bytes.len() {
+                return false;
+            }
+            if bytes[j] == b'/' {
+                if j + 1 >= bytes.len() || bytes[j + 1] != b'>' {
+                    return false;
+                }
+                j += 2;
+                break;
+            }
+            // Non-self-closing '>' is rejected here as attr_start == j -> empty attr_name.
+            let attr_start = j;
+            while j < bytes.len() && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'-') {
+                j += 1;
+            }
+            let attr_name = &trimmed[attr_start..j];
+            if attr_name.is_empty()
+                || !(COMMON_ATTRS.contains(&attr_name) || geom.contains(&attr_name))
+                || seen_attrs.contains(&attr_name)
+            {
+                return false;
+            }
+            seen_attrs.push(attr_name);
+            if j >= bytes.len() || bytes[j] != b'=' {
+                return false;
+            }
+            j += 1;
+            if j >= bytes.len() || bytes[j] != b'"' {
+                return false;
+            }
+            j += 1;
+            let val_start = j;
+            while j < bytes.len() && bytes[j] != b'"' {
+                let b = bytes[j];
+                if !(0x20..=0x7e).contains(&b)
+                    || matches!(
+                        b,
+                        b'<' | b'>' | b'\'' | b'&' | b'\\' | b';' | b'(' | b')' | b'{' | b'}'
+                    )
+                {
+                    return false;
+                }
+                j += 1;
+            }
+            if j >= bytes.len() || j == val_start {
+                return false;
+            }
+            let val_lower = trimmed[val_start..j].to_ascii_lowercase();
+            for bad in [
+                "url",
+                "expression",
+                "javascript",
+                "vbscript",
+                "data:",
+                "behavior",
+                "@",
+            ] {
+                if val_lower.contains(bad) {
+                    return false;
+                }
+            }
+            j += 1; // closing double quote
+        }
+        i = j;
+    }
+    seen_tag
+}
+
+fn has_duplicate_keys<T>(pairs: &[(String, T)]) -> bool {
+    let mut seen = HashSet::with_capacity(pairs.len());
+    pairs.iter().any(|(k, _)| !seen.insert(k.as_str()))
+}
+
+fn has_duplicate_tier_surfaces(tiers: &[TierOverride]) -> bool {
+    let mut seen = HashSet::with_capacity(tiers.len());
+    tiers.iter().any(|t| !seen.insert(t.surface.as_str()))
+}
+
+fn hex_rgb_channels(color: &str) -> Option<(u8, u8, u8)> {
+    let s = color.trim();
+    let hex = s.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+    Some((r, g, b))
 }
 
 fn semantic_color_to_css_var(key: &str) -> Option<&'static str> {
@@ -1848,10 +2063,10 @@ fn semantic_color_to_css_var(key: &str) -> Option<&'static str> {
         "surfaceNavCard" | "surface_nav_card" => Some("--surface-nav-card"),
         "surfaceNavCardHover" | "surface_nav_card_hover" => Some("--surface-nav-card-hover"),
         "navRing" | "nav_ring" => Some("--nav-ring"),
-        "textPrimary" | "text_primary" => Some("--text-1"),
-        "textSecondary" | "text_secondary" => Some("--text-2"),
-        "textTertiary" | "text_tertiary" => Some("--text-3"),
-        "textQuaternary" | "text_quaternary" => Some("--text-4"),
+        "textPrimary" | "text_primary" => Some("--text-primary"),
+        "textSecondary" | "text_secondary" => Some("--text-secondary"),
+        "textTertiary" | "text_tertiary" => Some("--text-tertiary"),
+        "textQuaternary" | "text_quaternary" => Some("--text-quaternary"),
         "textOnAccent" | "text_on_accent" => Some("--text-on-accent"),
         "textGlass1" | "text_glass_1" => Some("--text-glass-1"),
         "textGlass2" | "text_glass_2" => Some("--text-glass-2"),
@@ -2215,6 +2430,7 @@ fn parse_string_pairs(
         JsonValue::Null => Ok(Vec::new()),
         JsonValue::Array(items) => {
             let mut out = Vec::with_capacity(items.len());
+            let mut seen = HashSet::with_capacity(items.len());
             for item in items {
                 let JsonValue::Array(pair) = item else {
                     return Err(BundleParseError::InvalidField(field));
@@ -2225,6 +2441,9 @@ fn parse_string_pairs(
                 let k = pair[0]
                     .as_str()
                     .ok_or(BundleParseError::InvalidField(field))?;
+                if !seen.insert(k) {
+                    return Err(BundleParseError::DuplicateKey);
+                }
                 let val = pair[1]
                     .as_str()
                     .ok_or(BundleParseError::InvalidField(field))?;
@@ -2255,6 +2474,7 @@ fn parse_float_pairs(
         JsonValue::Null => Ok(Vec::new()),
         JsonValue::Array(items) => {
             let mut out = Vec::with_capacity(items.len());
+            let mut seen = HashSet::with_capacity(items.len());
             for item in items {
                 let JsonValue::Array(pair) = item else {
                     return Err(BundleParseError::InvalidField(field));
@@ -2265,8 +2485,12 @@ fn parse_float_pairs(
                 let k = pair[0]
                     .as_str()
                     .ok_or(BundleParseError::InvalidField(field))?;
+                if !seen.insert(k) {
+                    return Err(BundleParseError::DuplicateKey);
+                }
                 let num = pair[1]
                     .as_f64()
+                    .filter(|n| is_canonical_float_safe(*n))
                     .ok_or(BundleParseError::InvalidField(field))?;
                 out.push((k.to_string(), num));
             }
@@ -2275,7 +2499,10 @@ fn parse_float_pairs(
         JsonValue::Object(entries) => {
             let mut out = Vec::with_capacity(entries.len());
             for (k, v) in entries {
-                let num = v.as_f64().ok_or(BundleParseError::InvalidField(field))?;
+                let num = v
+                    .as_f64()
+                    .filter(|n| is_canonical_float_safe(*n))
+                    .ok_or(BundleParseError::InvalidField(field))?;
                 out.push((k.clone(), num));
             }
             Ok(out)
@@ -2416,6 +2643,7 @@ impl RuntimeResourceBundle {
                 let JsonValue::Array(items) = tiers_val else {
                     return Err(BundleParseError::InvalidField("tier_overrides"));
                 };
+                let mut seen_surfaces = HashSet::with_capacity(items.len());
                 for item in items {
                     let t_obj = item
                         .as_object()
@@ -2425,12 +2653,23 @@ impl RuntimeResourceBundle {
                         .ok_or(BundleParseError::InvalidField("tier_overrides"))?;
                     let surface = SurfaceKind::from_str(&surface_raw.to_ascii_lowercase())
                         .ok_or(BundleParseError::InvalidField("tier_overrides"))?;
+                    if !seen_surfaces.insert(surface.as_str()) {
+                        return Err(BundleParseError::DuplicateKey);
+                    }
+                    let parse_tier_float = |k: &str| -> Result<Option<f64>, BundleParseError> {
+                        parse_opt_f64(t_obj, k, "tier_overrides").and_then(|opt| match opt {
+                            Some(n) if !is_canonical_float_safe(n) => {
+                                Err(BundleParseError::InvalidField("tier_overrides"))
+                            }
+                            other => Ok(other),
+                        })
+                    };
                     tier_overrides.push(TierOverride {
                         surface,
-                        light_alpha: parse_opt_f64(t_obj, "light_alpha", "tier_overrides")?,
-                        dark_alpha: parse_opt_f64(t_obj, "dark_alpha", "tier_overrides")?,
-                        blur: parse_opt_f64(t_obj, "blur", "tier_overrides")?,
-                        saturate: parse_opt_f64(t_obj, "saturate", "tier_overrides")?,
+                        light_alpha: parse_tier_float("light_alpha")?,
+                        dark_alpha: parse_tier_float("dark_alpha")?,
+                        blur: parse_tier_float("blur")?,
+                        saturate: parse_tier_float("saturate")?,
                     });
                 }
             }
@@ -2459,6 +2698,252 @@ impl RuntimeResourceBundle {
             css_var_overrides,
         })
     }
+}
+
+/// Signed runtime channel manifest describing a downloadable bundle file (`spec/runtime-manifest-golden.json`).
+/// Rollout bucketing uses `bundle_file` as the rollout key (`is_eligible_for_rollout(&bundle_file, ...)`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeResourceManifest {
+    pub schema_version: u32,
+    pub generated_at_epoch_s: u64,
+    pub channel: RolloutChannel,
+    pub key_id: String,
+    pub bundle_file: String,
+    pub bundle_file_sha256: String,
+    pub bundle_sha256: String,
+    pub version: String,
+    pub min_sdk_version: String,
+    pub max_sdk_version: Option<String>,
+    pub rollout_percent: u8,
+    pub published_at_epoch_s: u64,
+    pub expires_at_epoch_s: Option<u64>,
+    pub signature_alg: String,
+    pub signature: String,
+}
+
+impl RuntimeResourceManifest {
+    /// Exact 13-line canonical payload signed with Ed25519 (excludes `signature_alg` and `signature`).
+    pub fn canonical_payload(&self) -> String {
+        let mut out = String::new();
+        out.push_str(&format!("schema={}\n", self.schema_version));
+        out.push_str(&format!("generated_at={}\n", self.generated_at_epoch_s));
+        out.push_str(&format!("channel={}\n", self.channel.as_str()));
+        out.push_str(&format!("key_id={}\n", escape_canonical(&self.key_id)));
+        out.push_str(&format!("file={}\n", escape_canonical(&self.bundle_file)));
+        out.push_str(&format!(
+            "file_sha256={}\n",
+            escape_canonical(&self.bundle_file_sha256)
+        ));
+        out.push_str(&format!(
+            "bundle_sha256={}\n",
+            escape_canonical(&self.bundle_sha256)
+        ));
+        out.push_str(&format!("version={}\n", escape_canonical(&self.version)));
+        out.push_str(&format!("min_sdk={}\n", escape_canonical(&self.min_sdk_version)));
+        out.push_str(&format!(
+            "max_sdk={}\n",
+            escape_canonical(self.max_sdk_version.as_deref().unwrap_or(""))
+        ));
+        out.push_str(&format!("rollout={}\n", self.rollout_percent));
+        out.push_str(&format!("published_at={}\n", self.published_at_epoch_s));
+        out.push_str(&format!(
+            "expires_at={}\n",
+            self.expires_at_epoch_s
+                .map(|v| v.to_string())
+                .unwrap_or_default()
+        ));
+        out
+    }
+
+    pub fn from_json(raw: &str) -> Result<Self, BundleParseError> {
+        let root = JsonParser::new(raw).parse_root()?;
+        let obj = root.as_object().ok_or(BundleParseError::InvalidJson)?;
+
+        let schema_version = obj_get(obj, "schema_version")
+            .and_then(|v| v.as_u64())
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or(BundleParseError::MissingField("schema_version"))?;
+        let generated_at_epoch_s = obj_get(obj, "generated_at_epoch_s")
+            .and_then(|v| v.as_u64())
+            .ok_or(BundleParseError::MissingField("generated_at_epoch_s"))?;
+        // Manifest channel MUST be exact lowercase literal (no trim/lowercase normalization here;
+        // bundle JSON channel parsing intentionally retains its lenient `RolloutChannel::from_str`).
+        let channel = match obj_get(obj, "channel").and_then(|v| v.as_str()) {
+            Some("stable") => RolloutChannel::Stable,
+            Some("beta") => RolloutChannel::Beta,
+            Some("canary") => RolloutChannel::Canary,
+            _ => return Err(BundleParseError::InvalidField("channel")),
+        };
+        let key_id = obj_get(obj, "key_id")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("key_id"))?
+            .to_string();
+        if key_id.trim().is_empty() {
+            return Err(BundleParseError::InvalidField("key_id"));
+        }
+        let bundle_file = obj_get(obj, "bundle_file")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("bundle_file"))?
+            .to_string();
+        if !is_safe_bundle_filename(&bundle_file) {
+            return Err(BundleParseError::InvalidField("bundle_file"));
+        }
+        let bundle_file_sha256 = obj_get(obj, "bundle_file_sha256")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("bundle_file_sha256"))?
+            .to_string();
+        if !is_sha256_hex_64(&bundle_file_sha256) {
+            return Err(BundleParseError::InvalidField("bundle_file_sha256"));
+        }
+        let bundle_sha256 = obj_get(obj, "bundle_sha256")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("bundle_sha256"))?
+            .to_string();
+        if !is_sha256_hex_64(&bundle_sha256) {
+            return Err(BundleParseError::InvalidField("bundle_sha256"));
+        }
+        let version = obj_get(obj, "version")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("version"))?
+            .to_string();
+        let min_sdk_version = obj_get(obj, "min_sdk_version")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("min_sdk_version"))?
+            .to_string();
+        let max_sdk_version = match obj_get(obj, "max_sdk_version") {
+            None | Some(JsonValue::Null) => None,
+            Some(v) => Some(
+                v.as_str()
+                    .ok_or(BundleParseError::InvalidField("max_sdk_version"))?
+                    .to_string(),
+            ),
+        };
+        let rollout_percent = match obj_get(obj, "rollout_percent") {
+            None => 100,
+            Some(v) => {
+                let n = v
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .filter(|n| *n <= 100)
+                    .ok_or(BundleParseError::InvalidField("rollout_percent"))?;
+                n
+            }
+        };
+        let published_at_epoch_s = obj_get(obj, "published_at_epoch_s")
+            .and_then(|v| v.as_u64())
+            .ok_or(BundleParseError::MissingField("published_at_epoch_s"))?;
+        let expires_at_epoch_s = match obj_get(obj, "expires_at_epoch_s") {
+            None | Some(JsonValue::Null) => None,
+            Some(v) => Some(
+                v.as_u64()
+                    .ok_or(BundleParseError::InvalidField("expires_at_epoch_s"))?,
+            ),
+        };
+        let signature_alg = obj_get(obj, "signature_alg")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("signature_alg"))?
+            .to_string();
+        if signature_alg != "ed25519" {
+            return Err(BundleParseError::InvalidField("signature_alg"));
+        }
+        let signature = obj_get(obj, "signature")
+            .and_then(|v| v.as_str())
+            .ok_or(BundleParseError::MissingField("signature"))?
+            .to_string();
+        if signature.len() != 128
+            || !signature
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err(BundleParseError::InvalidField("signature"));
+        }
+
+        Ok(Self {
+            schema_version,
+            generated_at_epoch_s,
+            channel,
+            key_id,
+            bundle_file,
+            bundle_file_sha256,
+            bundle_sha256,
+            version,
+            min_sdk_version,
+            max_sdk_version,
+            rollout_percent,
+            published_at_epoch_s,
+            expires_at_epoch_s,
+            signature_alg,
+            signature,
+        })
+    }
+
+    pub fn to_json(&self) -> String {
+        let opt_str = |v: &Option<String>| {
+            v.as_ref()
+                .map(|s| escape_json_str(s))
+                .unwrap_or_else(|| "null".to_string())
+        };
+        let opt_u64 = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "null".into());
+        format!(
+            "{{\"schema_version\":{},\"generated_at_epoch_s\":{},\"channel\":{},\"key_id\":{},\"bundle_file\":{},\"bundle_file_sha256\":{},\"bundle_sha256\":{},\"version\":{},\"min_sdk_version\":{},\"max_sdk_version\":{},\"rollout_percent\":{},\"published_at_epoch_s\":{},\"expires_at_epoch_s\":{},\"signature_alg\":{},\"signature\":{}}}",
+            self.schema_version,
+            self.generated_at_epoch_s,
+            escape_json_str(self.channel.as_str()),
+            escape_json_str(&self.key_id),
+            escape_json_str(&self.bundle_file),
+            escape_json_str(&self.bundle_file_sha256),
+            escape_json_str(&self.bundle_sha256),
+            escape_json_str(&self.version),
+            escape_json_str(&self.min_sdk_version),
+            opt_str(&self.max_sdk_version),
+            self.rollout_percent,
+            self.published_at_epoch_s,
+            opt_u64(self.expires_at_epoch_s),
+            escape_json_str(&self.signature_alg),
+            escape_json_str(&self.signature),
+        )
+    }
+
+    /// Verifies `signature` (Ed25519) over `canonical_payload()` using a 64-char hex raw public key.
+    pub fn verify_ed25519(&self, public_key_hex: &str) -> bool {
+        if self.signature_alg != "ed25519" {
+            return false;
+        }
+        let Some(pk) = decode_hex_exact::<32>(public_key_hex) else {
+            return false;
+        };
+        let Some(sig) = decode_hex_exact::<64>(&self.signature) else {
+            return false;
+        };
+        ed25519_verify(&pk, self.canonical_payload().as_bytes(), &sig)
+    }
+
+    /// Verifies the downloaded bundle file bytes against `bundle_file_sha256`.
+    pub fn verify_bundle_file_bytes(&self, bytes: &[u8]) -> bool {
+        constant_time_eq_ignore_ascii_case(&sha256_hex(bytes), &self.bundle_file_sha256)
+    }
+
+    /// Checks rollout eligibility using `bundle_file` as the deterministic rollout key.
+    pub fn is_bundle_rollout_eligible(&self, install_id: &str) -> bool {
+        is_eligible_for_rollout(&self.bundle_file, install_id, self.rollout_percent)
+    }
+}
+
+fn is_sha256_hex_64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Validates a runtime manifest `bundle_file` against the cross-platform rule equivalent to
+/// `^[A-Za-z0-9][A-Za-z0-9._-]*\.json$` with length `<= 128` characters (all accepted chars are ASCII).
+pub fn is_safe_bundle_filename(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > 128 || !name.ends_with(".json") || name.contains("..") {
+        return false;
+    }
+    bytes[0].is_ascii_alphanumeric()
+        && bytes[1..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
 #[cfg(test)]
@@ -2654,7 +3139,7 @@ mod tests {
         let snapshot = mgr.export_state_json();
         let mut restored = ResourceManager::new(
             "0.15.16",
-            ResourceConsent::Disabled,
+            ResourceConsent::NotifyOnly,
             RolloutChannel::Stable,
             "install-p",
         );
@@ -2669,7 +3154,7 @@ mod tests {
         // Verified restore re-checks signature and restores the active bundle.
         let mut verified_restored = ResourceManager::new(
             "0.15.16",
-            ResourceConsent::Disabled,
+            ResourceConsent::NotifyOnly,
             RolloutChannel::Stable,
             "install-p",
         );
@@ -2679,6 +3164,19 @@ mod tests {
         assert_eq!(verified_restored.consent, ResourceConsent::AutoApplyCompatible);
         assert_eq!(verified_restored.channel, RolloutChannel::Beta);
         assert_eq!(verified_restored.active_version(), Some("1.2.0"));
+
+        // Safety red line: a `Disabled` consent is never promoted to non-Disabled by state import.
+        let mut disabled_restored = ResourceManager::new(
+            "0.15.16",
+            ResourceConsent::Disabled,
+            RolloutChannel::Stable,
+            "install-p",
+        );
+        disabled_restored
+            .import_state_json_verified(&snapshot, Some(&verifier), None)
+            .expect("disabled manager import succeeds without promoting consent");
+        assert_eq!(disabled_restored.consent, ResourceConsent::Disabled);
+        assert_eq!(disabled_restored.active_version(), None);
     }
 
     #[test]
@@ -2695,5 +3193,857 @@ mod tests {
         assert!(!is_safe_svg_fragment("<path d=\"M0 0\" onclick&#61;\"alert(1)\"/>"));
         assert!(is_safe_svg_fragment("<path d=\"M12 2L15 9Z\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/>"));
         assert!(is_safe_svg_fragment("M12 2L15 9L22 12Z"));
+    }
+
+    fn json_value_to_string(v: &JsonValue) -> String {
+        match v {
+            JsonValue::Null => "null".into(),
+            JsonValue::Bool(b) => b.to_string(),
+            JsonValue::Uint(n) => n.to_string(),
+            JsonValue::Int(n) => n.to_string(),
+            JsonValue::Float(f) => f.to_string(),
+            JsonValue::Str(s) => escape_json_str(s),
+            JsonValue::Array(items) => {
+                let parts: Vec<String> = items.iter().map(json_value_to_string).collect();
+                format!("[{}]", parts.join(","))
+            }
+            JsonValue::Object(entries) => {
+                let parts: Vec<String> = entries
+                    .iter()
+                    .map(|(k, val)| format!("{}:{}", escape_json_str(k), json_value_to_string(val)))
+                    .collect();
+                format!("{{{}}}", parts.join(","))
+            }
+        }
+    }
+
+    fn json_string_array(val: &JsonValue) -> Vec<String> {
+        match val {
+            JsonValue::Array(items) => items
+                .iter()
+                .map(|v| v.as_str().expect("string item").to_string())
+                .collect(),
+            _ => panic!("expected string array"),
+        }
+    }
+
+    fn mgr_auto() -> ResourceManager {
+        ResourceManager::new(
+            "0.15.16",
+            ResourceConsent::AutoApplyCompatible,
+            RolloutChannel::Stable,
+            "install-test",
+        )
+    }
+
+    #[test]
+    fn golden_bundle_matches_canonical_sha256_and_float_cases() {
+        let raw = include_str!("../../../spec/runtime-bundle-golden.json");
+        let root = JsonParser::new(raw).parse_root().unwrap();
+        let obj = root.as_object().unwrap();
+
+        for (field, decimals) in [("float_cases_4", 4), ("float_cases_6", 6)] {
+            let JsonValue::Array(cases) = obj_get(obj, field).unwrap() else {
+                panic!("{field} must be array");
+            };
+            assert!(!cases.is_empty());
+            for case in cases {
+                let co = case.as_object().unwrap();
+                let input = obj_get(co, "input").unwrap().as_f64().unwrap();
+                let expected = obj_get(co, "expected").unwrap().as_str().unwrap();
+                assert_eq!(
+                    format_canonical_fixed(input, decimals),
+                    expected,
+                    "mismatch for {field} input={input}"
+                );
+            }
+        }
+
+        let bundle_val = obj_get(obj, "bundle").unwrap();
+        let bundle = RuntimeResourceBundle::from_json_value(bundle_val).unwrap();
+        let expected_payload = obj_get(obj, "expected_canonical_payload")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        assert_eq!(bundle.canonical_payload(), expected_payload);
+        assert_eq!(bundle.compute_sha256(), bundle.sha256);
+        assert_eq!(
+            obj_get(obj, "expected_sha256").unwrap().as_str().unwrap(),
+            bundle.sha256
+        );
+        let reparsed = RuntimeResourceBundle::from_json(&bundle.to_json()).unwrap();
+        assert_eq!(reparsed, bundle);
+
+        // Unicode key ordering must be UTF-8 unsigned byte order, independent of input order.
+        let JsonValue::Array(ucases) = obj_get(obj, "unicode_sort_cases").unwrap() else {
+            panic!("unicode_sort_cases array");
+        };
+        assert!(ucases.len() >= 1);
+        for case in ucases {
+            let co = case.as_object().unwrap();
+            let keys = json_string_array(obj_get(co, "keys").unwrap());
+            let expected_order = json_string_array(obj_get(co, "expected_order").unwrap());
+            let mut rust_sorted = keys.clone();
+            rust_sorted.sort();
+            assert_eq!(rust_sorted, expected_order);
+
+            let mut b = bundle.clone();
+            b.light_color_overrides = keys
+                .iter()
+                .map(|k| (k.clone(), "#123456".to_string()))
+                .collect();
+            b.css_var_overrides = keys.iter().map(|k| (k.clone(), "1".to_string())).collect();
+            let payload = b.canonical_payload();
+            let light_keys: Vec<&str> = payload
+                .lines()
+                .filter_map(|l| l.strip_prefix("light.").and_then(|r| r.split('=').next()))
+                .collect();
+            assert_eq!(light_keys, expected_order);
+        }
+    }
+
+    #[test]
+    fn ed25519_node_signature_cross_verifies_and_tamper_fails() {
+        // Signed by Node `crypto.sign` over the corrected golden `canonical_payload()`.
+        const NODE_PUBLIC_KEY_HEX: &str =
+            "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+        const NODE_SIGNATURE_HEX: &str =
+            "3256d5d435532a63ad8cb30e52a7851fa583c72f81b31dd5dc29c44203332d012939ed9841ecf4828141fc75fbdc2abf887127864a8eaf00f28abef440f6db04";
+
+        let pk = decode_hex_exact::<32>(NODE_PUBLIC_KEY_HEX).unwrap();
+        let sig = decode_hex_exact::<64>(NODE_SIGNATURE_HEX).unwrap();
+        let golden = JsonParser::new(include_str!("../../../spec/runtime-bundle-golden.json"))
+            .parse_root()
+            .unwrap();
+        let payload = obj_get(golden.as_object().unwrap(), "expected_canonical_payload")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        assert!(ed25519_verify(&pk, payload.as_bytes(), &sig));
+        let mut tampered = payload.to_string();
+        tampered.push('x');
+        assert!(!ed25519_verify(&pk, tampered.as_bytes(), &sig));
+
+        // Also verify keyring path with key_id.
+        let mut ring = Ed25519KeyRing::new();
+        assert!(ring.add_key_hex("prod-2026", NODE_PUBLIC_KEY_HEX));
+        assert!(ring.verify("ed25519", Some("prod-2026"), payload.as_bytes(), NODE_SIGNATURE_HEX));
+    }
+
+    #[test]
+    fn svg_safety_shared_vectors_pass_and_fail_exactly() {
+        let root = JsonParser::new(include_str!("../../../spec/svg-safety-vectors.json"))
+            .parse_root()
+            .unwrap();
+        let obj = root.as_object().unwrap();
+        assert_eq!(obj_get(obj, "max_length").unwrap().as_u64(), Some(16_384));
+        let valid = json_string_array(obj_get(obj, "valid").unwrap());
+        let invalid = json_string_array(obj_get(obj, "invalid").unwrap());
+        assert!(valid.len() >= 20, "expected >=20 valid vectors");
+        assert!(invalid.len() >= 50, "expected >=50 invalid vectors");
+        for (idx, v) in valid.iter().enumerate() {
+            assert!(is_safe_svg_fragment(v), "valid[{idx}] (len={}) rejected", v.len());
+        }
+        for (idx, v) in invalid.iter().enumerate() {
+            assert!(!is_safe_svg_fragment(v), "invalid[{idx}] (len={}) accepted", v.len());
+        }
+        assert!(!is_safe_svg_fragment(&" ".repeat(MAX_SVG_FRAGMENT_LEN + 1)));
+        assert!(is_safe_svg_fragment(&format!("<path d=\"{}\"/>", "M0 0".to_string())));
+    }
+
+    #[test]
+    fn runtime_manifest_golden_canonical_signature_and_validation() {
+        let root = JsonParser::new(include_str!("../../../spec/runtime-manifest-golden.json"))
+            .parse_root()
+            .unwrap();
+        let obj = root.as_object().unwrap();
+        let manifest_val = obj_get(obj, "manifest").unwrap();
+        let manifest_json = json_value_to_string(manifest_val);
+        let m = RuntimeResourceManifest::from_json(&manifest_json).expect("golden manifest parses");
+
+        let expected_payload = obj_get(obj, "expected_canonical_payload")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        let expected_sig = obj_get(obj, "expected_signature")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        let pk_hex = obj_get(obj, "public_key_hex").unwrap().as_str().unwrap();
+        assert_eq!(m.canonical_payload(), expected_payload);
+        assert_eq!(expected_payload.lines().count(), 13);
+        assert!(expected_payload.ends_with('\n'));
+        assert_eq!(m.signature, expected_sig);
+
+        // 1) canonical payload equality (checked above) and 2) ed25519_verify over golden payload.
+        let pk = decode_hex_exact::<32>(pk_hex).unwrap();
+        let sig = decode_hex_exact::<64>(expected_sig).unwrap();
+        assert!(ed25519_verify(&pk, expected_payload.as_bytes(), &sig));
+        assert!(m.verify_ed25519(pk_hex));
+        assert!(m.verify_bundle_file_bytes(
+            obj_get(obj, "bundle_file_text").unwrap().as_str().unwrap().as_bytes()
+        ));
+        assert!(!m.verify_bundle_file_bytes(b"tampered bundle file"));
+
+        // 3) Tampering version must invalidate signature verification.
+        let mut tampered = m.clone();
+        tampered.version = "1.2.4".to_string();
+        assert_ne!(tampered.canonical_payload(), expected_payload);
+        assert!(!tampered.verify_ed25519(pk_hex));
+        assert!(!ed25519_verify(&pk, tampered.canonical_payload().as_bytes(), &sig));
+
+        // 4) Reject non-ed25519 signature_alg and unsafe bundle_file paths.
+        let bad_alg = manifest_json.replace("\"signature_alg\":\"ed25519\"", "\"signature_alg\":\"none\"");
+        assert_eq!(
+            RuntimeResourceManifest::from_json(&bad_alg),
+            Err(BundleParseError::InvalidField("signature_alg"))
+        );
+        let traversal = manifest_json.replace("runtime-bundle.stable.v1.2.3.json", "../evil.json");
+        assert_eq!(
+            RuntimeResourceManifest::from_json(&traversal),
+            Err(BundleParseError::InvalidField("bundle_file"))
+        );
+
+        // Round-trip and null fields serialization.
+        assert_eq!(RuntimeResourceManifest::from_json(&m.to_json()).unwrap(), m);
+        let mut m_null = m.clone();
+        m_null.max_sdk_version = None;
+        m_null.expires_at_epoch_s = None;
+        let p = m_null.canonical_payload();
+        assert!(p.contains("\nmax_sdk=\n"));
+        assert!(p.ends_with("expires_at=\n"));
+    }
+
+    #[test]
+    fn same_version_replay_vs_idempotent_and_downgrade() {
+        let secret = b"replay-secret";
+        let verifier = HmacVerifier(secret);
+        let v1 = sample_bundle(secret);
+        let mut mgr = mgr_auto();
+        mgr.activate_bundle_at(v1.clone(), Some(&verifier), Some(1_800_000_000), false)
+            .unwrap();
+
+        // Identical content on same version is idempotent.
+        assert!(mgr
+            .activate_bundle_at(v1.clone(), Some(&verifier), Some(1_800_000_000), false)
+            .is_ok());
+
+        // Same version, different content MUST be rejected with version_replay.
+        let mut altered = v1.clone();
+        altered.accent_default = Some("#ff0000".to_string());
+        altered.sign_hmac(secret);
+        assert_eq!(
+            mgr.activate_bundle_at(altered, Some(&verifier), Some(1_800_000_000), true),
+            Err(BundleValidationError::VersionReplay)
+        );
+        assert_eq!(BundleValidationError::VersionReplay.as_str(), "version_replay");
+
+        // Version lower than high_water / active rejected.
+        let mut older = v1.clone();
+        older.version = "1.1.9".to_string();
+        older.sign_hmac(secret);
+        assert_eq!(
+            mgr.validate_bundle_at(&older, Some(&verifier), Some(1_800_000_000), true),
+            Err(BundleValidationError::DowngradeNotAllowed)
+        );
+
+        // Roll back so active != high_water; re-sending high_water version with different content
+        // (but same bundle_id) is also rejected as version_replay.
+        let mut v2 = sample_bundle(secret);
+        v2.version = "1.3.0".to_string();
+        v2.sign_hmac(secret);
+        mgr.activate_bundle_at(v2.clone(), Some(&verifier), Some(1_800_000_000), false)
+            .unwrap();
+        // Reset quarantine/failure state and manually set active to a different-sha bundle of v1 for test.
+        let mut mgr2 = mgr_auto();
+        mgr2.activate_bundle_at(v1.clone(), Some(&verifier), Some(1_800_000_000), false).unwrap();
+        mgr2.activate_bundle_at(v2, Some(&verifier), Some(1_800_000_000), false).unwrap();
+        assert!(mgr2.rollback().rolled_back); // active back to v1, high_water stays 1.3.0
+        let mut v3_same_ver = v1.clone();
+        v3_same_ver.version = "1.3.0".to_string();
+        v3_same_ver.accent_default = Some("#00ff00".to_string());
+        v3_same_ver.sign_hmac(secret);
+        assert_eq!(
+            mgr2.validate_bundle_at(&v3_same_ver, Some(&verifier), Some(1_800_000_000), true),
+            Err(BundleValidationError::VersionReplay)
+        );
+    }
+
+    #[test]
+    fn published_at_future_and_monotonic_rollback_and_persistence() {
+        let secret = b"time-secret";
+        let verifier = HmacVerifier(secret);
+        let now = 1_800_000_000u64;
+        let mut base = sample_bundle(secret);
+        base.published_at_epoch_s = now + 301;
+        base.sign_hmac(secret);
+        let mut mgr = mgr_auto();
+        assert_eq!(
+            mgr.validate_bundle_at(&base, Some(&verifier), Some(now), false),
+            Err(BundleValidationError::PublishedInFuture)
+        );
+        assert_eq!(BundleValidationError::PublishedInFuture.as_str(), "published_in_future");
+
+        // Exactly now + 300 clock skew boundary allowed.
+        base.published_at_epoch_s = now + 300;
+        base.sign_hmac(secret);
+        mgr.activate_bundle_at(base.clone(), Some(&verifier), Some(now), false)
+            .expect("clock skew boundary allowed");
+        assert_eq!(mgr.last_published_at_epoch_s, now + 300);
+
+        // Older published_at for a newer SemVer rejected.
+        let mut stale = base.clone();
+        stale.version = "1.2.1".to_string();
+        stale.published_at_epoch_s = now + 299;
+        stale.sign_hmac(secret);
+        assert_eq!(
+            mgr.validate_bundle_at(&stale, Some(&verifier), Some(now + 300), false),
+            Err(BundleValidationError::PublishedAtRollback)
+        );
+        assert_eq!(BundleValidationError::PublishedAtRollback.as_str(), "published_at_rollback");
+
+        // Persist and restore last_published_at_epoch_s; missing field defaults to 0.
+        let snap = mgr.export_state_json();
+        assert!(snap.contains("\"last_published_at_epoch_s\""));
+        let mut restored = mgr_auto();
+        restored
+            .import_state_json_verified(&snap, Some(&verifier), Some(now + 300))
+            .unwrap();
+        assert_eq!(restored.last_published_at_epoch_s, now + 300);
+        let legacy = snap.replace(
+            &format!("\"last_published_at_epoch_s\":{},", now + 300),
+            "",
+        );
+        let mut legacy_mgr = mgr_auto();
+        legacy_mgr
+            .import_state_json(&legacy)
+            .expect("legacy state without field imports");
+        assert_eq!(legacy_mgr.last_published_at_epoch_s, 0);
+    }
+
+    #[test]
+    fn extreme_and_duplicate_float_overrides_rejected() {
+        for bad in ["1e30", "1e20", "-1e20", "1e10", "-1000000001"] {
+            let json = format!(
+                r#"{{"schema_version":1,"bundle_id":"b","version":"1.0.0","min_sdk_version":"0.1.0","sha256":"00","optics_overrides":[["amount",{}]]}}"#,
+                bad
+            );
+            assert!(
+                RuntimeResourceBundle::from_json(&json).is_err(),
+                "expected rejection for optics {bad}"
+            );
+            let tjson = format!(
+                r#"{{"schema_version":1,"bundle_id":"b","version":"1.0.0","min_sdk_version":"0.1.0","sha256":"00","tier_overrides":[{{"surface":"panel","blur":{}}}]}}"#,
+                bad
+            );
+            assert!(RuntimeResourceBundle::from_json(&tjson).is_err());
+        }
+        // INFINITY literal is invalid JSON, and NaN rejected by JSON parser.
+        for bad in ["Infinity", "-Infinity", "NaN"] {
+            let json = format!(
+                r#"{{"schema_version":1,"bundle_id":"b","version":"1.0.0","min_sdk_version":"0.1.0","sha256":"00","optics_overrides":[["amount",{}]]}}"#,
+                bad
+            );
+            assert!(RuntimeResourceBundle::from_json(&json).is_err());
+        }
+        // Exact 1e9 boundary accepted at parse time.
+        let ok_json = r##"{"schema_version":1,"bundle_id":"b","version":"1.0.0","min_sdk_version":"0.1.0","sha256":"00","optics_overrides":[["amount",1000000000]]}"##;
+        assert!(RuntimeResourceBundle::from_json(ok_json).is_ok());
+
+        // Programmatically constructed bundle with out-of-domain float rejected by validate_bundle_at.
+        let secret = b"float-secret";
+        let mut b = sample_bundle(secret);
+        b.optics_overrides.push(("amount".to_string(), 1e30));
+        b.sign_hmac(secret);
+        assert_eq!(
+            mgr_auto().validate_bundle_at(&b, Some(&HmacVerifier(secret)), None, true),
+            Err(BundleValidationError::InvalidBundleJson)
+        );
+
+        // Duplicate pair keys rejected in from_json and validate_bundle_at.
+        let dup_json = r##"{"schema_version":1,"bundle_id":"b","version":"1.0.0","min_sdk_version":"0.1.0","sha256":"00","light_color_overrides":[["a","#111111"],["a","#222222"]]}"##;
+        assert_eq!(
+            RuntimeResourceBundle::from_json(dup_json),
+            Err(BundleParseError::DuplicateKey)
+        );
+        let mut dup_b = sample_bundle(secret);
+        dup_b.optics_overrides = vec![("amount".into(), 0.1), ("amount".into(), 0.2)];
+        dup_b.sign_hmac(secret);
+        assert_eq!(
+            mgr_auto().validate_bundle_at(&dup_b, Some(&HmacVerifier(secret)), None, true),
+            Err(BundleValidationError::InvalidBundleJson)
+        );
+
+        let dup_tier = r#"{"schema_version":1,"bundle_id":"b","version":"1.0.0","min_sdk_version":"0.1.0","sha256":"00","tier_overrides":[{"surface":"panel"},{"surface":"panel"}]}"#;
+        assert_eq!(
+            RuntimeResourceBundle::from_json(dup_tier),
+            Err(BundleParseError::DuplicateKey)
+        );
+    }
+
+    #[test]
+    fn rollback_without_previous_keeps_active_and_disable_and_clear_contract() {
+        let secret = b"rb-secret";
+        let verifier = HmacVerifier(secret);
+        let mut mgr = mgr_auto();
+        mgr.activate_bundle_at(sample_bundle(secret), Some(&verifier), Some(1_800_000_000), false)
+            .unwrap();
+
+        // No previous bundle -> rollback must NOT clear active.
+        let r0 = mgr.rollback();
+        assert!(!r0.rolled_back);
+        assert_eq!(mgr.active_version(), Some("1.2.0"));
+
+        // Disable and clear contract.
+        mgr.high_water_version = Some("1.2.0".to_string());
+        mgr.quarantined_versions.push(("old".into(), "1.0.0".into()));
+        mgr.previous = Some(sample_bundle(secret));
+        mgr.consecutive_failures = 2;
+        mgr.circuit_breaker_tripped = true;
+        mgr.last_published_at_epoch_s = 1_766_000_000;
+
+        mgr.disable_and_clear();
+        assert_eq!(mgr.consent, ResourceConsent::Disabled);
+        assert!(mgr.active.is_none() && mgr.previous.is_none());
+        assert_eq!(mgr.consecutive_failures, 0);
+        assert!(!mgr.circuit_breaker_tripped);
+        assert_eq!(mgr.high_water_version.as_deref(), Some("1.2.0"));
+        assert_eq!(mgr.quarantined_versions.len(), 1);
+        assert_eq!(mgr.last_published_at_epoch_s, 1_766_000_000);
+        assert!(mgr.to_css_override_stylesheet().is_empty());
+        assert!(mgr.resolve_custom_icon("brand_spark").is_none());
+
+        // With previous present, rollback swaps previous -> active and clears previous.
+        let mut mgr2 = mgr_auto();
+        mgr2.activate_bundle_at(sample_bundle(secret), Some(&verifier), Some(1_800_000_000), false).unwrap();
+        let mut v2 = sample_bundle(secret);
+        v2.version = "1.3.0".to_string();
+        v2.sign_hmac(secret);
+        mgr2.activate_bundle_at(v2, Some(&verifier), Some(1_800_000_000), false).unwrap();
+        let r1 = mgr2.rollback();
+        assert!(r1.rolled_back);
+        assert_eq!(mgr2.active_version(), Some("1.2.0"));
+        assert!(mgr2.previous.is_none());
+        let r2 = mgr2.rollback();
+        assert!(!r2.rolled_back);
+        assert_eq!(mgr2.active_version(), Some("1.2.0"));
+    }
+
+    #[test]
+    fn css_override_stylesheet_maps_only_real_consumed_vars() {
+        let secret = b"css-secret";
+        let verifier = HmacVerifier(secret);
+        let mut b = sample_bundle(secret);
+        b.accent_default = Some("#0a84ff".to_string());
+        b.light_color_overrides = vec![
+            ("textPrimary".into(), "#111111".into()),
+            ("textSecondary".into(), "#222222".into()),
+            ("textTertiary".into(), "#333333".into()),
+            ("textQuaternary".into(), "#444444".into()),
+        ];
+        b.optics_overrides = vec![
+            ("blur_k".into(), 0.5),
+            ("vibrancy".into(), 1.8),
+            ("coating".into(), 0.2),
+            ("stroke_alpha".into(), 0.4),
+            ("bloom".into(), 0.3),
+            ("hl_bottom".into(), 0.9),
+            ("dark_alpha".into(), 0.25),
+            ("amount".into(), 12.0), // displacement-map only -> NOT emitted as CSS
+        ];
+        b.tier_overrides = vec![
+            TierOverride {
+                surface: SurfaceKind::Chrome,
+                light_alpha: Some(0.3),
+                dark_alpha: Some(0.4),
+                blur: Some(10.0),
+                saturate: Some(1.8),
+            },
+            TierOverride {
+                surface: SurfaceKind::Panel,
+                light_alpha: None,
+                dark_alpha: None,
+                blur: Some(14.0),
+                saturate: None,
+            },
+        ];
+        b.sign_hmac(secret);
+        let mut mgr = mgr_auto();
+        mgr.activate_bundle_at(b, Some(&verifier), Some(1_800_000_000), false)
+            .unwrap();
+        let css = mgr.to_css_override_stylesheet();
+        assert!(!css.is_empty());
+
+        assert!(css.contains("--text-primary: #111111;"));
+        assert!(css.contains("--text-secondary: #222222;"));
+        assert!(css.contains("--text-tertiary: #333333;"));
+        assert!(css.contains("--text-quaternary: #444444;"));
+        assert!(css.contains("--accent: #0a84ff;"));
+        let root_block = css.split(":root[data-theme=\"dark\"]").next().unwrap_or(&css);
+        assert_eq!(root_block.matches("--accent:").count(), 1, "no duplicate --accent in :root: {css}");
+        assert!(css.contains("--accent-rgb: 10 132 255;"));
+        assert!(css.contains("--glass-blur-k: 0.5000;"));
+        assert!(css.contains("--lg-vibrancy: 1.8000;")); // unitless factor (no %)
+        assert!(css.contains("--lg-coating: 0.2000;"));
+        assert!(css.contains("--m-chrome-blur: 10.00px;"));
+        assert!(css.contains("--m-chrome-sat: 180.00%;"));
+        assert!(css.contains("--m-panel-blur: 14.00px;"));
+        assert!(!css.contains("--text-1"));
+        assert!(!css.contains("--glass-optics-"));
+        assert!(!css.contains("--glass-tier-"));
+        assert!(!css.contains("--lg-amount:"));
+
+        // Every emitted CSS custom property must be both defined/consumed and referenced via var() in CSS sources.
+        let css_sources = concat!(
+            include_str!("../../../控件/css/src/tokens.css"),
+            include_str!("../../../控件/css/src/base.css"),
+            include_str!("../../../控件/css/src/components/01-buttons.css"),
+            include_str!("../../../控件/css/src/components/14-toast.css"),
+            include_str!("../../../控件/css/src/components/17-materials.css"),
+            include_str!("../../../控件/css/src/components/10-toolbar-base.css"),
+            include_str!("../../../控件/css/src/layout.css"),
+            include_str!("../../../控件/css/src/components/15-states.css")
+        );
+        let tokens_only = include_str!("../../../控件/css/src/tokens.css");
+        for line in css.lines() {
+            let line = line.trim();
+            if line.starts_with("--") {
+                let var_name = line.split(':').next().unwrap().trim();
+                assert!(
+                    css_sources.contains(&format!("var({var_name}"))
+                        || tokens_only.contains(&format!("{var_name}:")),
+                    "emitted CSS variable {var_name} is neither consumed via var() nor defined in tokens.css"
+                );
+            }
+        }
+
+        // Additional is_safe_css_value bypass tests (A8).
+        assert!(!is_safe_css_value("URL(https://evil)"));
+        assert!(!is_safe_css_value("uRl (#x)"));
+        assert!(!is_safe_css_value("red /* hide */ blue"));
+        assert!(!is_safe_css_value("expres\\sion(alert(1))"));
+        assert!(!is_safe_css_value("-moz-binding: url(x)"));
+        assert!(!is_safe_css_value("vbscript:msgbox(1)"));
+        assert!(is_safe_css_value("#0a84ff"));
+        assert!(is_safe_css_value("rgb(10 132 255 / 0.5)"));
+        assert!(is_safe_css_value("18px"));
+    }
+
+    #[test]
+    fn semver_numeric_bounds_and_build_prerelease_charset() {
+        assert!(SemVer::parse("2147483647.0.0").is_some());
+        assert!(SemVer::parse("0.2147483647.2147483647").is_some());
+        for bad in [
+            "2147483648.0.0",
+            "0.2147483648.0",
+            "0.0.2147483648",
+            "4294967295.0.0",
+            "01.0.0",
+            "1.02.3",
+        ] {
+            assert!(SemVer::parse(bad).is_none(), "expected SemVer rejection: {bad}");
+        }
+
+        assert!(SemVer::parse("1.2.3+build.1").is_some());
+        assert!(SemVer::parse("1.2.3+001-2.0rc").is_some()); // build numeric leading zeros allowed
+        assert!(SemVer::parse("1.2.3-alpha.1+build.5").is_some());
+        for bad in [
+            r"1.2.3+a\b",
+            "1.2.3+a=b",
+            "1.2.3+a..b",
+            "1.2.3+",
+            "1.2.3+.a",
+            "1.2.3+a.",
+            "1.2.3+a b",
+            "1.2.3+é",
+            "1.2.3+a+b",
+            "1.2.3-a\\b",
+            "1.2.3-a=b",
+            "1.2.3-a..b",
+            "1.2.3-01",
+            "1.2.3-",
+        ] {
+            assert!(SemVer::parse(bad).is_none(), "expected SemVer rejection: {bad}");
+        }
+
+        let b1 = SemVer::parse("1.2.3+meta.a").unwrap();
+        let b2 = SemVer::parse("1.2.3").unwrap();
+        assert_eq!(b1, b2);
+        assert_eq!(b1.cmp(&b2), Ordering::Equal);
+    }
+
+    #[test]
+    fn manifest_strict_channel_key_id_hashes_and_filename() {
+        let root = JsonParser::new(include_str!("../../../spec/runtime-manifest-golden.json"))
+            .parse_root()
+            .unwrap();
+        let obj = root.as_object().unwrap();
+        let manifest_json = json_value_to_string(obj_get(obj, "manifest").unwrap());
+        let m = RuntimeResourceManifest::from_json(&manifest_json).unwrap();
+        assert_eq!(m.bundle_file, "runtime-bundle.stable.v1.2.3.json");
+        assert!(is_safe_bundle_filename(&m.bundle_file));
+
+        // Exact lowercase channel literals only.
+        for bad in ["Stable", " stable ", "BETA", "canary ", "nightly", ""] {
+            let raw = manifest_json.replace("\"channel\":\"stable\"", &format!("\"channel\":{}", escape_json_str(bad)));
+            assert_eq!(
+                RuntimeResourceManifest::from_json(&raw),
+                Err(BundleParseError::InvalidField("channel")),
+                "channel {bad:?} must be rejected"
+            );
+        }
+        let beta_raw = manifest_json.replace("\"channel\":\"stable\"", "\"channel\":\"beta\"");
+        assert_eq!(RuntimeResourceManifest::from_json(&beta_raw).unwrap().channel, RolloutChannel::Beta);
+        // Bundle JSON channel compatibility must remain lenient (trim + lowercase).
+        let bundle_json = sample_bundle(b"k").to_json().replace("\"channel\":\"stable\"", "\"channel\":\" Stable \"");
+        assert_eq!(RuntimeResourceBundle::from_json(&bundle_json).unwrap().channel, RolloutChannel::Stable);
+
+        // Non-empty trimmed key_id required; missing or whitespace-only rejected.
+        for bad in ["", "   ", "\t\r\n"] {
+            let raw = manifest_json.replace("\"key_id\":\"test-key-2026\"", &format!("\"key_id\":{}", escape_json_str(bad)));
+            assert_eq!(
+                RuntimeResourceManifest::from_json(&raw),
+                Err(BundleParseError::InvalidField("key_id"))
+            );
+        }
+        let missing_kid = manifest_json.replace("\"key_id\":\"test-key-2026\",", "");
+        assert_eq!(
+            RuntimeResourceManifest::from_json(&missing_kid),
+            Err(BundleParseError::MissingField("key_id"))
+        );
+
+        // 64-hex validation (case-insensitive hex accepted) and escape_canonical pass-through.
+        for field in ["bundle_file_sha256", "bundle_sha256"] {
+            let needle = format!("\"{field}\":\"");
+            let start = manifest_json.find(&needle).unwrap() + needle.len();
+            let end = start + 64;
+            let orig_hex = &manifest_json[start..end];
+            for bad_hex in ["abcd", &"g".repeat(64), &orig_hex[..63], ""] {
+                let raw = manifest_json.replace(
+                    &format!("\"{field}\":\"{orig_hex}\""),
+                    &format!("\"{field}\":{}", escape_json_str(bad_hex)),
+                );
+                assert!(RuntimeResourceManifest::from_json(&raw).is_err(), "{field} bad hex accepted");
+            }
+            let upper = orig_hex.to_ascii_uppercase();
+            let raw_upper = manifest_json.replace(
+                &format!("\"{field}\":\"{orig_hex}\""),
+                &format!("\"{field}\":\"{upper}\""),
+            );
+            let parsed_upper = RuntimeResourceManifest::from_json(&raw_upper).unwrap();
+            assert!(parsed_upper.canonical_payload().contains(&upper));
+        }
+        let mut upper_file_sha = m.clone();
+        upper_file_sha.bundle_file_sha256 = upper_file_sha.bundle_file_sha256.to_ascii_uppercase();
+        let file_text = obj_get(obj, "bundle_file_text").unwrap().as_str().unwrap();
+        assert!(upper_file_sha.verify_bundle_file_bytes(file_text.as_bytes()));
+
+        // bundle_file regex-equivalent `^[A-Za-z0-9][A-Za-z0-9._-]*\.json$` and length <= 128.
+        assert!(is_safe_bundle_filename("a.json"));
+        assert!(!is_safe_bundle_filename("a..b.json"));
+        assert!(is_safe_bundle_filename(&format!("{}.json", "a".repeat(123)))); // 128 chars
+        for bad in [
+            "",
+            ".json",
+            ".hidden.json",
+            "a/b.json",
+            "a\\b.json",
+            "a..b.json?x",
+            "a b.json",
+            "a?b.json",
+            "a#b.json",
+            "子.json",
+            "file.txt",
+            "a.JSON",
+            &format!("{}.json", "a".repeat(124)), // 129 chars
+        ] {
+            assert!(!is_safe_bundle_filename(bad), "filename must be rejected: {bad}");
+            let raw = manifest_json.replace(
+                "\"bundle_file\":\"runtime-bundle.stable.v1.2.3.json\"",
+                &format!("\"bundle_file\":{}", escape_json_str(bad)),
+            );
+            assert_eq!(
+                RuntimeResourceManifest::from_json(&raw),
+                Err(BundleParseError::InvalidField("bundle_file"))
+            );
+        }
+    }
+
+    #[test]
+    fn quarantine_precedes_idempotent_replay_and_programmatic_tier_checks() {
+        let secret = b"quar-tier-secret";
+        let verifier = HmacVerifier(secret);
+        let v1 = sample_bundle(secret);
+        let mut mgr = mgr_auto();
+        mgr.activate_bundle_at(v1.clone(), Some(&verifier), Some(1_800_000_000), false)
+            .unwrap();
+
+        // Quarantined idempotent candidate must hit BundleQuarantined (never Ok, never VersionReplay).
+        mgr.quarantined_versions.push((v1.bundle_id.clone(), v1.version.clone()));
+        assert_eq!(
+            mgr.validate_bundle_at(&v1, Some(&verifier), Some(1_800_000_000), false),
+            Err(BundleValidationError::BundleQuarantined)
+        );
+        assert_eq!(
+            mgr.activate_bundle_at(v1.clone(), Some(&verifier), Some(1_800_000_000), false),
+            Err(BundleValidationError::BundleQuarantined)
+        );
+        assert_eq!(mgr.active_version(), Some("1.2.0"));
+
+        // Programmatically constructed duplicate tier surfaces rejected by validate before canonicalization.
+        let mut dup_tier = sample_bundle(secret);
+        dup_tier.tier_overrides.push(TierOverride {
+            surface: SurfaceKind::Capsule,
+            light_alpha: Some(0.5),
+            dark_alpha: None,
+            blur: None,
+            saturate: None,
+        });
+        dup_tier.sign_hmac(secret);
+        assert_eq!(
+            mgr_auto().validate_bundle_at(&dup_tier, Some(&verifier), None, true),
+            Err(BundleValidationError::InvalidBundleJson)
+        );
+
+        // Programmatically constructed non-finite / out-of-range tier floats rejected as InvalidBundleJson
+        // (not IntegrityMismatch), proving float validation runs before canonical_payload/sha256.
+        for bad_val in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1_000_000_001.0, -1_000_000_001.0] {
+            let mut b = sample_bundle(secret);
+            b.tier_overrides[0].light_alpha = Some(bad_val);
+            b.sign_hmac(secret);
+            assert_eq!(
+                mgr_auto().validate_bundle_at(&b, Some(&verifier), None, true),
+                Err(BundleValidationError::InvalidBundleJson)
+            );
+            let mut b2 = sample_bundle(secret);
+            b2.tier_overrides[0].saturate = Some(bad_val);
+            b2.sign_hmac(secret);
+            assert_eq!(
+                mgr_auto().validate_bundle_at(&b2, Some(&verifier), None, true),
+                Err(BundleValidationError::InvalidBundleJson)
+            );
+        }
+    }
+
+    #[test]
+    fn idempotent_replay_preserves_previous_rollback_slot() {
+        let secret = b"idempotent-slot-secret";
+        let verifier = HmacVerifier(secret);
+        let v1 = sample_bundle(secret);
+        let mut v2 = sample_bundle(secret);
+        v2.version = "1.3.0".to_string();
+        v2.sign_hmac(secret);
+
+        let mut mgr = mgr_auto();
+        mgr.activate_bundle_at(v1.clone(), Some(&verifier), Some(1_800_000_000), false)
+            .unwrap();
+        mgr.activate_bundle_at(v2.clone(), Some(&verifier), Some(1_800_000_000), false)
+            .unwrap();
+        assert_eq!(mgr.active_version(), Some("1.3.0"));
+        assert_eq!(mgr.previous.as_ref().map(|b| b.version.as_str()), Some("1.2.0"));
+
+        // Exact replay of v2 (with uppercase sha256 hex on second replay) must succeed without touching previous.
+        mgr.activate_bundle_at(v2.clone(), Some(&verifier), Some(1_800_000_000), false)
+            .expect("exact v2 idempotent replay succeeds");
+        assert_eq!(mgr.previous.as_ref().map(|b| b.version.as_str()), Some("1.2.0"));
+
+        let mut v2_upper_sha = v2.clone();
+        v2_upper_sha.sha256 = v2_upper_sha.sha256.to_ascii_uppercase();
+        mgr.activate_bundle_at(v2_upper_sha, Some(&verifier), Some(1_800_000_000), false)
+            .expect("uppercase sha256 idempotent replay succeeds");
+        assert_eq!(mgr.active_version(), Some("1.3.0"));
+        assert_eq!(mgr.previous.as_ref().map(|b| b.version.as_str()), Some("1.2.0"));
+
+        let rb = mgr.rollback();
+        assert!(rb.rolled_back);
+        assert_eq!(rb.active_version, Some("1.2.0".to_string()));
+        assert_eq!(mgr.active_version(), Some("1.2.0"));
+    }
+
+    #[test]
+    fn state_import_monotonic_watermarks_quarantine_union_and_consent_guard() {
+        let secret = b"state-merge-secret";
+        let verifier = HmacVerifier(secret);
+        let now = 1_800_000_000u64;
+        let v1 = sample_bundle(secret);
+        let mut v2 = sample_bundle(secret);
+        v2.version = "2.0.0".to_string();
+        v2.published_at_epoch_s = now;
+        v2.sign_hmac(secret);
+
+        let mut mgr = mgr_auto();
+        mgr.activate_bundle_at(v1.clone(), Some(&verifier), Some(now), false)
+            .unwrap();
+        mgr.activate_bundle_at(v2.clone(), Some(&verifier), Some(now), false)
+            .unwrap();
+        mgr.quarantined_versions.push(("q-current".into(), "1.0.0".into()));
+        assert_eq!(mgr.high_water_version.as_deref(), Some("2.0.0"));
+
+        let stale_snap = r#"{"state_version":1,"consent":"notify_only","channel":"beta","high_water_version":"1.0.0","last_published_at_epoch_s":1000,"quarantined_versions":[["q-snap","0.5.0"],["q-current","1.0.0"]],"active":null,"previous":null}"#;
+        mgr.import_state_json_verified(stale_snap, Some(&verifier), Some(now))
+            .unwrap();
+        assert_eq!(mgr.high_water_version.as_deref(), Some("2.0.0"));
+        assert_eq!(mgr.last_published_at_epoch_s, now);
+        assert_eq!(mgr.quarantined_versions.len(), 2);
+        assert!(mgr.quarantined_versions.contains(&("q-current".to_string(), "1.0.0".to_string())));
+        assert!(mgr.quarantined_versions.contains(&("q-snap".to_string(), "0.5.0".to_string())));
+        // Running manager keeps current consent and channel.
+        assert_eq!(mgr.consent, ResourceConsent::AutoApplyCompatible);
+        assert_eq!(mgr.channel, RolloutChannel::Stable);
+        assert_eq!(mgr.active_version(), None); // snapshot active:null restored (watermarks still preserved)
+
+        // Missing hw and last_published fields never clear current watermarks.
+        let missing_fields = r#"{"state_version":1,"quarantined_versions":[],"active":null,"previous":null}"#;
+        mgr.import_state_json(missing_fields).unwrap();
+        assert_eq!(mgr.high_water_version.as_deref(), Some("2.0.0"));
+        assert_eq!(mgr.last_published_at_epoch_s, now);
+        assert_eq!(mgr.quarantined_versions.len(), 2);
+
+        // Unparseable snapshot hw is ignored in favor of current value.
+        let bad_hw = r#"{"high_water_version":"not-semver","active":null,"previous":null}"#;
+        mgr.import_state_json(bad_hw).unwrap();
+        assert_eq!(mgr.high_water_version.as_deref(), Some("2.0.0"));
+
+        // Fresh manager (current hw None) adopts snapshot hw.
+        let mut fresh = mgr_auto();
+        fresh.import_state_json(stale_snap).unwrap();
+        assert_eq!(fresh.high_water_version.as_deref(), Some("1.0.0"));
+
+        // Disabled consent never promoted by import (even cold-start), and persisted active is dropped.
+        let full_snap = mgr.export_state_json();
+        let mut disabled_mgr = ResourceManager::new(
+            "0.15.16",
+            ResourceConsent::Disabled,
+            RolloutChannel::Stable,
+            "install-test",
+        );
+        disabled_mgr
+            .import_state_json_verified(&full_snap, Some(&verifier), Some(now))
+            .unwrap();
+        assert_eq!(disabled_mgr.consent, ResourceConsent::Disabled);
+        assert!(disabled_mgr.active.is_none());
+        assert_eq!(disabled_mgr.high_water_version.as_deref(), Some("2.0.0"));
+
+        // Tampered `previous` is dropped while verified `active` is restored; cold-start consent/channel restore works.
+        let mut bad_prev = v1.clone();
+        bad_prev.sha256 = "0".repeat(64);
+        let mixed_snap = format!(
+            r#"{{"state_version":1,"consent":"auto_apply_compatible","channel":"beta","active":{},"previous":{},"quarantined_versions":[]}}"#,
+            v2.to_json(),
+            bad_prev.to_json()
+        );
+        let mut cold_mgr = ResourceManager::new(
+            "0.15.16",
+            ResourceConsent::NotifyOnly,
+            RolloutChannel::Stable,
+            "install-test",
+        );
+        cold_mgr
+            .import_state_json_verified(&mixed_snap, Some(&verifier), Some(now))
+            .unwrap();
+        assert_eq!(cold_mgr.consent, ResourceConsent::AutoApplyCompatible);
+        assert_eq!(cold_mgr.channel, RolloutChannel::Beta);
+        assert_eq!(cold_mgr.active_version(), Some("2.0.0"));
+        assert!(cold_mgr.previous.is_none());
     }
 }

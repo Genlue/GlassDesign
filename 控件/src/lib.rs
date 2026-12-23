@@ -31,8 +31,9 @@ pub mod prelude {
     pub use crate::base::resources::{
         is_eligible_for_rollout, is_sdk_compatible, sha256_hex, ActivationReceipt,
         BundleParseError, BundleValidationError, HmacVerifier, ResourceConsent, ResourceManager,
-        RollbackResult, RolloutChannel, RuntimeResourceBundle, RuntimeResources,
-        SignatureVerifier, TierOverride, RUNTIME_RESOURCE_SCHEMA_VERSION,
+        RollbackResult, RolloutChannel, RuntimeResourceBundle, RuntimeResourceOptions,
+        RuntimeResources, SignatureVerifier, TierOverride, RUNTIME_RESOURCE_SCHEMA_VERSION,
+        ManifestCandidate, is_safe_bundle_file, is_valid_manifest_url, verify_and_select_manifest,
     };
     pub use crate::base::scrollbar::{attach as attach_scrollbar, ScrollbarHandle};
     pub use crate::base::theme::{Theme, ThemeMode};
@@ -120,7 +121,7 @@ pub mod prelude {
     pub use crate::layout::columns::{Column, ColumnTone, Columns};
     pub use crate::layout::framework::{
         GlassErrorState, GlassFrameworkApp, GlassLoadable, GlassLoadableState, GlassScreen,
-        GlassSettingsGroup,
+        GlassSettingsGroup, GlassToolbarAction, GlassToolbarActions,
     };
     pub use crate::layout::glass_panel::{GlassPanel, GlassPanelSize};
     pub use crate::layout::glass_primitives::{
@@ -133,8 +134,9 @@ pub mod prelude {
     };
     pub use crate::layout::surfaces::{Card, Divider, Row, SectionTitle};
     pub use crate::layout::swiftui27_shell::{
-        GlassCommandAction, GlassCommandPalette, GlassFormValidator, GlassInspector, GlassNavEntry,
-        GlassNavigationSplitView, GlassNavigationStack, GlassTabBar, GlassTabBarItem,
+        GlassCommandAction, GlassCommandPalette, GlassFormValidator, GlassFormValidatorExt,
+        GlassInspector, GlassNavEntry, GlassNavigationSplitView, GlassNavigationStack,
+        GlassBottomBar, GlassTabBar, GlassTabBarItem, GlassValidatedField,
     };
     pub use crate::layout::toolbar::{
         Capsule, CapsuleSize, CollapsibleCapsule, NavPair, Toolbar, ToolbarChrome, ToolbarLead,

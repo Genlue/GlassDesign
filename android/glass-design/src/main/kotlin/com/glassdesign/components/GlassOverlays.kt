@@ -68,6 +68,7 @@ import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassAsymmetricShape
 import com.glassdesign.glass.glassShape
+import com.glassdesign.glass.LocalInsideGlassSurface
 import com.glassdesign.glass.glassSurface
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassTheme
@@ -150,12 +151,16 @@ fun GlassDialog(
                     fontSize = GlassGeneratedTokens.Typography.fs13,
                 )
             }
-            content()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3, Alignment.End),
-                content = actions,
-            )
+            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+                content()
+            }
+            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3, Alignment.End),
+                    content = actions,
+                )
+            }
         }
     }
 }
@@ -307,8 +312,11 @@ fun GlassDrawer(
                 .padding(GlassGeneratedTokens.Spacing.s7)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s4),
-            content = content,
-        )
+        ) {
+            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+                content()
+            }
+        }
     }
 }
 
@@ -407,6 +415,7 @@ fun GlassMenu(
                 .glassSurface(surface = SurfaceKind.Menu, backdrop = null)
                 .padding(4.dp),
         ) {
+            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
             if (activeSubmenu != null) {
                 Row(
                     modifier = Modifier
@@ -438,6 +447,7 @@ fun GlassMenu(
                         }
                     },
                 )
+            }
             }
         }
     }
@@ -573,7 +583,11 @@ fun GlassPopover(
                         .glassSurface(surface = SurfaceKind.Panel, backdrop = null)
                         .padding(GlassGeneratedTokens.Spacing.s5),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3), content = content)
+                    Column(verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3)) {
+                        CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+                            content()
+                        }
+                    }
                 }
             }
         }
@@ -652,7 +666,9 @@ fun GlassExpandCard(
                         onClick = { setOpen(false) },
                     )
                 }
-                content()
+                CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+                    content()
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3, Alignment.End),

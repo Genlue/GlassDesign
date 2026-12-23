@@ -139,7 +139,8 @@ cargo run \
   --library "$HOST_DYLIB" \
   --language swift \
   --config "$ROOT/crates/glass-ffi/uniffi.toml" \
-  --out-dir "$TMP_BINDINGS"
+  --out-dir "$TMP_BINDINGS" \
+  --no-format
 
 cp "$TMP_BINDINGS/GlassCore.swift" "$GENERATED_DIR/GlassCore.swift"
 cp "$TMP_BINDINGS/GlassCoreFFI.h" "$FFI_INCLUDE_DIR/GlassCoreFFI.h"

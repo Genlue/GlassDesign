@@ -1,0 +1,28 @@
+{
+  "$schema": "glassdesign/runtime-manifest-golden/v1",
+  "warning": "TEST ONLY — never use in production",
+  "description": "Cross-platform signed runtime manifest golden vector. canonical_manifest_payload has EXACTLY 13 lines in order: schema, generated_at, channel, key_id, file, file_sha256, bundle_sha256, version, min_sdk, max_sdk, rollout, published_at, expires_at (each `key=value\\n` with trailing newline; null/None serialized as empty string; escape backslash->\\\\, LF->\\n, CR->\\r, '='->\\=). Signature is Ed25519 over UTF-8 canonical_manifest_payload (excludes signature_alg and signature). Rollout bucketing uses `bundle_file` as the rollout key: is_eligible_for_rollout(bundle_file, install_id, rollout_percent).",
+  "private_key_hex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "private_key_pkcs8_pem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g\n-----END PRIVATE KEY-----\n",
+  "public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "bundle_file_text": "{\n  \"schema_version\": 1,\n  \"bundle_id\": \"glassdesign-golden\",\n  \"version\": \"1.2.3\",\n  \"min_sdk_version\": \"0.15.0\",\n  \"max_sdk_version\": \"2.0.0\",\n  \"channel\": \"stable\",\n  \"rollout_percent\": 100,\n  \"published_at_epoch_s\": 1767225600,\n  \"expires_at_epoch_s\": 1798761600,\n  \"key_id\": \"prod-2026\",\n  \"accent_default\": \"#0a84ff\",\n  \"light_color_overrides\": [\n    [\n      \"accent\",\n      \"#0a84ff\"\n    ]\n  ],\n  \"dark_color_overrides\": [\n    [\n      \"accent\",\n      \"#409cff\"\n    ]\n  ],\n  \"optics_overrides\": [\n    [\n      \"amount\",\n      0.1234565\n    ],\n    [\n      \"band\",\n      0.03125\n    ]\n  ],\n  \"tier_overrides\": [\n    {\n      \"surface\": \"capsule\",\n      \"light_alpha\": 0.53125,\n      \"dark_alpha\": 0.15625,\n      \"blur\": 12,\n      \"saturate\": 1.8\n    }\n  ],\n  \"custom_icons\": [],\n  \"css_var_overrides\": [],\n  \"sha256\": \"e03f7ddb48909749cbe79c29ee13f5e112ab718f0045b56d34c6a71975e6f6bf\",\n  \"signature_alg\": \"ed25519\",\n  \"signature\": \"3256d5d435532a63ad8cb30e52a7851fa583c72f81b31dd5dc29c44203332d012939ed9841ecf4828141fc75fbdc2abf887127864a8eaf00f28abef440f6db04\"\n}\n",
+  "expected_canonical_payload": "schema=1\ngenerated_at=1767225600\nchannel=stable\nkey_id=test-key-2026\nfile=runtime-bundle.stable.v1.2.3.json\nfile_sha256=438e24fe2a7c135cdeb237666e43a1cbcc2133580874a1e55e768032986c1f38\nbundle_sha256=e03f7ddb48909749cbe79c29ee13f5e112ab718f0045b56d34c6a71975e6f6bf\nversion=1.2.3\nmin_sdk=0.15.0\nmax_sdk=2.0.0\nrollout=100\npublished_at=1767225600\nexpires_at=1798761600\n",
+  "expected_signature": "1e32d6acb81f26c8d7641b5e5eb8bf552b7c4ca95b4b5272b75e7ea443d368f7efb7db6e784c37dda2ee1b6a6f79f0c44386a8b21f9a56118052112107cd4e04",
+  "manifest": {
+    "schema_version": 1,
+    "generated_at_epoch_s": 1767225600,
+    "channel": "stable",
+    "key_id": "test-key-2026",
+    "bundle_file": "runtime-bundle.stable.v1.2.3.json",
+    "bundle_file_sha256": "438e24fe2a7c135cdeb237666e43a1cbcc2133580874a1e55e768032986c1f38",
+    "bundle_sha256": "e03f7ddb48909749cbe79c29ee13f5e112ab718f0045b56d34c6a71975e6f6bf",
+    "version": "1.2.3",
+    "min_sdk_version": "0.15.0",
+    "max_sdk_version": "2.0.0",
+    "rollout_percent": 100,
+    "published_at_epoch_s": 1767225600,
+    "expires_at_epoch_s": 1798761600,
+    "signature_alg": "ed25519",
+    "signature": "1e32d6acb81f26c8d7641b5e5eb8bf552b7c4ca95b4b5272b75e7ea443d368f7efb7db6e784c37dda2ee1b6a6f79f0c44386a8b21f9a56118052112107cd4e04"
+  }
+}

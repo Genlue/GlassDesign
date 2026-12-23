@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,6 +48,7 @@ import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
+import com.glassdesign.glass.LocalInsideGlassSurface
 import com.glassdesign.glass.glassSurface
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassTheme
@@ -381,6 +383,7 @@ fun GlassPlayerBar(
             .padding(GlassGeneratedTokens.Spacing.s5),
         verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3),
     ) {
+        CompositionLocalProvider(LocalInsideGlassSurface provides true) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -464,6 +467,7 @@ fun GlassPlayerBar(
                 color = colors.textGlass3,
                 fontSize = GlassGeneratedTokens.Typography.fs11,
             )
+        }
         }
     }
 }

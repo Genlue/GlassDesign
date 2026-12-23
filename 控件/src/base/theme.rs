@@ -10,6 +10,67 @@ pub struct Theme {
     pub glass: RwSignal<f32>,
     pub shadow: RwSignal<f32>,
     pub stroke: RwSignal<f32>,
+    /// Runtime bundle accent base hex. When `Some` (and valid hex), derives inline accent
+    /// variables; `None` falls back to the user base `accent` for non-CSS-owned variables.
+    runtime_accent: RwSignal<Option<String>>,
+    /// Accent CSS custom properties explicitly owned by the active runtime stylesheet
+    /// (`<style id="gd-runtime-resources">` / overrides). These are REMOVED from `<html>` inline
+    /// style so light/dark `:root` CSS rules apply cleanly instead of being masked inline.
+    runtime_accent_css_vars: RwSignal<Vec<&'static str>>,
+}
+
+/// Accent custom properties that `Theme` may derive inline and that runtime bundles can own via CSS.
+pub(crate) const ACCENT_CSS_VARS: [&str; 6] = [
+    "--accent",
+    "--accent-hover",
+    "--accent-soft",
+    "--accent-ring",
+    "--accent-rgb",
+    "--text-on-accent",
+];
+
+fn valid_hex_text(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty() && glass_core::theme::parse_hex(s).is_some())
+        .map(str::to_string)
+}
+
+/// Pure inline-accent plan: for each accent custom property returns `Some(value)` to write inline
+/// or `None` to remove from inline style (releasing it to runtime/stylesheet CSS rules).
+///
+/// - Variables listed in `css_owned_vars` are always removed (`None`) so light/dark CSS wins.
+/// - Remaining variables derive from valid `runtime_hex`, else valid `user_base_hex` — never from
+///   an invalid hex string (which would otherwise fall back to default blue `#0a84ff`).
+pub(crate) fn accent_inline_assignments(
+    runtime_hex: Option<&str>,
+    user_base_hex: &str,
+    css_owned_vars: &[&str],
+    is_dark: bool,
+) -> Vec<(&'static str, Option<String>)> {
+    let derive_hex = valid_hex_text(runtime_hex)
+        .or_else(|| valid_hex_text(Some(user_base_hex)))
+        .unwrap_or_else(|| "#0a84ff".to_string());
+    let palette = glass_core::theme::derive_accent_palette(&derive_hex, is_dark);
+    ACCENT_CSS_VARS
+        .iter()
+        .map(|&var| {
+            if css_owned_vars.contains(&var) {
+                return (var, None);
+            }
+            let value = match var {
+                "--accent" => palette.accent.to_css_rgb(),
+                "--accent-hover" => palette.accent_hover.to_css_rgb(),
+                "--accent-soft" => palette.accent_soft.to_css_rgba(),
+                "--accent-ring" => palette.accent_ring.to_css_rgba(),
+                "--accent-rgb" => {
+                    format!("{} {} {}", palette.base.r, palette.base.g, palette.base.b)
+                }
+                "--text-on-accent" => palette.text_on_accent.to_hex(),
+                _ => unreachable!(),
+            };
+            (var, Some(value))
+        })
+        .collect()
 }
 
 impl Theme {
@@ -21,6 +82,8 @@ impl Theme {
             glass: RwSignal::new(1.0),
             shadow: RwSignal::new(1.0),
             stroke: RwSignal::new(glass_core::generated_tokens::METRICS.icon_stroke_width as f32),
+            runtime_accent: RwSignal::new(None),
+            runtime_accent_css_vars: RwSignal::new(Vec::new()),
         };
         provide_context(theme);
         Effect::new(move |_| theme.apply());
@@ -57,8 +120,45 @@ impl Theme {
         next
     }
 
+    /// 设置用户偏好的基础强调色（`&'static str`，用户偏好信号）。
+    ///
+    /// 若当前存在激活的 runtime accent（由 Runtime Resources bundle 设定），
+    /// 界面继续展示 runtime accent；当资源回滚、重置或禁用时，会自动回落到此处最新设定的用户偏好色。
     pub fn set_accent(&self, hex: &'static str) {
         self.accent.set(hex);
+    }
+
+    /// 设置或清除运行时强调色覆写（`Some(hex)` 生效，`None` 恢复用户基础 `accent`）。
+    ///
+    /// 仅合法 hex 会作为派生基底；非法字符串直接视为 `None`。等价于
+    /// `apply_runtime_accent_layer(hex, &[])`。
+    pub fn set_runtime_accent(&self, hex: Option<&str>) {
+        self.apply_runtime_accent_layer(hex, &[]);
+    }
+
+    /// 运行时强调色分层接口：CSS 样式表已显式覆写的 accent 变量（`css_owned_vars`）一律从
+    /// `<html>` 行内移除（`remove_property`），交回 `:root` / `:root[data-theme="dark"]` CSS 规则；
+    /// 其余变量由合法 `base_hex`（或用户基础 accent）派生写入。切换深浅色主题也遵循同一规则。
+    pub(crate) fn apply_runtime_accent_layer(&self, base_hex: Option<&str>, css_owned_vars: &[&str]) {
+        let next = valid_hex_text(base_hex);
+        let next_vars: Vec<&'static str> = ACCENT_CSS_VARS
+            .iter()
+            .copied()
+            .filter(|v| css_owned_vars.contains(v))
+            .collect();
+        if self.runtime_accent.get_untracked() != next {
+            self.runtime_accent.set(next);
+        }
+        if self.runtime_accent_css_vars.get_untracked() != next_vars {
+            self.runtime_accent_css_vars.set(next_vars);
+        }
+        // Sync DOM immediately (idempotent, also reactive via `mode`/`accent`/`glass` etc.).
+        self.apply_untracked();
+    }
+
+    /// Current runtime accent override, if any (non-reactive).
+    pub fn runtime_accent_untracked(&self) -> Option<String> {
+        self.runtime_accent.get_untracked()
     }
 
     /// 覆盖任意设计令牌（写 <html> 的行内样式）。名字可写 `--r-md` 或 `r-md`。
@@ -112,7 +212,43 @@ impl Theme {
         let _ = style.set_property("--lg", &self.glass.get().to_string());
         let _ = style.set_property("--shadow-k", &self.shadow.get().to_string());
         let _ = style.set_property("--ic-stroke", &self.stroke.get().to_string());
-        apply_accent(&style, self.accent.get(), resolved);
+        let runtime = self.runtime_accent.get();
+        let base = self.accent.get();
+        let css_vars = self.runtime_accent_css_vars.get();
+        apply_accent_assignments(
+            &style,
+            accent_inline_assignments(runtime.as_deref(), base, &css_vars, resolved == "dark"),
+        );
+    }
+
+    fn apply_untracked(&self) {
+        let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+            return;
+        };
+        let Some(root) = doc.document_element() else {
+            return;
+        };
+        let resolved = match self.mode.get_untracked() {
+            ThemeMode::Light => "light",
+            ThemeMode::Dark => "dark",
+            ThemeMode::System => {
+                if prefers_dark() {
+                    "dark"
+                } else {
+                    "light"
+                }
+            }
+        };
+        if let Ok(html) = root.dyn_into::<web_sys::HtmlElement>() {
+            let style = html.style();
+            let runtime = self.runtime_accent.get_untracked();
+            let base = self.accent.get_untracked();
+            let css_vars = self.runtime_accent_css_vars.get_untracked();
+            apply_accent_assignments(
+                &style,
+                accent_inline_assignments(runtime.as_deref(), base, &css_vars, resolved == "dark"),
+            );
+        }
     }
 }
 
@@ -141,27 +277,107 @@ fn prefers_dark() -> bool {
         .unwrap_or(false)
 }
 
-fn apply_accent(style: &web_sys::CssStyleDeclaration, hex: &str, resolved: &str) {
-    let palette = glass_core::theme::derive_accent_palette(hex, resolved == "dark");
-    let _ = style.set_property("--accent", &palette.accent.to_css_rgb());
-    let _ = style.set_property("--accent-hover", &palette.accent_hover.to_css_rgb());
-    let _ = style.set_property("--accent-soft", &palette.accent_soft.to_css_rgba());
-    let _ = style.set_property("--accent-ring", &palette.accent_ring.to_css_rgba());
-    let _ = style.set_property(
-        "--accent-rgb",
-        &format!("{} {} {}", palette.base.r, palette.base.g, palette.base.b),
-    );
-    let _ = style.set_property("--text-on-accent", &palette.text_on_accent.to_hex());
+fn apply_accent_assignments(
+    style: &web_sys::CssStyleDeclaration,
+    assignments: Vec<(&'static str, Option<String>)>,
+) {
+    for (var, value) in assignments {
+        match value {
+            Some(v) => {
+                let _ = style.set_property(var, &v);
+            }
+            None => {
+                let _ = style.remove_property(var);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn find_var<'a>(
+        list: &'a [(&'static str, Option<String>)],
+        name: &str,
+    ) -> &'a Option<String> {
+        &list.iter().find(|(k, _)| *k == name).unwrap().1
+    }
+
     #[test]
     fn theme_mode_cycles_light_dark_system() {
         assert_eq!(ThemeMode::Light.next(), ThemeMode::Dark);
         assert_eq!(ThemeMode::Dark.next(), ThemeMode::System);
         assert_eq!(ThemeMode::System.next(), ThemeMode::Light);
+    }
+
+    #[test]
+    fn runtime_accent_overrides_and_restores_user_base() {
+        let plan = accent_inline_assignments(Some("#ff9500"), "#0a84ff", &[], false);
+        let orange = glass_core::theme::derive_accent_palette("#ff9500", false);
+        assert_eq!(
+            find_var(&plan, "--accent").as_deref(),
+            Some(orange.accent.to_css_rgb().as_str())
+        );
+        // Derived palettes differ fully (hover/soft/ring/rgb/text-on-accent), not just --accent.
+        let light = glass_core::theme::derive_accent_palette("#ff9500", false);
+        let dark = glass_core::theme::derive_accent_palette("#ff9500", true);
+        assert_ne!(
+            light.accent_hover.to_css_rgb(),
+            dark.accent_hover.to_css_rgb()
+        );
+        assert_ne!(
+            light.accent_soft.to_css_rgba(),
+            dark.accent_soft.to_css_rgba()
+        );
+        // None restores user base accent derivation.
+        let restored = accent_inline_assignments(None, "#ff2d55", &[], false);
+        let expected = glass_core::theme::derive_accent_palette("#ff2d55", false);
+        assert_eq!(
+            find_var(&restored, "--accent").as_deref(),
+            Some(expected.accent.to_css_rgb().as_str())
+        );
+    }
+
+    #[test]
+    fn css_owned_accent_vars_released_inline_so_dark_css_wins() {
+        // Golden scenario: accent_default=#0a84ff + dark override accent=#409cff.
+        let css_owned = ["--accent", "--accent-rgb"];
+        for is_dark in [false, true] {
+            let plan = accent_inline_assignments(
+                Some("#0a84ff"),
+                "#0a84ff",
+                &css_owned,
+                is_dark,
+            );
+            assert_eq!(find_var(&plan, "--accent"), &None, "is_dark={is_dark}");
+            assert_eq!(find_var(&plan, "--accent-rgb"), &None);
+            // Non-overridden derived vars still written inline.
+            assert!(find_var(&plan, "--accent-hover").is_some());
+            assert!(find_var(&plan, "--accent-soft").is_some());
+            assert!(find_var(&plan, "--accent-ring").is_some());
+            assert!(find_var(&plan, "--text-on-accent").is_some());
+        }
+        // Only --accent CSS-owned: hover remains inline, --accent released.
+        let only_accent = accent_inline_assignments(Some("#0a84ff"), "#0a84ff", &["--accent"], true);
+        assert_eq!(find_var(&only_accent, "--accent"), &None);
+        assert!(find_var(&only_accent, "--accent-hover").is_some());
+    }
+
+    #[test]
+    fn invalid_runtime_hex_never_writes_default_blue() {
+        let expected = glass_core::theme::derive_accent_palette("#ff2d55", false);
+        let default_blue = glass_core::theme::derive_accent_palette("#0a84ff", false);
+        for bad in [Some("foo"), Some("  "), Some("red"), None] {
+            let plan = accent_inline_assignments(bad, "#ff2d55", &[], false);
+            assert_eq!(
+                find_var(&plan, "--accent-hover").as_deref(),
+                Some(expected.accent_hover.to_css_rgb().as_str())
+            );
+            assert_ne!(
+                find_var(&plan, "--accent-hover").as_deref(),
+                Some(default_blue.accent_hover.to_css_rgb().as_str())
+            );
+        }
     }
 }

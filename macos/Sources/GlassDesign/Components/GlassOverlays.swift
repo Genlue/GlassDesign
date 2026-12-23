@@ -426,7 +426,6 @@ private struct GlassDrawerPresenter<DrawerBody: View>: ViewModifier {
 public struct GlassExpandCard<Summary: View, ExpandedContent: View>: View {
     @Environment(\.glassTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var expandNamespace
 
     @Binding private var isExpanded: Bool
     private let title: String
@@ -477,7 +476,6 @@ public struct GlassExpandCard<Summary: View, ExpandedContent: View>: View {
             }
             .padding(GlassSpacing.s5)
             .glassSurface(.panel, cornerRadius: theme.radii.md, interactive: false)
-            .glassMorphID("expand-card-\(title)", in: expandNamespace)
         }
     }
 }

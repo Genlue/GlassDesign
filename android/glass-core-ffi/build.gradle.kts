@@ -31,3 +31,13 @@ dependencies {
     testImplementation(libs.jna.jvm)
     testImplementation(libs.junit)
 }
+
+// Allow host JVM unit tests to load a locally built Rust `glass_ffi` cdylib (e.g. target/debug
+// or target/agent-android/debug on Windows, or target/debug on Linux/macOS) via JNA.
+val glassFfiLibraryDir = System.getenv("GLASS_FFI_LIBRARY_DIR")?.takeIf { it.isNotBlank() }
+tasks.withType<Test>().configureEach {
+    if (glassFfiLibraryDir != null) {
+        systemProperty("jna.library.path", glassFfiLibraryDir)
+        systemProperty("uniffi.component.glass_ffi.libraryOverride", glassFfiLibraryDir + "/" + if (org.gradle.internal.os.OperatingSystem.current().isWindows) "glass_ffi.dll" else if (org.gradle.internal.os.OperatingSystem.current().isMacOsX) "libglass_ffi.dylib" else "libglass_ffi.so")
+    }
+}

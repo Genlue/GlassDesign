@@ -5,25 +5,45 @@ import SwiftUI
 @main
 struct GlassDesignGalleryApp: App {
     @State private var theme = GlassTheme(themeMode: .system, locale: .zhCn)
+    @State private var resources = GlassResourceManager()
     @State private var toastCenter = GlassToastCenter()
     @State private var overlayStack = GlassOverlayStack()
     @State private var selectedSection: GallerySection = .basics
     @State private var inspectorPresented: Bool = true
+    @State private var commandPalettePresented: Bool = false
 
     var body: some Scene {
         WindowGroup("GlassDesign") {
             GalleryContentView(
                 selectedSection: $selectedSection,
-                inspectorPresented: $inspectorPresented
+                inspectorPresented: $inspectorPresented,
+                commandPalettePresented: $commandPalettePresented
             )
             .frame(minWidth: 960, minHeight: 620)
             .environment(\.glassToastCenter, toastCenter)
             .environment(\.glassOverlayStack, overlayStack)
-            .glassThemeRoot(theme: theme)
+            .glassCommandPalette(
+                isPresented: $commandPalettePresented,
+                actions: Self.paletteActions,
+                shortcut: KeyboardShortcut("k", modifiers: .command)
+            ) { actionID in
+                if let section = Self.paletteSectionMap[actionID] {
+                    selectedSection = section
+                } else if actionID == "toggle-theme" {
+                    theme.cycleThemeMode()
+                }
+            }
+            .glassThemeRoot(theme: theme, resources: resources)
         }
         .defaultSize(width: 1220, height: 800)
         .commands {
             CommandMenu("GlassDesign") {
+                Button(localized("打开命令面板", "Open Command Palette", locale: theme.locale)) {
+                    commandPalettePresented = true
+                }
+                // Keep the menu button keyboard shortcut single-sourced via the view modifier above.
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+
                 Button(localized("切换主题 (亮 / 暗 / 跟随系统)", "Cycle Theme", locale: theme.locale)) {
                     theme.cycleThemeMode()
                 }
@@ -42,10 +62,19 @@ struct GlassDesignGalleryApp: App {
                 Divider()
 
                 ForEach(Array(GallerySection.allCases.enumerated()), id: \.element.id) { index, section in
-                    Button(section.title(for: theme.locale)) {
-                        selectedSection = section
+                    if index < 9 {
+                        Button(section.title(for: theme.locale)) {
+                            selectedSection = section
+                        }
+                        .keyboardShortcut(
+                            KeyEquivalent(Character("\(index + 1)")),
+                            modifiers: [.command]
+                        )
+                    } else {
+                        Button(section.title(for: theme.locale)) {
+                            selectedSection = section
+                        }
                     }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command])
                 }
             }
         }
@@ -55,6 +84,34 @@ struct GlassDesignGalleryApp: App {
                 .frame(width: 460, height: 320)
         }
     }
+
+    private static let paletteSectionMap: [String: GallerySection] = {
+        var map: [String: GallerySection] = [:]
+        for section in GallerySection.allCases {
+            map["section.\(section.rawValue)"] = section
+        }
+        return map
+    }()
+
+    private static let paletteActions: [GlassCommandAction] = {
+        var list = GallerySection.allCases.map { section in
+            GlassCommandAction(
+                id: "section.\(section.rawValue)",
+                title: section.title(for: .zhCn) + " · " + section.title(for: .en),
+                subtitle: "Jump to section",
+                systemImage: "arrow.right.circle"
+            )
+        }
+        list.append(
+            GlassCommandAction(
+                id: "toggle-theme",
+                title: "切换主题 / Cycle Theme",
+                subtitle: "Light, dark, or system appearance",
+                systemImage: "circle.lefthalf.filled"
+            )
+        )
+        return list
+    }()
 }
 
 private struct GallerySettingsView: View {

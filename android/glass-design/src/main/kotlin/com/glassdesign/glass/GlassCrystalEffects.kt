@@ -1728,7 +1728,6 @@ fun GlassLiquidBottomTabs(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER")
     backdrop: CrystalBackdrop? = LocalCrystalBackdrop.current,
     applyNavBarInsets: Boolean = true,
 ) {
@@ -1792,7 +1791,19 @@ fun GlassLiquidBottomTabs(
         0f
     }
 
-    val shellGlassMod = if (useLiveBackdrop) {
+    val shellGlassMod = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
+        Modifier.liquidGlass(
+            backdrop = backdrop,
+            shape = barShape,
+            blurRadius = 8.dp,
+            refractionHeight = 16.dp,
+            refractionAmount = 20.dp,
+            tint = configuredTint,
+            vibrancySaturation = GlassTheme.optics.tierFor(SurfaceKind.Capsule).saturate.toFloat().coerceIn(0.8f, 2.6f),
+            drawShadow = true,
+            highlightAlpha = if (isDark) 0.78f else 0.65f,
+        )
+    } else if (useLiveBackdrop) {
         Modifier.restrainedLiquidGlass(
             backdrop = stageBackdrop,
             shape = { barShape },
@@ -2152,7 +2163,6 @@ fun GlassLiquidVerticalDock(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER")
     backdrop: CrystalBackdrop? = LocalCrystalBackdrop.current,
 ) {
     if (tabs.isEmpty()) return
@@ -2216,7 +2226,19 @@ fun GlassLiquidVerticalDock(
         0f
     }
 
-    val shellGlassMod = if (useLiveBackdrop) {
+    val shellGlassMod = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
+        Modifier.liquidGlass(
+            backdrop = backdrop,
+            shape = barShape,
+            blurRadius = 8.dp,
+            refractionHeight = 16.dp,
+            refractionAmount = 20.dp,
+            tint = configuredTint,
+            vibrancySaturation = GlassTheme.optics.tierFor(SurfaceKind.Capsule).saturate.toFloat().coerceIn(0.8f, 2.6f),
+            drawShadow = true,
+            highlightAlpha = if (isDark) 0.78f else 0.65f,
+        )
+    } else if (useLiveBackdrop) {
         Modifier.restrainedLiquidGlass(
             backdrop = stageBackdrop,
             shape = { barShape },

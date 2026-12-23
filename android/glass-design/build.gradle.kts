@@ -49,6 +49,16 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.window)
 
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+
     testImplementation(libs.junit)
     testImplementation(libs.jna.jvm)
+}
+
+val glassFfiLibraryDir = System.getenv("GLASS_FFI_LIBRARY_DIR")?.takeIf { it.isNotBlank() }
+tasks.withType<Test>().configureEach {
+    if (glassFfiLibraryDir != null) {
+        systemProperty("jna.library.path", glassFfiLibraryDir)
+        systemProperty("uniffi.component.glass_ffi.libraryOverride", glassFfiLibraryDir + "/" + if (org.gradle.internal.os.OperatingSystem.current().isWindows) "glass_ffi.dll" else if (org.gradle.internal.os.OperatingSystem.current().isMacOsX) "libglass_ffi.dylib" else "libglass_ffi.so")
+    }
 }

@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import com.glassdesign.glass.LocalCrystalBackdrop
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
+import com.glassdesign.glass.LocalInsideGlassSurface
 import com.glassdesign.glass.glassSurface
 import com.glassdesign.glass.interactiveHighlight
 import com.glassdesign.glass.liquidGlassSurface
@@ -290,11 +292,13 @@ fun GlassNavDock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
             items.forEach { item ->
                 DockItemButton(item = item, selected = item.id == selectedId, onClick = { onSelect(item.id) })
                 if (sepAfterId != null && item.id == sepAfterId) {
                     Box(modifier = Modifier.width(0.5.dp).height(24.dp).background(colors.line))
                 }
+            }
             }
         }
     } else {
@@ -303,11 +307,13 @@ fun GlassNavDock(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            CompositionLocalProvider(LocalInsideGlassSurface provides true) {
             items.forEach { item ->
                 DockItemButton(item = item, selected = item.id == selectedId, onClick = { onSelect(item.id) })
                 if (sepAfterId != null && item.id == sepAfterId) {
                     Box(modifier = Modifier.height(0.5.dp).width(24.dp).background(colors.line))
                 }
+            }
             }
         }
     }

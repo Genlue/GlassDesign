@@ -920,6 +920,78 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -967,6 +1039,66 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_method_ffioverlaystack_z_index(`ptr`: Pointer,`id`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_glass_ffi_fn_clone_ffiresourcemanager(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Pointer
+    fun uniffi_glass_ffi_fn_free_ffiresourcemanager(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_glass_ffi_fn_constructor_ffiresourcemanager_new(`sdkVersion`: RustBuffer.ByValue,`consent`: RustBuffer.ByValue,`channel`: RustBuffer.ByValue,`installId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Pointer
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_activate_bundle(`ptr`: Pointer,`bundle`: RustBuffer.ByValue,`hmacSecret`: RustBuffer.ByValue,`nowEpochS`: RustBuffer.ByValue,`explicitUserApproval`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_activate_json_bundle(`ptr`: Pointer,`rawJson`: RustBuffer.ByValue,`hmacSecret`: RustBuffer.ByValue,`nowEpochS`: RustBuffer.ByValue,`explicitUserApproval`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_active_version(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_add_trusted_ed25519_key(`ptr`: Pointer,`keyId`: RustBuffer.ByValue,`publicKeyHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_channel(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_clear_quarantine(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_clear_trusted_keys(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_consent(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_disable_and_clear(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_export_state_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_import_state_json(`ptr`: Pointer,`rawJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_import_state_json_verified(`ptr`: Pointer,`rawJson`: RustBuffer.ByValue,`nowEpochS`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_is_circuit_breaker_tripped(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_is_using_embedded_fallback(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_quarantined_versions(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_remove_trusted_ed25519_key(`ptr`: Pointer,`keyId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_report_render_failure(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_reset_circuit_breaker(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_reset_to_embedded(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_custom_icon(`ptr`: Pointer,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_icon(`ptr`: Pointer,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_optics(`ptr`: Pointer,`surface`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_tier(`ptr`: Pointer,`surface`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_rollback(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_set_channel(`ptr`: Pointer,`channel`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_set_consent(`ptr`: Pointer,`consent`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_glass_ffi_fn_method_ffiresourcemanager_to_css_override_stylesheet(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_clone_ffivarheights(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Pointer
     fun uniffi_glass_ffi_fn_free_ffivarheights(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1029,6 +1161,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_func_compute_section_wave_weights(`count`: Int,`activeIdx`: Int,`trackHeight`: Double,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_func_compute_sha256_hex(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_func_cycle_table_sort(`current`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,`server`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_func_default_dropdown_spec(uniffi_out_err: UniffiRustCallStatus, 
@@ -1064,6 +1198,10 @@ internal interface UniffiLib : Library {
     fun uniffi_glass_ffi_fn_func_icon_svg_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_func_is_leap_year(`year`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_func_is_rollout_eligible(`bundleId`: RustBuffer.ByValue,`installId`: RustBuffer.ByValue,`rolloutPercent`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_func_is_sdk_version_compatible(`sdk`: RustBuffer.ByValue,`minSdk`: RustBuffer.ByValue,`maxSdk`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     fun uniffi_glass_ffi_fn_func_localized_strings(`locale`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1119,6 +1257,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_func_reorder_table_columns(`order`: RustBuffer.ByValue,`from`: Int,`insert`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_func_runtime_manifest_canonical_payload(`manifestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_func_selection_click(`mode`: RustBuffer.ByValue,`selected`: RustBuffer.ByValue,`anchor`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`order`: RustBuffer.ByValue,`toggle`: Byte,`range`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_func_selection_select_all(`order`: RustBuffer.ByValue,`anchor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1151,6 +1291,12 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_glass_ffi_fn_func_typography_tokens(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_glass_ffi_fn_func_verify_ed25519_raw(`publicKeyHex`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`signatureHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_func_verify_manifest_bundle_file_sha256(`manifestJson`: RustBuffer.ByValue,`fileText`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_glass_ffi_fn_func_verify_runtime_manifest_ed25519(`manifestJson`: RustBuffer.ByValue,`publicKeyHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     fun ffi_glass_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun ffi_glass_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1303,6 +1449,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_glass_ffi_checksum_func_compute_section_wave_weights(
     ): Short
+    fun uniffi_glass_ffi_checksum_func_compute_sha256_hex(
+    ): Short
     fun uniffi_glass_ffi_checksum_func_cycle_table_sort(
     ): Short
     fun uniffi_glass_ffi_checksum_func_default_dropdown_spec(
@@ -1338,6 +1486,10 @@ internal interface UniffiLib : Library {
     fun uniffi_glass_ffi_checksum_func_icon_svg_path(
     ): Short
     fun uniffi_glass_ffi_checksum_func_is_leap_year(
+    ): Short
+    fun uniffi_glass_ffi_checksum_func_is_rollout_eligible(
+    ): Short
+    fun uniffi_glass_ffi_checksum_func_is_sdk_version_compatible(
     ): Short
     fun uniffi_glass_ffi_checksum_func_localized_strings(
     ): Short
@@ -1393,6 +1545,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_glass_ffi_checksum_func_reorder_table_columns(
     ): Short
+    fun uniffi_glass_ffi_checksum_func_runtime_manifest_canonical_payload(
+    ): Short
     fun uniffi_glass_ffi_checksum_func_selection_click(
     ): Short
     fun uniffi_glass_ffi_checksum_func_selection_select_all(
@@ -1425,6 +1579,12 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_glass_ffi_checksum_func_typography_tokens(
     ): Short
+    fun uniffi_glass_ffi_checksum_func_verify_ed25519_raw(
+    ): Short
+    fun uniffi_glass_ffi_checksum_func_verify_manifest_bundle_file_sha256(
+    ): Short
+    fun uniffi_glass_ffi_checksum_func_verify_runtime_manifest_ed25519(
+    ): Short
     fun uniffi_glass_ffi_checksum_method_ffioverlaystack_has_active_descendant(
     ): Short
     fun uniffi_glass_ffi_checksum_method_ffioverlaystack_has_modal(
@@ -1447,6 +1607,60 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_glass_ffi_checksum_method_ffioverlaystack_z_index(
     ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_activate_bundle(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_activate_json_bundle(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_active_version(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_add_trusted_ed25519_key(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_channel(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_clear_quarantine(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_clear_trusted_keys(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_consent(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_disable_and_clear(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_export_state_json(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_import_state_json(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_import_state_json_verified(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_is_circuit_breaker_tripped(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_is_using_embedded_fallback(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_quarantined_versions(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_remove_trusted_ed25519_key(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_report_render_failure(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_reset_circuit_breaker(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_reset_to_embedded(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_custom_icon(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_icon(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_optics(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_tier(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_rollback(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_set_channel(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_set_consent(
+    ): Short
+    fun uniffi_glass_ffi_checksum_method_ffiresourcemanager_to_css_override_stylesheet(
+    ): Short
     fun uniffi_glass_ffi_checksum_method_ffivarheights_index_at(
     ): Short
     fun uniffi_glass_ffi_checksum_method_ffivarheights_len(
@@ -1462,6 +1676,8 @@ internal interface UniffiLib : Library {
     fun uniffi_glass_ffi_checksum_method_ffivarheights_window(
     ): Short
     fun uniffi_glass_ffi_checksum_constructor_ffioverlaystack_new(
+    ): Short
+    fun uniffi_glass_ffi_checksum_constructor_ffiresourcemanager_new(
     ): Short
     fun uniffi_glass_ffi_checksum_constructor_ffivarheights_from_heights(
     ): Short
@@ -1544,6 +1760,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_glass_ffi_checksum_func_compute_section_wave_weights() != 8520.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_glass_ffi_checksum_func_compute_sha256_hex() != 42283.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_glass_ffi_checksum_func_cycle_table_sort() != 317.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1596,6 +1815,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_glass_ffi_checksum_func_is_leap_year() != 58750.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_func_is_rollout_eligible() != 14243.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_func_is_sdk_version_compatible() != 58120.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_glass_ffi_checksum_func_localized_strings() != 16384.toShort()) {
@@ -1679,6 +1904,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_glass_ffi_checksum_func_reorder_table_columns() != 48050.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_glass_ffi_checksum_func_runtime_manifest_canonical_payload() != 14877.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_glass_ffi_checksum_func_selection_click() != 19844.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1727,6 +1955,15 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_glass_ffi_checksum_func_typography_tokens() != 55785.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_glass_ffi_checksum_func_verify_ed25519_raw() != 11227.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_func_verify_manifest_bundle_file_sha256() != 8174.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_func_verify_runtime_manifest_ed25519() != 5980.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_glass_ffi_checksum_method_ffioverlaystack_has_active_descendant() != 27076.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1760,6 +1997,87 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_glass_ffi_checksum_method_ffioverlaystack_z_index() != 7458.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_activate_bundle() != 59524.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_activate_json_bundle() != 28128.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_active_version() != 54613.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_add_trusted_ed25519_key() != 55567.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_channel() != 6553.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_clear_quarantine() != 29115.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_clear_trusted_keys() != 3718.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_consent() != 44445.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_disable_and_clear() != 63134.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_export_state_json() != 42603.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_import_state_json() != 28410.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_import_state_json_verified() != 49936.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_is_circuit_breaker_tripped() != 40682.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_is_using_embedded_fallback() != 25568.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_quarantined_versions() != 53274.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_remove_trusted_ed25519_key() != 45137.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_report_render_failure() != 47539.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_reset_circuit_breaker() != 15824.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_reset_to_embedded() != 43830.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_custom_icon() != 24039.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_icon() != 34721.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_optics() != 59000.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_resolve_tier() != 7911.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_rollback() != 44614.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_set_channel() != 64036.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_set_consent() != 49573.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_method_ffiresourcemanager_to_css_override_stylesheet() != 43933.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_glass_ffi_checksum_method_ffivarheights_index_at() != 35935.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1782,6 +2100,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_glass_ffi_checksum_constructor_ffioverlaystack_new() != 13529.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_glass_ffi_checksum_constructor_ffiresourcemanager_new() != 36479.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_glass_ffi_checksum_constructor_ffivarheights_from_heights() != 2199.toShort()) {
@@ -2687,6 +3008,613 @@ public object FfiConverterTypeFfiOverlayStack: FfiConverter<FfiOverlayStack, Poi
 //
 
 
+public interface FfiResourceManagerInterface {
+    
+    fun `activateBundle`(`bundle`: FfiRuntimeResourceBundle, `hmacSecret`: kotlin.String?, `nowEpochS`: kotlin.ULong?, `explicitUserApproval`: kotlin.Boolean): FfiActivationOutcome
+    
+    fun `activateJsonBundle`(`rawJson`: kotlin.String, `hmacSecret`: kotlin.String?, `nowEpochS`: kotlin.ULong?, `explicitUserApproval`: kotlin.Boolean): FfiActivationOutcome
+    
+    fun `activeVersion`(): kotlin.String?
+    
+    fun `addTrustedEd25519Key`(`keyId`: kotlin.String, `publicKeyHex`: kotlin.String): kotlin.Boolean
+    
+    fun `channel`(): FfiRolloutChannel
+    
+    fun `clearQuarantine`()
+    
+    fun `clearTrustedKeys`()
+    
+    fun `consent`(): FfiResourceConsent
+    
+    /**
+     * Disables remote updates and immediately clears active/previous overrides while keeping
+     * high-water marks and quarantine lists.
+     */
+    fun `disableAndClear`()
+    
+    fun `exportStateJson`(): kotlin.String
+    
+    fun `importStateJson`(`rawJson`: kotlin.String): kotlin.Boolean
+    
+    fun `importStateJsonVerified`(`rawJson`: kotlin.String, `nowEpochS`: kotlin.ULong?): kotlin.Boolean
+    
+    fun `isCircuitBreakerTripped`(): kotlin.Boolean
+    
+    fun `isUsingEmbeddedFallback`(): kotlin.Boolean
+    
+    fun `quarantinedVersions`(): List<kotlin.String>
+    
+    fun `removeTrustedEd25519Key`(`keyId`: kotlin.String): kotlin.Boolean
+    
+    fun `reportRenderFailure`(): kotlin.Boolean
+    
+    fun `resetCircuitBreaker`()
+    
+    fun `resetToEmbedded`()
+    
+    fun `resolveCustomIcon`(`key`: kotlin.String): kotlin.String?
+    
+    fun `resolveIcon`(`key`: kotlin.String): kotlin.String?
+    
+    fun `resolveOptics`(`surface`: FfiSurfaceKind): FfiGlassOptics
+    
+    fun `resolveTier`(`surface`: FfiSurfaceKind): FfiGlassTierSpec
+    
+    fun `rollback`(): FfiRollbackResult
+    
+    fun `setChannel`(`channel`: FfiRolloutChannel)
+    
+    fun `setConsent`(`consent`: FfiResourceConsent)
+    
+    fun `toCssOverrideStylesheet`(): kotlin.String
+    
+    companion object
+}
+
+open class FfiResourceManager: Disposable, AutoCloseable, FfiResourceManagerInterface {
+
+    constructor(pointer: Pointer) {
+        this.pointer = pointer
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    }
+
+    /**
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noPointer: NoPointer) {
+        this.pointer = null
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    }
+    constructor(`sdkVersion`: kotlin.String, `consent`: FfiResourceConsent, `channel`: FfiRolloutChannel, `installId`: kotlin.String) :
+        this(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_constructor_ffiresourcemanager_new(
+        FfiConverterString.lower(`sdkVersion`),FfiConverterTypeFfiResourceConsent.lower(`consent`),FfiConverterTypeFfiRolloutChannel.lower(`channel`),FfiConverterString.lower(`installId`),_status)
+}
+    )
+
+    protected val pointer: Pointer?
+    protected val cleanable: UniffiCleaner.Cleanable
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the pointer being freed concurrently.
+        try {
+            return block(this.uniffiClonePointer())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+        override fun run() {
+            pointer?.let { ptr ->
+                uniffiRustCall { status ->
+                    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_free_ffiresourcemanager(ptr, status)
+                }
+            }
+        }
+    }
+
+    fun uniffiClonePointer(): Pointer {
+        return uniffiRustCall() { status ->
+            UniffiLib.INSTANCE.uniffi_glass_ffi_fn_clone_ffiresourcemanager(pointer!!, status)
+        }
+    }
+
+    override fun `activateBundle`(`bundle`: FfiRuntimeResourceBundle, `hmacSecret`: kotlin.String?, `nowEpochS`: kotlin.ULong?, `explicitUserApproval`: kotlin.Boolean): FfiActivationOutcome {
+            return FfiConverterTypeFfiActivationOutcome.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_activate_bundle(
+        it, FfiConverterTypeFfiRuntimeResourceBundle.lower(`bundle`),FfiConverterOptionalString.lower(`hmacSecret`),FfiConverterOptionalULong.lower(`nowEpochS`),FfiConverterBoolean.lower(`explicitUserApproval`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `activateJsonBundle`(`rawJson`: kotlin.String, `hmacSecret`: kotlin.String?, `nowEpochS`: kotlin.ULong?, `explicitUserApproval`: kotlin.Boolean): FfiActivationOutcome {
+            return FfiConverterTypeFfiActivationOutcome.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_activate_json_bundle(
+        it, FfiConverterString.lower(`rawJson`),FfiConverterOptionalString.lower(`hmacSecret`),FfiConverterOptionalULong.lower(`nowEpochS`),FfiConverterBoolean.lower(`explicitUserApproval`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `activeVersion`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_active_version(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `addTrustedEd25519Key`(`keyId`: kotlin.String, `publicKeyHex`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_add_trusted_ed25519_key(
+        it, FfiConverterString.lower(`keyId`),FfiConverterString.lower(`publicKeyHex`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `channel`(): FfiRolloutChannel {
+            return FfiConverterTypeFfiRolloutChannel.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_channel(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `clearQuarantine`()
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_clear_quarantine(
+        it, _status)
+}
+    }
+    
+    
+
+    override fun `clearTrustedKeys`()
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_clear_trusted_keys(
+        it, _status)
+}
+    }
+    
+    
+
+    override fun `consent`(): FfiResourceConsent {
+            return FfiConverterTypeFfiResourceConsent.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_consent(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Disables remote updates and immediately clears active/previous overrides while keeping
+     * high-water marks and quarantine lists.
+     */override fun `disableAndClear`()
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_disable_and_clear(
+        it, _status)
+}
+    }
+    
+    
+
+    override fun `exportStateJson`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_export_state_json(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `importStateJson`(`rawJson`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_import_state_json(
+        it, FfiConverterString.lower(`rawJson`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `importStateJsonVerified`(`rawJson`: kotlin.String, `nowEpochS`: kotlin.ULong?): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_import_state_json_verified(
+        it, FfiConverterString.lower(`rawJson`),FfiConverterOptionalULong.lower(`nowEpochS`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `isCircuitBreakerTripped`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_is_circuit_breaker_tripped(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `isUsingEmbeddedFallback`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_is_using_embedded_fallback(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `quarantinedVersions`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_quarantined_versions(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `removeTrustedEd25519Key`(`keyId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_remove_trusted_ed25519_key(
+        it, FfiConverterString.lower(`keyId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `reportRenderFailure`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_report_render_failure(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `resetCircuitBreaker`()
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_reset_circuit_breaker(
+        it, _status)
+}
+    }
+    
+    
+
+    override fun `resetToEmbedded`()
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_reset_to_embedded(
+        it, _status)
+}
+    }
+    
+    
+
+    override fun `resolveCustomIcon`(`key`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_custom_icon(
+        it, FfiConverterString.lower(`key`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `resolveIcon`(`key`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_icon(
+        it, FfiConverterString.lower(`key`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `resolveOptics`(`surface`: FfiSurfaceKind): FfiGlassOptics {
+            return FfiConverterTypeFfiGlassOptics.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_optics(
+        it, FfiConverterTypeFfiSurfaceKind.lower(`surface`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `resolveTier`(`surface`: FfiSurfaceKind): FfiGlassTierSpec {
+            return FfiConverterTypeFfiGlassTierSpec.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_resolve_tier(
+        it, FfiConverterTypeFfiSurfaceKind.lower(`surface`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `rollback`(): FfiRollbackResult {
+            return FfiConverterTypeFfiRollbackResult.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_rollback(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setChannel`(`channel`: FfiRolloutChannel)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_set_channel(
+        it, FfiConverterTypeFfiRolloutChannel.lower(`channel`),_status)
+}
+    }
+    
+    
+
+    override fun `setConsent`(`consent`: FfiResourceConsent)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_set_consent(
+        it, FfiConverterTypeFfiResourceConsent.lower(`consent`),_status)
+}
+    }
+    
+    
+
+    override fun `toCssOverrideStylesheet`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_method_ffiresourcemanager_to_css_override_stylesheet(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+    
+    companion object
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiResourceManager: FfiConverter<FfiResourceManager, Pointer> {
+
+    override fun lower(value: FfiResourceManager): Pointer {
+        return value.uniffiClonePointer()
+    }
+
+    override fun lift(value: Pointer): FfiResourceManager {
+        return FfiResourceManager(value)
+    }
+
+    override fun read(buf: ByteBuffer): FfiResourceManager {
+        // The Rust code always writes pointers as 8 bytes, and will
+        // fail to compile if they don't fit.
+        return lift(Pointer(buf.getLong()))
+    }
+
+    override fun allocationSize(value: FfiResourceManager) = 8UL
+
+    override fun write(value: FfiResourceManager, buf: ByteBuffer) {
+        // The Rust code always expects pointers written as 8 bytes,
+        // and will fail to compile if they don't fit.
+        buf.putLong(Pointer.nativeValue(lower(value)))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// to the live Rust struct on the other side of the FFI.
+//
+// Each instance implements core operations for working with the Rust `Arc<T>` and the
+// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque pointer to the underlying Rust struct.
+//     Method calls need to read this pointer from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its pointer should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
+//      before it can pass the pointer over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
 public interface FfiVarHeightsInterface {
     
     fun `indexAt`(`y`: kotlin.Double): kotlin.UInt
@@ -2971,6 +3899,46 @@ public object FfiConverterTypeFfiAccentPalette: FfiConverterRustBuffer<FfiAccent
             FfiConverterTypeFfiRgba.write(value.`accentSoft`, buf)
             FfiConverterTypeFfiRgba.write(value.`accentRing`, buf)
             FfiConverterTypeFfiRgb.write(value.`textOnAccent`, buf)
+    }
+}
+
+
+
+data class FfiActivationOutcome (
+    var `ok`: kotlin.Boolean, 
+    var `errorCode`: kotlin.String?, 
+    var `activeVersion`: kotlin.String?, 
+    var `previousVersion`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiActivationOutcome: FfiConverterRustBuffer<FfiActivationOutcome> {
+    override fun read(buf: ByteBuffer): FfiActivationOutcome {
+        return FfiActivationOutcome(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiActivationOutcome) = (
+            FfiConverterBoolean.allocationSize(value.`ok`) +
+            FfiConverterOptionalString.allocationSize(value.`errorCode`) +
+            FfiConverterOptionalString.allocationSize(value.`activeVersion`) +
+            FfiConverterOptionalString.allocationSize(value.`previousVersion`)
+    )
+
+    override fun write(value: FfiActivationOutcome, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`ok`, buf)
+            FfiConverterOptionalString.write(value.`errorCode`, buf)
+            FfiConverterOptionalString.write(value.`activeVersion`, buf)
+            FfiConverterOptionalString.write(value.`previousVersion`, buf)
     }
 }
 
@@ -3740,6 +4708,70 @@ public object FfiConverterTypeFfiInPlaceLayout: FfiConverterRustBuffer<FfiInPlac
 
 
 
+data class FfiKeyFloat (
+    var `key`: kotlin.String, 
+    var `value`: kotlin.Double
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiKeyFloat: FfiConverterRustBuffer<FfiKeyFloat> {
+    override fun read(buf: ByteBuffer): FfiKeyFloat {
+        return FfiKeyFloat(
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiKeyFloat) = (
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterDouble.allocationSize(value.`value`)
+    )
+
+    override fun write(value: FfiKeyFloat, buf: ByteBuffer) {
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterDouble.write(value.`value`, buf)
+    }
+}
+
+
+
+data class FfiKeyValue (
+    var `key`: kotlin.String, 
+    var `value`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiKeyValue: FfiConverterRustBuffer<FfiKeyValue> {
+    override fun read(buf: ByteBuffer): FfiKeyValue {
+        return FfiKeyValue(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiKeyValue) = (
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterString.allocationSize(value.`value`)
+    )
+
+    override fun write(value: FfiKeyValue, buf: ByteBuffer) {
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterString.write(value.`value`, buf)
+    }
+}
+
+
+
 data class FfiMetricsTokens (
     var `toolbarHeight`: kotlin.Double, 
     var `capsuleHeight`: kotlin.Double, 
@@ -4171,6 +5203,146 @@ public object FfiConverterTypeFfiRgba: FfiConverterRustBuffer<FfiRgba> {
             FfiConverterUByte.write(value.`b`, buf)
             FfiConverterDouble.write(value.`a`, buf)
             FfiConverterUInt.write(value.`argbU32`, buf)
+    }
+}
+
+
+
+data class FfiRollbackResult (
+    var `rolledBack`: kotlin.Boolean, 
+    var `activeVersion`: kotlin.String?, 
+    var `usingEmbeddedFallback`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiRollbackResult: FfiConverterRustBuffer<FfiRollbackResult> {
+    override fun read(buf: ByteBuffer): FfiRollbackResult {
+        return FfiRollbackResult(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiRollbackResult) = (
+            FfiConverterBoolean.allocationSize(value.`rolledBack`) +
+            FfiConverterOptionalString.allocationSize(value.`activeVersion`) +
+            FfiConverterBoolean.allocationSize(value.`usingEmbeddedFallback`)
+    )
+
+    override fun write(value: FfiRollbackResult, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`rolledBack`, buf)
+            FfiConverterOptionalString.write(value.`activeVersion`, buf)
+            FfiConverterBoolean.write(value.`usingEmbeddedFallback`, buf)
+    }
+}
+
+
+
+data class FfiRuntimeResourceBundle (
+    var `schemaVersion`: kotlin.UInt, 
+    var `bundleId`: kotlin.String, 
+    var `version`: kotlin.String, 
+    var `minSdkVersion`: kotlin.String, 
+    var `maxSdkVersion`: kotlin.String?, 
+    var `channel`: FfiRolloutChannel, 
+    var `rolloutPercent`: kotlin.UByte, 
+    var `publishedAtEpochS`: kotlin.ULong, 
+    var `expiresAtEpochS`: kotlin.ULong?, 
+    var `keyId`: kotlin.String?, 
+    var `sha256`: kotlin.String, 
+    var `signatureAlg`: kotlin.String, 
+    var `signature`: kotlin.String, 
+    var `accentDefault`: kotlin.String?, 
+    var `lightColorOverrides`: List<FfiKeyValue>, 
+    var `darkColorOverrides`: List<FfiKeyValue>, 
+    var `opticsOverrides`: List<FfiKeyFloat>, 
+    var `tierOverrides`: List<FfiTierOverride>, 
+    var `customIcons`: List<FfiKeyValue>, 
+    var `cssVarOverrides`: List<FfiKeyValue>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiRuntimeResourceBundle: FfiConverterRustBuffer<FfiRuntimeResourceBundle> {
+    override fun read(buf: ByteBuffer): FfiRuntimeResourceBundle {
+        return FfiRuntimeResourceBundle(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterTypeFfiRolloutChannel.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeFfiKeyValue.read(buf),
+            FfiConverterSequenceTypeFfiKeyValue.read(buf),
+            FfiConverterSequenceTypeFfiKeyFloat.read(buf),
+            FfiConverterSequenceTypeFfiTierOverride.read(buf),
+            FfiConverterSequenceTypeFfiKeyValue.read(buf),
+            FfiConverterSequenceTypeFfiKeyValue.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiRuntimeResourceBundle) = (
+            FfiConverterUInt.allocationSize(value.`schemaVersion`) +
+            FfiConverterString.allocationSize(value.`bundleId`) +
+            FfiConverterString.allocationSize(value.`version`) +
+            FfiConverterString.allocationSize(value.`minSdkVersion`) +
+            FfiConverterOptionalString.allocationSize(value.`maxSdkVersion`) +
+            FfiConverterTypeFfiRolloutChannel.allocationSize(value.`channel`) +
+            FfiConverterUByte.allocationSize(value.`rolloutPercent`) +
+            FfiConverterULong.allocationSize(value.`publishedAtEpochS`) +
+            FfiConverterOptionalULong.allocationSize(value.`expiresAtEpochS`) +
+            FfiConverterOptionalString.allocationSize(value.`keyId`) +
+            FfiConverterString.allocationSize(value.`sha256`) +
+            FfiConverterString.allocationSize(value.`signatureAlg`) +
+            FfiConverterString.allocationSize(value.`signature`) +
+            FfiConverterOptionalString.allocationSize(value.`accentDefault`) +
+            FfiConverterSequenceTypeFfiKeyValue.allocationSize(value.`lightColorOverrides`) +
+            FfiConverterSequenceTypeFfiKeyValue.allocationSize(value.`darkColorOverrides`) +
+            FfiConverterSequenceTypeFfiKeyFloat.allocationSize(value.`opticsOverrides`) +
+            FfiConverterSequenceTypeFfiTierOverride.allocationSize(value.`tierOverrides`) +
+            FfiConverterSequenceTypeFfiKeyValue.allocationSize(value.`customIcons`) +
+            FfiConverterSequenceTypeFfiKeyValue.allocationSize(value.`cssVarOverrides`)
+    )
+
+    override fun write(value: FfiRuntimeResourceBundle, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`schemaVersion`, buf)
+            FfiConverterString.write(value.`bundleId`, buf)
+            FfiConverterString.write(value.`version`, buf)
+            FfiConverterString.write(value.`minSdkVersion`, buf)
+            FfiConverterOptionalString.write(value.`maxSdkVersion`, buf)
+            FfiConverterTypeFfiRolloutChannel.write(value.`channel`, buf)
+            FfiConverterUByte.write(value.`rolloutPercent`, buf)
+            FfiConverterULong.write(value.`publishedAtEpochS`, buf)
+            FfiConverterOptionalULong.write(value.`expiresAtEpochS`, buf)
+            FfiConverterOptionalString.write(value.`keyId`, buf)
+            FfiConverterString.write(value.`sha256`, buf)
+            FfiConverterString.write(value.`signatureAlg`, buf)
+            FfiConverterString.write(value.`signature`, buf)
+            FfiConverterOptionalString.write(value.`accentDefault`, buf)
+            FfiConverterSequenceTypeFfiKeyValue.write(value.`lightColorOverrides`, buf)
+            FfiConverterSequenceTypeFfiKeyValue.write(value.`darkColorOverrides`, buf)
+            FfiConverterSequenceTypeFfiKeyFloat.write(value.`opticsOverrides`, buf)
+            FfiConverterSequenceTypeFfiTierOverride.write(value.`tierOverrides`, buf)
+            FfiConverterSequenceTypeFfiKeyValue.write(value.`customIcons`, buf)
+            FfiConverterSequenceTypeFfiKeyValue.write(value.`cssVarOverrides`, buf)
     }
 }
 
@@ -4723,6 +5895,50 @@ public object FfiConverterTypeFfiSwatchPreset: FfiConverterRustBuffer<FfiSwatchP
             FfiConverterString.write(value.`name`, buf)
             FfiConverterString.write(value.`nameZh`, buf)
             FfiConverterString.write(value.`hex`, buf)
+    }
+}
+
+
+
+data class FfiTierOverride (
+    var `surface`: FfiSurfaceKind, 
+    var `lightAlpha`: kotlin.Double?, 
+    var `darkAlpha`: kotlin.Double?, 
+    var `blur`: kotlin.Double?, 
+    var `saturate`: kotlin.Double?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiTierOverride: FfiConverterRustBuffer<FfiTierOverride> {
+    override fun read(buf: ByteBuffer): FfiTierOverride {
+        return FfiTierOverride(
+            FfiConverterTypeFfiSurfaceKind.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiTierOverride) = (
+            FfiConverterTypeFfiSurfaceKind.allocationSize(value.`surface`) +
+            FfiConverterOptionalDouble.allocationSize(value.`lightAlpha`) +
+            FfiConverterOptionalDouble.allocationSize(value.`darkAlpha`) +
+            FfiConverterOptionalDouble.allocationSize(value.`blur`) +
+            FfiConverterOptionalDouble.allocationSize(value.`saturate`)
+    )
+
+    override fun write(value: FfiTierOverride, buf: ByteBuffer) {
+            FfiConverterTypeFfiSurfaceKind.write(value.`surface`, buf)
+            FfiConverterOptionalDouble.write(value.`lightAlpha`, buf)
+            FfiConverterOptionalDouble.write(value.`darkAlpha`, buf)
+            FfiConverterOptionalDouble.write(value.`blur`, buf)
+            FfiConverterOptionalDouble.write(value.`saturate`, buf)
     }
 }
 
@@ -5282,6 +6498,68 @@ public object FfiConverterTypeFfiPopoverPlacement: FfiConverterRustBuffer<FfiPop
 
 
 
+enum class FfiResourceConsent {
+    
+    DISABLED,
+    NOTIFY_ONLY,
+    AUTO_APPLY_COMPATIBLE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiResourceConsent: FfiConverterRustBuffer<FfiResourceConsent> {
+    override fun read(buf: ByteBuffer) = try {
+        FfiResourceConsent.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiResourceConsent) = 4UL
+
+    override fun write(value: FfiResourceConsent, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class FfiRolloutChannel {
+    
+    STABLE,
+    BETA,
+    CANARY;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiRolloutChannel: FfiConverterRustBuffer<FfiRolloutChannel> {
+    override fun read(buf: ByteBuffer) = try {
+        FfiRolloutChannel.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiRolloutChannel) = 4UL
+
+    override fun write(value: FfiRolloutChannel, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class FfiSelectionMode {
     
     NONE,
@@ -5575,6 +6853,38 @@ public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
         } else {
             buf.put(1)
             FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
+    override fun read(buf: ByteBuffer): kotlin.ULong? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterULong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ULong?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ULong?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterULong.write(value, buf)
         }
     }
 }
@@ -6033,6 +7343,62 @@ public object FfiConverterSequenceTypeFfiFlatTreeRow: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFfiKeyFloat: FfiConverterRustBuffer<List<FfiKeyFloat>> {
+    override fun read(buf: ByteBuffer): List<FfiKeyFloat> {
+        val len = buf.getInt()
+        return List<FfiKeyFloat>(len) {
+            FfiConverterTypeFfiKeyFloat.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiKeyFloat>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiKeyFloat.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiKeyFloat>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiKeyFloat.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiKeyValue: FfiConverterRustBuffer<List<FfiKeyValue>> {
+    override fun read(buf: ByteBuffer): List<FfiKeyValue> {
+        val len = buf.getInt()
+        return List<FfiKeyValue>(len) {
+            FfiConverterTypeFfiKeyValue.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiKeyValue>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiKeyValue.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiKeyValue>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiKeyValue.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFfiSwatchPreset: FfiConverterRustBuffer<List<FfiSwatchPreset>> {
     override fun read(buf: ByteBuffer): List<FfiSwatchPreset> {
         val len = buf.getInt()
@@ -6051,6 +7417,34 @@ public object FfiConverterSequenceTypeFfiSwatchPreset: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiSwatchPreset.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiTierOverride: FfiConverterRustBuffer<List<FfiTierOverride>> {
+    override fun read(buf: ByteBuffer): List<FfiTierOverride> {
+        val len = buf.getInt()
+        return List<FfiTierOverride>(len) {
+            FfiConverterTypeFfiTierOverride.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiTierOverride>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiTierOverride.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiTierOverride>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiTierOverride.write(it, buf)
         }
     }
 }
@@ -6345,6 +7739,15 @@ public object FfiConverterSequenceOptionalUInt: FfiConverterRustBuffer<List<kotl
     )
     }
     
+ fun `computeSha256Hex`(`input`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_func_compute_sha256_hex(
+        FfiConverterString.lower(`input`),_status)
+}
+    )
+    }
+    
  fun `cycleTableSort`(`current`: FfiSortSpec?, `key`: kotlin.String, `server`: kotlin.Boolean): FfiSortSpec? {
             return FfiConverterOptionalTypeFfiSortSpec.lift(
     uniffiRustCall() { _status ->
@@ -6503,6 +7906,24 @@ public object FfiConverterSequenceOptionalUInt: FfiConverterRustBuffer<List<kotl
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_glass_ffi_fn_func_is_leap_year(
         FfiConverterInt.lower(`year`),_status)
+}
+    )
+    }
+    
+ fun `isRolloutEligible`(`bundleId`: kotlin.String, `installId`: kotlin.String, `rolloutPercent`: kotlin.UByte): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_func_is_rollout_eligible(
+        FfiConverterString.lower(`bundleId`),FfiConverterString.lower(`installId`),FfiConverterUByte.lower(`rolloutPercent`),_status)
+}
+    )
+    }
+    
+ fun `isSdkVersionCompatible`(`sdk`: kotlin.String, `minSdk`: kotlin.String, `maxSdk`: kotlin.String?): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_func_is_sdk_version_compatible(
+        FfiConverterString.lower(`sdk`),FfiConverterString.lower(`minSdk`),FfiConverterOptionalString.lower(`maxSdk`),_status)
 }
     )
     }
@@ -6750,6 +8171,18 @@ public object FfiConverterSequenceOptionalUInt: FfiConverterRustBuffer<List<kotl
     )
     }
     
+
+        /**
+         * Computes the exact 13-line canonical manifest payload for native CryptoKit/JCA verification.
+         */ fun `runtimeManifestCanonicalPayload`(`manifestJson`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_func_runtime_manifest_canonical_payload(
+        FfiConverterString.lower(`manifestJson`),_status)
+}
+    )
+    }
+    
  fun `selectionClick`(`mode`: FfiSelectionMode, `selected`: List<kotlin.String>, `anchor`: kotlin.String?, `id`: kotlin.String, `order`: List<kotlin.String>, `toggle`: kotlin.Boolean, `range`: kotlin.Boolean): FfiSelectionResult {
             return FfiConverterTypeFfiSelectionResult.lift(
     uniffiRustCall() { _status ->
@@ -6890,6 +8323,39 @@ public object FfiConverterSequenceOptionalUInt: FfiConverterRustBuffer<List<kotl
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_glass_ffi_fn_func_typography_tokens(
         _status)
+}
+    )
+    }
+    
+ fun `verifyEd25519Raw`(`publicKeyHex`: kotlin.String, `message`: kotlin.String, `signatureHex`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_func_verify_ed25519_raw(
+        FfiConverterString.lower(`publicKeyHex`),FfiConverterString.lower(`message`),FfiConverterString.lower(`signatureHex`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Verifies downloaded bundle file text against `manifest.bundle_file_sha256`.
+         */ fun `verifyManifestBundleFileSha256`(`manifestJson`: kotlin.String, `fileText`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_func_verify_manifest_bundle_file_sha256(
+        FfiConverterString.lower(`manifestJson`),FfiConverterString.lower(`fileText`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Parses and Ed25519-verifies a runtime manifest JSON against a 64-char hex public key.
+         */ fun `verifyRuntimeManifestEd25519`(`manifestJson`: kotlin.String, `publicKeyHex`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_glass_ffi_fn_func_verify_runtime_manifest_ed25519(
+        FfiConverterString.lower(`manifestJson`),FfiConverterString.lower(`publicKeyHex`),_status)
 }
     )
     }

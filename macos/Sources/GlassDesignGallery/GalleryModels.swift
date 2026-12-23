@@ -13,6 +13,7 @@ enum GallerySection: String, CaseIterable, Identifiable, Hashable, Sendable {
     case toolbars
     case overlays
     case tuner
+    case framework
 
     var id: String { rawValue }
 
@@ -34,7 +35,7 @@ enum GallerySection: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .basics, .forms, .appearance, .data:
             return .foundations
-        case .navigation, .panels, .toolbars, .overlays, .tuner:
+        case .navigation, .panels, .toolbars, .overlays, .tuner, .framework:
             return .system
         }
     }
@@ -50,12 +51,14 @@ enum GallerySection: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .toolbars: return GlassGeneratedTokens.IconKey.appWindow
         case .overlays: return GlassGeneratedTokens.IconKey.layers
         case .tuner: return GlassGeneratedTokens.IconKey.sparkles
+        case .framework: return GlassGeneratedTokens.IconKey.appWindow
         }
     }
 
     var badge: String? {
         switch self {
         case .tuner: return "FFI"
+        case .framework: return "26+"
         default: return nil
         }
     }
@@ -80,6 +83,8 @@ enum GallerySection: String, CaseIterable, Identifiable, Hashable, Sendable {
         case (.overlays, .en): return "Overlays & Feedback"
         case (.tuner, .zhCn): return "光学调节"
         case (.tuner, .en): return "Optics Tuner"
+        case (.framework, .zhCn): return "SwiftUI 框架"
+        case (.framework, .en): return "SwiftUI Framework"
         }
     }
 
@@ -103,6 +108,8 @@ enum GallerySection: String, CaseIterable, Identifiable, Hashable, Sendable {
         case (.overlays, .en): return "Menus, popovers, dialogs, drawers, toasts, and progress feedback."
         case (.tuner, .zhCn): return "实时驱动 glass-core 20 项光学参数与 SDF 位移尺度预览。"
         case (.tuner, .en): return "Drive 20 Rust glass-core optical parameters and live SDF stage rendering."
+        case (.framework, .zhCn): return "原生 NavigationStack、TabBar 液态滑移、⌘K 命令面板、同心圆角与状态切换。"
+        case (.framework, .en): return "Native NavigationStack, morphing GlassTabBar, ⌘K palette, concentric corners, and loadable states."
         }
     }
 }

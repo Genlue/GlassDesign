@@ -847,7 +847,7 @@ public struct GlassIcon: View {
         let scaledStroke = parsed.strokePath.applying(transform)
         let scaledFill = parsed.fillPath.applying(transform)
 
-        Canvas(opaque: false) { context, _ in
+        let canvas = Canvas(opaque: false) { context, _ in
             if !scaledFill.isEmpty {
                 context.fill(scaledFill, with: .foreground)
             }
@@ -863,7 +863,14 @@ public struct GlassIcon: View {
                 )
             }
         }
-        .foregroundStyle(color ?? .primary)
+        // When `color` is nil, inherit environment foreground style (so native sidebar List tint/accent applies).
+        Group {
+            if let color {
+                canvas.foregroundStyle(color)
+            } else {
+                canvas
+            }
+        }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }

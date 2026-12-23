@@ -140,7 +140,11 @@ fun GlassIcon(
     val resources = LocalGlassResources.current
     val customRaw = resources.resolveCustomIcon(key)
     val shapes = remember(key, customRaw) {
-        if (customRaw != null) SvgIconCache.compileCustom(customRaw) else SvgIconCache.get(key)
+        if (customRaw != null) {
+            SvgIconCache.compileCustom(customRaw).ifEmpty { SvgIconCache.get(key) }
+        } else {
+            SvgIconCache.get(key)
+        }
     }
     val semanticModifier = if (contentDescription != null) {
         modifier.semantics {

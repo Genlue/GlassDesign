@@ -212,7 +212,7 @@ final class GlassDesignTests: XCTestCase {
 
         let v1 = makeBundle(version: "1.1.0")
         let v2 = makeBundle(version: "1.2.0", accent: "#ff2d55")
-        let mgr = GlassResourceManager(sdkVersion: "0.15.16", consent: .disabled, channel: .stable, installId: "mac-1")
+        let mgr = GlassResourceManager(sdkVersion: "0.15.16", consent: .disabled, channel: .stable, installId: "mac-1", persistenceKey: nil)
 
         // Consent gating
         let denied = mgr.activateBundle(v1, hmacSecret: secret)
@@ -321,7 +321,7 @@ final class GlassDesignTests: XCTestCase {
         }
         """
 
-        let mgr = GlassResourceManager(sdkVersion: "0.15.16", consent: .autoApplyCompatible, channel: .stable, installId: "mac-json")
+        let mgr = GlassResourceManager(sdkVersion: "0.15.16", consent: .autoApplyCompatible, channel: .stable, installId: "mac-json", persistenceKey: nil)
         XCTAssertTrue(mgr.addTrustedEd25519Key(keyId: "prod-2026", publicKeyData: pubKeyData))
 
         let ok = mgr.activateJSONBundle(json, nowEpochSeconds: 1_800_000_000)

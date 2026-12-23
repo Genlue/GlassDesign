@@ -99,13 +99,13 @@ data class GlassColors(
 @Immutable
 data class GlassOpticsRegistry(
     val surfaces: Map<SurfaceKind, FfiGlassOptics> = defaultSurfaces(),
-    val tiers: Map<SurfaceKind, FfiGlassTierSpec> = defaultTiers(),
     val globalWeight: Float = 1.0f,
     val shadowMultiplier: Float = 1.0f,
     val iconStrokeWidth: Float = GlassGeneratedTokens.Metrics.ICON_STROKE_WIDTH,
     val topVeilHeight: Dp = 64.dp,
     val glassIntensity: Float = 1.0f,
     val cornerTrackSmooth: Boolean = true,
+    val tiers: Map<SurfaceKind, FfiGlassTierSpec> = defaultTiers(),
 ) {
     fun opticsFor(surface: SurfaceKind): FfiGlassOptics =
         surfaces[surface] ?: GlassCoreBridge.opticsForSurface(surface.toFfi())
@@ -301,28 +301,87 @@ object GlassTheme {
 
 @Composable
 private fun rememberSystemReduceTransparency(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        isSystemHighContrastOrReducedMotion(context)
+    val rawContext = LocalContext.current
+    val context = rawContext.applicationContext ?: rawContext
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val state = androidx.compose.runtime.produceState(
+        initialValue = isSystemReduceTransparency(context),
+        context,
+        configuration,
+    ) {
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                value = isSystemReduceTransparency(context)
+            }
+        }
+        context.contentResolver.registerContentObserver(Settings.Global.CONTENT_URI, true, observer)
+        context.contentResolver.registerContentObserver(Settings.Secure.CONTENT_URI, true, observer)
+        try {
+            kotlinx.coroutines.awaitCancellation()
+        } finally {
+            context.contentResolver.unregisterContentObserver(observer)
+        }
     }
+    return state.value
 }
 
-private fun isSystemHighContrastOrReducedMotion(context: Context): Boolean {
+@Composable
+fun rememberSystemReduceMotion(): Boolean {
+    val rawContext = LocalContext.current
+    val context = rawContext.applicationContext ?: rawContext
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val state = androidx.compose.runtime.produceState(
+        initialValue = isSystemAnimatorScaleZero(context),
+        context,
+        configuration,
+    ) {
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                value = isSystemAnimatorScaleZero(context)
+            }
+        }
+        context.contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+            true,
+            observer,
+        )
+        try {
+            kotlinx.coroutines.awaitCancellation()
+        } finally {
+            context.contentResolver.unregisterContentObserver(observer)
+        }
+    }
+    return state.value
+}
+
+private fun isSystemAnimatorScaleZero(context: Context): Boolean = runCatching {
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}.getOrDefault(false)
+
+private fun isSystemReduceTransparency(context: Context): Boolean {
     return runCatching {
-        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-        val highContrast = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
             (uiMode?.contrast ?: 0f) >= 0.5f
         } else {
             Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) != 0
         }
-        val animScale = Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        )
-        highContrast || (am?.isEnabled == true && highContrast) || animScale == 0f
     }.getOrDefault(false)
+}
+
+private fun isVisuallyHealthyColors(colors: GlassColors): Boolean {
+    fun lum(c: Color): Double {
+        fun lin(v: Float): Double {
+            val d = v.toDouble()
+            return if (d <= 0.03928) d / 12.92 else Math.pow((d + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * lin(c.red) + 0.7152 * lin(c.green) + 0.0722 * lin(c.blue)
+    }
+    if (colors.textPrimary.alpha < 0.35f) return false
+    val l1 = lum(colors.textPrimary)
+    val l2 = lum(colors.surfaceWindow)
+    val contrast = (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+    return contrast >= 1.6
 }
 
 private fun glassTypography(colors: GlassColors): Typography = Typography(
@@ -403,6 +462,20 @@ fun GlassTheme(
         ?: GlassGeneratedTokens.DEFAULT_ACCENT_HEX
     val colors = remember(isDark, effectiveAccentHex, activeBundle) {
         applyRuntimeColorOverrides(buildGlassColors(isDark, effectiveAccentHex), activeBundle, isDark)
+    }
+
+    // Runtime resource staging health probe + auto-confirmation window: a newly activated bundle
+    // stays in pendingConfirmation until either critical legibility checks fail (immediate rollback)
+    // or 8s of live composition complete without failure (auto-confirmed).
+    androidx.compose.runtime.LaunchedEffect(activeBundle, isDark) {
+        if (activeBundle != null && resources.pendingConfirmation) {
+            if (!isVisuallyHealthyColors(colors)) {
+                resources.failActiveBundleImmediate()
+            } else {
+                kotlinx.coroutines.delay(8_000L)
+                resources.confirmActiveBundle()
+            }
+        }
     }
     val effectiveOpticsRegistry = remember(opticsRegistry, activeBundle) {
         applyRuntimeOpticsAndTierOverrides(opticsRegistry, activeBundle)

@@ -40,7 +40,8 @@ enum class GalleryPage(
     Panels("panels", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.COLUMNS_2),
     Toolbars("toolbars", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.APP_WINDOW),
     Overlays("overlays", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.LAYERS),
-    Tuner("tuner", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.SPARKLES, badge = "FX");
+    Tuner("tuner", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.SPARKLES, badge = "FX"),
+    Framework("framework", GalleryPageGroup.Workspace, GlassGeneratedTokens.IconKey.APP_WINDOW, badge = "NEW");
 
     fun title(locale: GlassLocale): String = when (this to locale) {
         Basics to GlassLocale.ZhCn -> "基础控件"
@@ -59,8 +60,9 @@ enum class GalleryPage(
         Toolbars to GlassLocale.En -> "Toolbars"
         Overlays to GlassLocale.ZhCn -> "浮层反馈"
         Overlays to GlassLocale.En -> "Overlays"
+        Framework to GlassLocale.ZhCn -> "框架演示"
         Tuner to GlassLocale.ZhCn -> "光学调节"
-        else -> "Optics Tuner"
+        else -> if (this == Framework) "Framework Dogfood" else "Optics Tuner"
     }
 
     fun subtitle(locale: GlassLocale): String = when (this to locale) {
@@ -81,7 +83,8 @@ enum class GalleryPage(
         Overlays to GlassLocale.ZhCn -> "对话框、底部 Sheet、侧边抽屉、菜单与 Toast 提示。"
         Overlays to GlassLocale.En -> "Dialog, bottom sheet, drawer, menu, popover, and toasts."
         Tuner to GlassLocale.ZhCn -> "实时调节 Backdrop 透镜折射、色散、鲜艳度与高光描边。"
-        else -> "Tune real Backdrop lens refraction, dispersion, vibrancy, and rim lighting."
+        Framework to GlassLocale.ZhCn -> "声明式导航栈、TabBar、命令面板、Loadable 与底部附属栏最小化一体演示。"
+        else -> if (this == Framework) "Declarative stack, TabBar, command palette, Loadable, and bottom accessory minimization." else "Tune real Backdrop lens refraction, dispersion, vibrancy, and rim lighting."
     }
 
     companion object {

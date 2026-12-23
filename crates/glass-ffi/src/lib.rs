@@ -33,7 +33,8 @@ use glass_core::navigation::{
 use glass_core::overlay::{OverlayId, OverlayKind, OverlayStack};
 use glass_core::runtime_resources::{
     is_eligible_for_rollout, is_sdk_compatible, sha256_hex, Ed25519KeyRing, HmacVerifier,
-    ResourceConsent, ResourceManager, RolloutChannel, RuntimeResourceBundle, TierOverride,
+    ResourceConsent, ResourceManager, RolloutChannel, RuntimeResourceBundle, RuntimeResourceManifest,
+    TierOverride,
 };
 use glass_core::selection::{SelectionMode, SelectionState};
 use glass_core::theme::{
@@ -2196,7 +2197,19 @@ impl FfiResourceManager {
 
     pub fn set_consent(&self, consent: FfiResourceConsent) {
         if let Ok(mut guard) = self.inner.lock() {
-            guard.0.consent = consent.into();
+            if consent == FfiResourceConsent::Disabled {
+                guard.0.disable_and_clear();
+            } else {
+                guard.0.consent = consent.into();
+            }
+        }
+    }
+
+    /// Disables remote updates and immediately clears active/previous overrides while keeping
+    /// high-water marks and quarantine lists.
+    pub fn disable_and_clear(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.0.disable_and_clear();
         }
     }
 
@@ -2485,4 +2498,28 @@ pub fn verify_ed25519_raw(public_key_hex: String, message: String, signature_hex
         return false;
     };
     glass_core::ed25519::ed25519_verify(&pk, message.as_bytes(), &sig)
+}
+
+/// Computes the exact 13-line canonical manifest payload for native CryptoKit/JCA verification.
+#[uniffi::export]
+pub fn runtime_manifest_canonical_payload(manifest_json: String) -> Option<String> {
+    RuntimeResourceManifest::from_json(&manifest_json)
+        .ok()
+        .map(|m| m.canonical_payload())
+}
+
+/// Parses and Ed25519-verifies a runtime manifest JSON against a 64-char hex public key.
+#[uniffi::export]
+pub fn verify_runtime_manifest_ed25519(manifest_json: String, public_key_hex: String) -> bool {
+    RuntimeResourceManifest::from_json(&manifest_json)
+        .map(|m| m.verify_ed25519(&public_key_hex))
+        .unwrap_or(false)
+}
+
+/// Verifies downloaded bundle file text against `manifest.bundle_file_sha256`.
+#[uniffi::export]
+pub fn verify_manifest_bundle_file_sha256(manifest_json: String, file_text: String) -> bool {
+    RuntimeResourceManifest::from_json(&manifest_json)
+        .map(|m| m.verify_bundle_file_bytes(file_text.as_bytes()))
+        .unwrap_or(false)
 }

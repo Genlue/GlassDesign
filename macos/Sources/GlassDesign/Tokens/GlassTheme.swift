@@ -21,8 +21,12 @@ public final class GlassTheme {
     public var shadowMultiplier: Double = 1.0
     public var iconStrokeWidth: CGFloat = GlassMetrics.iconStrokeWidth
     public var topVeilHeight: CGFloat = 64.0
+    /// User-driven optics overrides (Optics Tuner / `setOptics`). These always win over runtime bundles
+    /// and are never cleared by `applyRuntimeBundle(_:)`.
     public var surfaceOpticsOverrides: [FfiSurfaceKind: FfiGlassOptics] = [:]
     public var surfaceTierOverrides: [FfiSurfaceKind: FfiGlassTierSpec] = [:]
+    private var runtimeOpticsOverrides: [FfiSurfaceKind: FfiGlassOptics] = [:]
+    private var runtimeTierOverrides: [FfiSurfaceKind: FfiGlassTierSpec] = [:]
     public var runtimeLightColorOverrides: [String: Color] = [:]
     public var runtimeDarkColorOverrides: [String: Color] = [:]
 
@@ -100,7 +104,7 @@ public final class GlassTheme {
     }
 
     public func optics(for surface: FfiSurfaceKind) -> FfiGlassOptics {
-        surfaceOpticsOverrides[surface] ?? GlassOpticsEngine.optics(for: surface)
+        surfaceOpticsOverrides[surface] ?? runtimeOpticsOverrides[surface] ?? GlassOpticsEngine.optics(for: surface)
     }
 
     public func setOptics(_ optics: FfiGlassOptics, for surface: FfiSurfaceKind) {
@@ -116,7 +120,7 @@ public final class GlassTheme {
     }
 
     public func tier(for surface: FfiSurfaceKind) -> FfiGlassTierSpec {
-        surfaceTierOverrides[surface] ?? GlassOpticsEngine.tier(for: surface)
+        surfaceTierOverrides[surface] ?? runtimeTierOverrides[surface] ?? GlassOpticsEngine.tier(for: surface)
     }
 
     public func cycleThemeMode() {
@@ -200,8 +204,9 @@ public final class GlassTheme {
         }
 
         // Atomic snapshot assignment to prevent partial intermediate renders.
-        surfaceOpticsOverrides = nextOptics
-        surfaceTierOverrides = nextTiers
+        // Only runtime-owned layers are replaced; user `setOptics` overrides remain intact.
+        runtimeOpticsOverrides = nextOptics
+        runtimeTierOverrides = nextTiers
         runtimeLightColorOverrides = nextLightColors
         runtimeDarkColorOverrides = nextDarkColors
         if accentHex != nextAccent {
@@ -227,32 +232,43 @@ public final class GlassTheme {
     }
 }
 
+// All mutable state on `GlassTheme` is protected by `@MainActor` isolation.
+extension GlassTheme: @unchecked Sendable {}
+
 private struct GlassThemeKey: EnvironmentKey {
-    @MainActor static let defaultValue = GlassTheme()
+    // Nonisolated EnvironmentKey requirement; MainActor init bridged once via assumeIsolated.
+    // Only used as a fallback when a view is rendered outside `GlassThemeRoot`, which always injects a concrete instance.
+    nonisolated static let defaultValue: GlassTheme = MainActor.assumeIsolated { GlassTheme() }
 }
 
 public extension EnvironmentValues {
-    @MainActor var glassTheme: GlassTheme {
+    var glassTheme: GlassTheme {
         get { self[GlassThemeKey.self] }
         set { self[GlassThemeKey.self] = newValue }
     }
 }
 
-/// Synchronizes system color scheme and contrast settings into `GlassTheme` at the scene root.
+/// Synchronizes system color scheme, contrast settings, runtime resource state, and environment
+/// (`\.glassTheme`, `\.glassResources`) into the whole descendant tree at the scene root.
 public struct GlassThemeRoot<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.glassResources) private var environmentResources
     private var theme: GlassTheme
+    private let resources: GlassResourceManager?
     private let content: Content
 
-    public init(theme: GlassTheme, @ViewBuilder content: () -> Content) {
+    public init(theme: GlassTheme, resources: GlassResourceManager? = nil, @ViewBuilder content: () -> Content) {
         self.theme = theme
+        self.resources = resources
         self.content = content()
     }
 
     public var body: some View {
-        content
+        let resolvedResources = resources ?? environmentResources
+        return content
             .environment(\.glassTheme, theme)
+            .environment(\.glassResources, resolvedResources)
             .preferredColorScheme(theme.resolvedColorScheme)
             .tint(theme.colors.accent)
             .accentColor(theme.colors.accent)
@@ -269,6 +285,9 @@ public struct GlassThemeRoot<Content: View>: View {
             }
             .onChange(of: colorSchemeContrast) { _, _ in
                 syncEnvironment()
+            }
+            .onChange(of: resolvedResources.revision, initial: true) { _, _ in
+                theme.applyRuntimeBundle(resolvedResources.activeBundle)
             }
             #if os(macOS)
             .onReceive(
@@ -328,9 +347,9 @@ public struct GlassThemeRoot<Content: View>: View {
 }
 
 public extension View {
-    /// Wraps this view in a `GlassThemeRoot` synchronized with system appearance and contrast.
-    func glassThemeRoot(theme: GlassTheme) -> some View {
-        GlassThemeRoot(theme: theme) {
+    /// Wraps this view in a `GlassThemeRoot` synchronized with system appearance, contrast, and runtime resources.
+    func glassThemeRoot(theme: GlassTheme, resources: GlassResourceManager? = nil) -> some View {
+        GlassThemeRoot(theme: theme, resources: resources) {
             self
         }
     }

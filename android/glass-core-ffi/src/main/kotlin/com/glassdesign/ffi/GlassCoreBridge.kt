@@ -1,5 +1,7 @@
 package com.glassdesign.ffi
 
+import com.glassdesign.ffi.verifyEd25519Raw as verifyRustEd25519Raw
+
 /**
  * Idiomatic Kotlin facade over the UniFFI-generated Rust `glass_ffi` bindings (`com.glassdesign.ffi.*`).
  *
@@ -12,12 +14,16 @@ package com.glassdesign.ffi
  * evaluates to `false` and deterministic Kotlin parity fallbacks in [GlassFallbackCore] are used
  * so previews and tests remain functional.
  */
+// Kept against R8 shrinking/obfuscation via :glass-core-ffi `consumer-rules.pro` (`-keep class com.glassdesign.ffi.**`).
 object GlassCoreBridge {
 
+    /**
+     * True when the UniFFI JNA binding can load and talk to native `libglass_ffi`/`glass_ffi.dll`.
+     * UniFFI's own JNA loader resolves `jna.library.path` (as well as system `java.library.path`),
+     * which works both on Android (`libglass_ffi.so` via jniLibs) and on host JVM unit tests when
+     * `GLASS_FFI_LIBRARY_DIR` (wired to `jna.library.path` in Gradle test tasks) is provided.
+     */
     val isNativeAvailable: Boolean by lazy {
-        runCatching {
-            System.loadLibrary("glass_ffi")
-        }
         runCatching {
             designSystemVersion().isNotEmpty()
         }.getOrDefault(false)
@@ -601,23 +607,11 @@ object GlassCoreBridge {
 
     /**
      * Verifies an RFC 8032 Ed25519 signature via Rust `glass-core` UniFFI (critical fallback for
-     * Android API 26–32 where JCA does not ship an Ed25519 provider).
-     *
-     * Invoked reflectively against generated `Glass_ffiKt.verifyEd25519Raw` so `:glass-core-ffi`
-     * compiles cleanly even before `scripts/build-android-ffi` regenerates `glass_ffi.kt`.
+     * Android API 26–32 where JCA does not ship an Ed25519 provider). Fail-closed: any native error
+     * or unavailable native library returns `false`.
      */
     fun verifyEd25519Raw(publicKeyHex: String, message: String, signatureHex: String): Boolean =
-        withRustOrFallback(
-            rustCall = {
-                val cls = Class.forName("com.glassdesign.ffi.Glass_ffiKt")
-                val method = cls.getMethod(
-                    "verifyEd25519Raw",
-                    String::class.java,
-                    String::class.java,
-                    String::class.java,
-                )
-                (method.invoke(null, publicKeyHex, message, signatureHex) as? Boolean) ?: false
-            },
-            fallback = { false },
-        )
+        runCatching {
+            verifyRustEd25519Raw(publicKeyHex, message, signatureHex)
+        }.getOrDefault(false)
 }

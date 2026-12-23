@@ -1,28 +1,39 @@
 import GlassCore
 import SwiftUI
 
-/// High-level declarative Framework root for macOS apps.
+/// High-level declarative Framework window root **View** for macOS apps.
 ///
-/// Unites `GlassTheme`, `GlassResourceManager`, and `GlassAppShell` so developers declare
-/// title, sidebar, detail, and toolbar content in one call without boilerplate.
-/// Uses `@State`-backed owned instances when `theme` or `resources` is omitted so SwiftUI
-/// view re-evaluations never recreate `@Observable` state in `init`.
+/// Unites `GlassTheme`, `GlassResourceManager` (injected into `\.glassResources` and auto-applied
+/// to `GlassTheme` on revision changes via `GlassThemeRoot`), and `GlassAppShell`. Use it as the root
+/// view inside a `WindowGroup`:
+///
+/// ```swift
+/// @main struct DemoApp: App {
+///     var body: some Scene {
+///         WindowGroup {
+///             GlassFrameworkApp(title: "Demo", sidebar: { Text("Sidebar") }, detail: { Text("Detail") })
+///         }
+///     }
+/// }
+/// ```
+/// Optionally pass `columnVisibility:` to control the split columns from outside, or `toolbar:` for toolbar items.
 public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: ToolbarContent>: View {
     private let externalTheme: GlassTheme?
     private let externalResources: GlassResourceManager?
     @State private var ownedTheme: GlassTheme
     @State private var ownedResources: GlassResourceManager
     private let title: String
-    @Binding private var columnVisibility: NavigationSplitViewVisibility
+    private let externalColumnVisibility: Binding<NavigationSplitViewVisibility>?
+    @State private var ownedColumnVisibility: NavigationSplitViewVisibility
     private let sidebar: Sidebar
     private let detail: Detail
     private let toolbarContent: ToolbarItems
 
+    /// Initializer without `columnVisibility` — sidebar toggles use owned `@State` (never a dead `.constant`).
     public init(
         title: String,
         theme: GlassTheme? = nil,
         resources: GlassResourceManager? = nil,
-        columnVisibility: Binding<NavigationSplitViewVisibility> = .constant(.all),
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder detail: () -> Detail,
         @ToolbarContentBuilder toolbar: () -> ToolbarItems
@@ -32,7 +43,30 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
         self.externalResources = resources
         self._ownedTheme = State(initialValue: theme ?? GlassTheme())
         self._ownedResources = State(initialValue: resources ?? GlassResourceManager())
-        self._columnVisibility = columnVisibility
+        self.externalColumnVisibility = nil
+        self._ownedColumnVisibility = State(initialValue: .all)
+        self.sidebar = sidebar()
+        self.detail = detail()
+        self.toolbarContent = toolbar()
+    }
+
+    /// Initializer with an external `columnVisibility` binding.
+    public init(
+        title: String,
+        theme: GlassTheme? = nil,
+        resources: GlassResourceManager? = nil,
+        columnVisibility: Binding<NavigationSplitViewVisibility>,
+        @ViewBuilder sidebar: () -> Sidebar,
+        @ViewBuilder detail: () -> Detail,
+        @ToolbarContentBuilder toolbar: () -> ToolbarItems
+    ) {
+        self.title = title
+        self.externalTheme = theme
+        self.externalResources = resources
+        self._ownedTheme = State(initialValue: theme ?? GlassTheme())
+        self._ownedResources = State(initialValue: resources ?? GlassResourceManager())
+        self.externalColumnVisibility = columnVisibility
+        self._ownedColumnVisibility = State(initialValue: columnVisibility.wrappedValue)
         self.sidebar = sidebar()
         self.detail = detail()
         self.toolbarContent = toolbar()
@@ -40,24 +74,42 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
 
     private var activeTheme: GlassTheme { externalTheme ?? ownedTheme }
     private var activeResources: GlassResourceManager { externalResources ?? ownedResources }
+    private var effectiveColumnVisibility: Binding<NavigationSplitViewVisibility> {
+        externalColumnVisibility ?? $ownedColumnVisibility
+    }
 
     public var body: some View {
-        let theme = activeTheme
-        let resources = activeResources
-        let syncKey = "\(ObjectIdentifier(theme))-\(ObjectIdentifier(resources))-\(resources.revision)"
-        GlassThemeRoot(theme: theme) {
+        GlassThemeRoot(theme: activeTheme, resources: activeResources) {
             GlassAppShell(
                 title: title,
-                columnVisibility: $columnVisibility,
+                columnVisibility: effectiveColumnVisibility,
                 sidebar: { sidebar },
                 detail: { detail },
                 toolbar: { toolbarContent }
             )
-            .environment(\.glassResources, resources)
-            .onChange(of: syncKey, initial: true) { _, _ in
-                theme.applyRuntimeBundle(resources.activeBundle)
-            }
         }
+    }
+}
+
+public extension GlassFrameworkApp where ToolbarItems == GlassEmptyToolbarContent {
+    init(
+        title: String,
+        theme: GlassTheme? = nil,
+        resources: GlassResourceManager? = nil,
+        columnVisibility: Binding<NavigationSplitViewVisibility>? = nil,
+        @ViewBuilder sidebar: () -> Sidebar,
+        @ViewBuilder detail: () -> Detail
+    ) {
+        self.title = title
+        self.externalTheme = theme
+        self.externalResources = resources
+        self._ownedTheme = State(initialValue: theme ?? GlassTheme())
+        self._ownedResources = State(initialValue: resources ?? GlassResourceManager())
+        self.externalColumnVisibility = columnVisibility
+        self._ownedColumnVisibility = State(initialValue: columnVisibility?.wrappedValue ?? .all)
+        self.sidebar = sidebar()
+        self.detail = detail()
+        self.toolbarContent = GlassEmptyToolbarContent()
     }
 }
 
@@ -98,7 +150,8 @@ public struct GlassScreen<Content: View>: View {
                 content
             }
             .padding(GlassSpacing.s7)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: 880, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .glassScrollEdgeStyle(.automatic, for: .top)
     }
@@ -142,6 +195,25 @@ public struct GlassSettingsGroup<Content: View>: View {
                 RoundedRectangle(cornerRadius: theme.radii.md, style: .continuous)
                     .fill(theme.colors.surfaceCard)
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: theme.radii.md, style: .continuous)
+                    .strokeBorder(theme.colors.lineSoft, lineWidth: GlassMetrics.hairline)
+            )
+            .shadow(color: .clear, radius: 0)
+            .modifier(GlassGroupContainerShapeModifier(cornerRadius: theme.radii.md))
+        }
+    }
+}
+
+private struct GlassGroupContainerShapeModifier: ViewModifier {
+    let cornerRadius: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.containerShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            content
         }
     }
 }
@@ -192,12 +264,27 @@ public struct GlassRuntimeResourcesSetting: View {
             }
 
             Picker(isZh ? "发布通道" : "Release Channel", selection: Binding(
-                get: { resources.channel },
-                set: { resources.channel = $0 }
-            )) {
-                Text(isZh ? "稳定版 (Stable)" : "Stable").tag(GlassRolloutChannel.stable)
-                Text(isZh ? "测试版 (Beta)" : "Beta").tag(GlassRolloutChannel.beta)
-                Text(isZh ? "尝鲜版 (Canary)" : "Canary").tag(GlassRolloutChannel.canary)
+                    get: { resources.channel },
+                    set: { resources.channel = $0 }
+                )) {
+                    Text(isZh ? "稳定版 (Stable)" : "Stable").tag(GlassRolloutChannel.stable)
+                    Text(isZh ? "测试版 (Beta)" : "Beta").tag(GlassRolloutChannel.beta)
+                    Text(isZh ? "尝鲜版 (Canary)" : "Canary").tag(GlassRolloutChannel.canary)
+                }
+
+            if let pending = resources.pendingManifest {
+                HStack {
+                    Text(isZh ? "待更新 v\(pending.manifest.version)" : "Pending v\(pending.manifest.version)")
+                        .font(.caption)
+                        .foregroundStyle(theme.colors.textSecondary)
+                    Spacer()
+                    Button(isZh ? "下载并应用" : "Download & Apply") {
+                        Task {
+                            await resources.applyPendingUpdate()
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
             }
         }
     }

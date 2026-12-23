@@ -1,6 +1,8 @@
 use leptos::ev;
 use leptos::prelude::*;
 
+use crate::base::resources::is_safe_css_value;
+
 /// Semantic Liquid Glass surface kind — unified with Android `SurfaceKind` and macOS `FfiSurfaceKind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum GlassSurfaceKind {
@@ -36,8 +38,9 @@ pub struct InsideGlassSurface(pub bool);
 
 /// Grouping container for adjacent Liquid Glass controls (mirrors SwiftUI 26/27 `GlassEffectContainer`).
 ///
-/// Only initializes `InsideGlassSurface(false)` when absent so placing a container inside an
-/// existing `GlassSurface` never bypasses the No Glass-on-Glass guard.
+/// Lightweight flex grouping row with no `isolation: isolate`, so children keep sampling the
+/// window backdrop. Only initializes `InsideGlassSurface(false)` when absent so placing a
+/// container inside an existing `GlassSurface` never bypasses the No Glass-on-Glass guard.
 #[component]
 pub fn GlassEffectContainer(
     #[prop(optional, default = 8.0)] spacing: f64,
@@ -52,7 +55,7 @@ pub fn GlassEffectContainer(
     } else {
         format!("g-glass-container {class}")
     };
-    let style = format!("--gd-glass-spacing: {}px;", spacing.max(0.0));
+    let style = format!("--gd-glass-spacing: {:.1}px;", spacing.max(0.0));
     view! {
         <div class=cls style=style data-glass-container="true">
             {children()}
@@ -60,12 +63,26 @@ pub fn GlassEffectContainer(
     }
 }
 
-/// Adaptive Liquid Glass surface primitive.
+fn prefers_reduced_motion() -> bool {
+    web_sys::window()
+        .and_then(|w| w.match_media("(prefers-reduced-motion: reduce)").ok().flatten())
+        .map(|mq| mq.matches())
+        .unwrap_or(false)
+}
+
+/// Semantic Liquid Glass surface — adapter over GlassDesign's real optical token pipeline.
 ///
-/// - Enforces **No Glass-on-Glass**: automatically degrades when nested inside another `GlassSurface`.
-/// - Supports `interactive` pointer-tracking specular shimmer (`--gd-shimmer-x` / `--gd-shimmer-y`),
-///   automatically suppressed when `prefers-reduced-motion: reduce` is active.
-/// - Enforces strict pure circle (`border-radius: 50%; aspect-ratio: 1 / 1`) when `circle = true`.
+/// - `kind` selects coating weight, corner geometry, blur token and material class
+///   (`--m-*-blur`, `--lg-vibrancy`, `--glass-rgb`, `--r-*`); rectangular kinds use continuous
+///   corners (`corner-shape: superellipse(...)`) while `Capsule`/`Dock`/`Toast`/`Thumb` are pills.
+/// - Enforces **No Glass-on-Glass**: nested surfaces automatically degrade to a thin translucent
+///   fill (`--surface-control`) with `backdrop-filter: none` and keep `text-primary` legibility.
+/// - `tint` is optional and validated with `is_safe_css_value` before injection as `--gd-glass-tint`
+///   (used only as a restrained accent mix; never replaces contrast-critical surface tokens).
+/// - `radius` (px) overrides corner radius only for rectangular kinds via `--gd-surface-r`.
+/// - `interactive` adds a subtle pointer-tracked specular shimmer; completely disabled when
+///   `prefers-reduced-motion: reduce` is active (no pointermove signal updates).
+/// - `circle = true` enforces strict geometric circle (`border-radius: 50%; aspect-ratio: 1`).
 #[component]
 pub fn GlassSurface(
     #[prop(optional)] kind: GlassSurfaceKind,
@@ -76,18 +93,25 @@ pub fn GlassSurface(
     #[prop(into, optional)] class: String,
     children: Children,
 ) -> impl IntoView {
-    let is_nested = use_context::<InsideGlassSurface>()
-        .map(|guard| guard.0)
-        .unwrap_or(false);
-
-    provide_context(InsideGlassSurface(true));
-
+    // 嵌套降级走纯 CSS 后代选择器 `.g-glass-surface .g-glass-surface`：Leptos 0.8 默认组件
+    // 不创建独立 Owner，若用 provide_context 会把 InsideGlassSurface(true) 泄漏给同层后续兄弟玻璃。
+    // CSS 后代选择器精确匹配「真实处于另一块玻璃 DOM 内部」的玻璃，兄弟与外层永不误判。
     let (shimmer_x, set_shimmer_x) = signal(50.0_f64);
     let (shimmer_y, set_shimmer_y) = signal(50.0_f64);
     let (pointer_active, set_pointer_active) = signal(false);
 
+    let reduced_motion_mq = web_sys::window()
+        .and_then(|w| w.match_media("(prefers-reduced-motion: reduce)").ok().flatten());
+
     let on_pointer_move = move |ev: ev::PointerEvent| {
-        if !interactive || is_nested {
+        if !interactive {
+            return;
+        }
+        let reduced = reduced_motion_mq
+            .as_ref()
+            .map(|mq| mq.matches())
+            .unwrap_or_else(prefers_reduced_motion);
+        if reduced {
             return;
         }
         if let Some(target) = ev.current_target() {
@@ -108,12 +132,14 @@ pub fn GlassSurface(
     };
 
     let on_pointer_leave = move |_: ev::PointerEvent| {
-        set_pointer_active.set(false);
+        if pointer_active.get_untracked() {
+            set_pointer_active.set(false);
+        }
     };
 
     let cls = {
         let mut parts = vec!["g-glass-surface".to_string()];
-        if interactive && !is_nested {
+        if interactive {
             parts.push("g-glass-surface--interactive".to_string());
         }
         if circle {
@@ -125,21 +151,25 @@ pub fn GlassSurface(
         parts.join(" ")
     };
 
+    // Validate tint once outside reactive closure (only strings, safe to check each call too).
+    let safe_tint = tint
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| is_safe_css_value(t))
+        .map(str::to_string);
+    let safe_radius = radius.map(|r| r.max(0.0));
+
     let inline_style = move || {
         let mut s = format!(
             "--gd-shimmer-x: {:.1}%; --gd-shimmer-y: {:.1}%;",
             shimmer_x.get(),
             shimmer_y.get()
         );
-        if let Some(ref t) = tint {
-            if !t.trim().is_empty() {
-                s.push_str(&format!(" --gd-glass-tint: {};", t.trim()));
-            }
+        if let Some(ref t) = safe_tint {
+            s.push_str(&format!(" --gd-glass-tint: {t};"));
         }
-        if circle {
-            s.push_str(" border-radius: 50%; aspect-ratio: 1 / 1;");
-        } else if let Some(r) = radius {
-            s.push_str(&format!(" border-radius: {:.1}px;", r.max(0.0)));
+        if let Some(r) = safe_radius {
+            s.push_str(&format!(" --gd-surface-r: {:.1}px;", r));
         }
         s
     };
@@ -149,7 +179,6 @@ pub fn GlassSurface(
             class=cls
             style=inline_style
             data-glass-kind=kind.as_attr()
-            data-glass-nested=move || if is_nested { "true" } else { "false" }
             data-glass-circle=if circle { "true" } else { "false" }
             data-glass-shimmer=move || if pointer_active.get() { "active" } else { "idle" }
             on:pointermove=on_pointer_move
@@ -160,10 +189,16 @@ pub fn GlassSurface(
     }
 }
 
-/// Merges adjacent glass controls into a single continuous Liquid Glass capsule (mirrors `.glassEffectUnion`).
+/// A single continuous Liquid Glass capsule hosting multiple adjacent controls.
+///
+/// The outer capsule is a real `GlassSurface` (default `Capsule` kind). Nested glass
+/// descendants inside it are degraded by the `.g-glass-surface .g-glass-surface` CSS
+/// selector (no shared-context leakage), dropping their backdrop-filter to render as
+/// on one shared glass surface (no glass-on-glass stacking). Does not morph shapes
+/// across views like SwiftUI's cross-view `.glassEffectUnion` namespace animation.
 #[component]
 pub fn GlassUnion(
-    #[prop(optional)] kind: GlassSurfaceKind,
+    #[prop(optional, default = GlassSurfaceKind::Capsule)] kind: GlassSurfaceKind,
     #[prop(into, optional)] class: String,
     children: Children,
 ) -> impl IntoView {
@@ -174,16 +209,17 @@ pub fn GlassUnion(
     };
     view! {
         <GlassSurface kind=kind class=cls>
-            {children()}
+            <div class="g-glass-union__row">{children()}</div>
         </GlassSurface>
     }
 }
 
 /// Concentric geometry container (SwiftUI 27 concentric corner alignment).
 ///
-/// Applies `outer_radius` to the outer wrapper, `padding: inset`, and exposes
-/// `--gd-concentric-radius: max(0, outer_radius - inset)` for nested children.
-/// When `is_circle = true`, strictly enforces a pure circle (`border-radius: 50%`).
+/// Outer wrapper uses `--gd-outer-r` (`outer_radius` px) and `padding` (`inset` px);
+/// direct children (excluding pure-circle/pill controls) automatically receive
+/// `border-radius: max(0, outer_radius - inset)` and superellipse `corner-shape` via CSS.
+/// When `is_circle = true`, wrapper and inner containers are strict geometric circles.
 #[component]
 pub fn ConcentricShape(
     #[prop(optional, default = 24.0)] outer_radius: f64,
@@ -200,17 +236,10 @@ pub fn ConcentricShape(
     } else {
         format!("g-concentric {class}")
     };
-    let style = if is_circle {
-        format!(
-            "border-radius: 50%; aspect-ratio: 1 / 1; --gd-concentric-radius: 50%; padding: {:.1}px;",
-            safe_inset
-        )
-    } else {
-        format!(
-            "border-radius: {:.1}px; --gd-concentric-radius: {:.1}px; padding: {:.1}px;",
-            safe_outer, inner_radius, safe_inset
-        )
-    };
+    let style = format!(
+        "--gd-outer-r: {:.1}px; --gd-concentric-r: {:.1}px; --gd-concentric-inset: {:.1}px;",
+        safe_outer, inner_radius, safe_inset
+    );
     view! {
         <div class=cls style=style data-concentric-circle=if is_circle { "true" } else { "false" }>
             {children()}
@@ -256,13 +285,21 @@ impl ScrollEdgePosition {
     }
 }
 
-/// Scroll-edge separation wrapper that renders a soft or hard optical veil beneath floating
-/// toolbars and tab bars so scrolling content never muddies floating Liquid Glass chrome.
+/// Scroll-edge optical veil floating above a scrolling content slot.
+///
+/// - `Soft`: feathered progressive blur + light neutral gradient veil, always on.
+/// - `Hard`: stronger progressive blur + higher-opacity neutral coat + subtle hairline.
+/// - `Automatic`: veils stay transparent until content actually scrolls beneath the edge,
+///   tracked with passive scroll/resize listeners (capture phase, `on_cleanup` removal).
+/// - The outer wrapper is `position: relative` and the inner `.g-scroll-edge__body` is the
+///   scroll slot; veils are absolutely positioned with `pointer-events: none`.
+/// - Under `prefers-reduced-transparency: reduce`, veils degrade to solid high-contrast fill.
 #[component]
 pub fn ScrollEdgeEffect(
     #[prop(optional)] style: ScrollEdgeStyle,
     #[prop(optional)] edge: ScrollEdgePosition,
     #[prop(optional, default = 44.0)] veil_height: f64,
+    #[prop(optional)] height: Option<f64>,
     #[prop(into, optional)] class: String,
     children: Children,
 ) -> impl IntoView {
@@ -271,15 +308,104 @@ pub fn ScrollEdgeEffect(
     } else {
         format!("g-scroll-edge {class}")
     };
-    let inline = format!("--gd-scroll-edge-h: {:.1}px;", veil_height.max(8.0));
+    let mut inline = format!("--gd-scroll-edge-h: {:.1}px;", veil_height.max(8.0));
+    if let Some(h) = height {
+        inline.push_str(&format!(" height: {:.1}px;", h.max(24.0)));
+    }
+
+    let show_top = matches!(edge, ScrollEdgePosition::Top | ScrollEdgePosition::Both);
+    let show_bottom = matches!(edge, ScrollEdgePosition::Bottom | ScrollEdgePosition::Both);
+
+    let (scrolled_top, set_scrolled_top) = signal(false);
+    let (scrolled_bottom, set_scrolled_bottom) = signal(false);
+
+    let host_ref = NodeRef::<leptos::html::Div>::new();
+    let body_ref = NodeRef::<leptos::html::Div>::new();
+    let top_sentinel = NodeRef::<leptos::html::Div>::new();
+    let bot_sentinel = NodeRef::<leptos::html::Div>::new();
+
+    let scroll_listener = StoredValue::new_local(None::<crate::base::overlay::GlobalListener>);
+    {
+        use std::rc::Rc;
+        let measure = Rc::new(move || {
+            let Some(body_el) = body_ref.get_untracked() else { return };
+            let body_rect = body_el.get_bounding_client_rect();
+            let mut clip_top = body_rect.top();
+            let mut clip_bottom = body_rect.bottom();
+            if let Some(win) = web_sys::window() {
+                let vh = win.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(900.0);
+                clip_top = clip_top.max(0.0);
+                clip_bottom = clip_bottom.min(vh);
+                let mut cur = body_el.parent_element();
+                while let Some(el) = cur {
+                    if let Ok(Some(cs)) = win.get_computed_style(&el) {
+                        let oy = cs.get_property_value("overflow-y").unwrap_or_default();
+                        if (oy == "auto" || oy == "scroll") && el.scroll_height() > el.client_height() + 1 {
+                            let r = el.get_bounding_client_rect();
+                            clip_top = clip_top.max(r.top());
+                            clip_bottom = clip_bottom.min(r.bottom());
+                            break;
+                        }
+                    }
+                    cur = el.parent_element();
+                }
+            }
+            let top_over = top_sentinel.get_untracked()
+                .map(|el| el.get_bounding_client_rect().top() < clip_top - 1.0)
+                .unwrap_or(false);
+            let bot_over = bot_sentinel.get_untracked()
+                .map(|el| el.get_bounding_client_rect().bottom() > clip_bottom + 1.0)
+                .unwrap_or(false);
+            if scrolled_top.get_untracked() != top_over {
+                set_scrolled_top.set(top_over);
+            }
+            if scrolled_bottom.get_untracked() != bot_over {
+                set_scrolled_bottom.set(bot_over);
+            }
+        });
+        Effect::new({
+            let measure = measure.clone();
+            move |_| {
+                let _ = body_ref.get();
+                measure();
+                if scroll_listener.with_value(|l| l.is_none()) {
+                    if let Some(l) = crate::base::overlay::listen_window("scroll", true, {
+                        let measure = measure.clone();
+                        move |_| measure()
+                    }) {
+                        scroll_listener.set_value(Some(l));
+                    }
+                }
+            }
+        });
+        let resize_listener = window_event_listener(leptos::ev::resize, move |_| measure());
+        on_cleanup(move || {
+            resize_listener.remove();
+            scroll_listener.set_value(None);
+        });
+    }
+
     view! {
         <div
             class=cls
             style=inline
+            node_ref=host_ref
             data-scroll-edge-style=style.as_attr()
             data-scroll-edge-pos=edge.as_attr()
+            data-scrolled-top=move || if scrolled_top.get() { "true" } else { "false" }
+            data-scrolled-bottom=move || if scrolled_bottom.get() { "true" } else { "false" }
         >
-            {children()}
+            {show_top.then(|| view! {
+                <div class="g-scroll-edge__veil g-scroll-edge__veil--top" aria-hidden="true"></div>
+            })}
+            <div class="g-scroll-edge__body" node_ref=body_ref>
+                <div class="g-scroll-edge__sentinel" node_ref=top_sentinel aria-hidden="true"></div>
+                {children()}
+                <div class="g-scroll-edge__sentinel" node_ref=bot_sentinel aria-hidden="true"></div>
+            </div>
+            {show_bottom.then(|| view! {
+                <div class="g-scroll-edge__veil g-scroll-edge__veil--bottom" aria-hidden="true"></div>
+            })}
         </div>
     }
 }

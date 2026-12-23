@@ -163,7 +163,7 @@ class GlassRuntimeResourcesTest {
         assertFalse(denied.ok)
         assertEquals("consent_required", denied.errorCode)
 
-        mgr.consent = GlassResourceConsent.AutoApplyCompatible
+        mgr.updateConsent(GlassResourceConsent.AutoApplyCompatible)
         assertTrue(mgr.activateBundle(v1, hmacSecret = secret).ok)
         assertEquals("1.1.0", mgr.activeVersion)
         assertFalse(mgr.isUsingEmbeddedFallback)

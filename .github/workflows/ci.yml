@@ -31,11 +31,18 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
-      - name: 生成并校验跨平台令牌、光学参数、玻璃贴图与 CSS
+      - name: 安装 Rust（含 rustfmt 供 gen-icons 使用）
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt
+
+      - name: 生成并校验跨平台令牌、光学参数、玻璃贴图、图标与 CSS
         shell: bash
         run: |
           set -euo pipefail
           node scripts/build-all.mjs
+          node scripts/gen-icons.mjs
           GENERATED_FILES=(
             crates/glass-core/src/generated_tokens.rs
             macos/Sources/GlassDesign/Tokens/GeneratedTokens.swift
@@ -44,6 +51,7 @@ jobs:
             控件/assets/glass-defs.svg
             控件/css/src/components/63-glass-svg.css
             控件/css/glass.css
+            "控件/src/base/icon.rs"
           )
           if [[ "${GITHUB_EVENT_NAME}" == "pull_request" || ( "${GITHUB_REF}" != "refs/heads/main" && "${GITHUB_REF}" != refs/tags/v* ) ]]; then
             git diff --exit-code -- "${GENERATED_FILES[@]}"
@@ -70,22 +78,42 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/build-resource-bundle.mjs --check
+          test ! -e dist/runtime-resources
           node scripts/visual-regression.mjs --verify-self
-
-      - name: 安装 Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
 
       # host/ 依赖 tauri 与 windows crate，UNIX runner 上装不齐系统依赖，
       # 所以这里针对共享核心、UniFFI 与控件库验证，不构建整个 workspace。
       - name: 核心与控件单测
         run: cargo test -p glass-core -p glass-ffi -p glass-design --lib
 
+      - name: 校验 UniFFI Kotlin 绑定与 Rust FFI 同步
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build -p glass-ffi
+          cargo run -p glass-ffi --features cli --bin uniffi-bindgen -- \
+            generate \
+            --library target/debug/libglass_ffi.so \
+            --crate glass_ffi \
+            --language kotlin \
+            --config crates/glass-ffi/uniffi.toml \
+            --out-dir "$RUNNER_TEMP/uniffi-kotlin" \
+            --no-format
+          KT_FILE="$(find "$RUNNER_TEMP/uniffi-kotlin" -name 'glass_ffi.kt' | head -n 1)"
+          if [ -z "$KT_FILE" ] || [ ! -f "$KT_FILE" ]; then
+            echo "::error::未找到生成出的 glass_ffi.kt"
+            exit 1
+          fi
+          if ! diff -u "$KT_FILE" android/glass-core-ffi/src/main/kotlin/com/glassdesign/ffi/glass_ffi.kt; then
+            echo "::error::提交中 glass_ffi.kt 与 Rust FFI 导出不同步，请重新运行 scripts/build-android-ffi.sh 生成绑定并提交"
+            exit 1
+          fi
+
       - name: wasm 编译
         run: |
           cargo check -p glass-core --target wasm32-unknown-unknown
           cargo check -p glass-design --target wasm32-unknown-unknown
+          cargo check -p glass-design-gallery --target wasm32-unknown-unknown
 
       - name: 无默认 feature 编译
         run: cargo check -p glass-design --no-default-features
@@ -120,9 +148,26 @@ jobs:
         shell: bash
         run: bash scripts/build-macos-ffi.sh --debug --host-only --no-xcframework
 
+      - name: 校验 UniFFI Swift 绑定与仓库检入版本一致
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git diff --exit-code -- macos/Sources/GlassCore/Generated/GlassCore.swift; then
+            echo "::error::GlassCore.swift 与 Rust FFI 导出不同步，请重新运行 scripts/build-macos-ffi.sh 并提交生成结果"
+            exit 1
+          fi
+
+      - name: 独立编译 GlassDesign Swift 库与记录编译器版本
+        shell: bash
+        run: |
+          swift --version
+          swift build --package-path macos --product GlassDesign
+
   android-kotlin:
     name: Android · Gradle Unit Tests
     runs-on: ubuntu-latest
+    env:
+      GLASS_FFI_LIBRARY_DIR: ${{ github.workspace }}/target/debug
 
     steps:
       - uses: actions/checkout@v6
@@ -138,13 +183,70 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - name: 运行 Android glass-design 单元测试
+      - name: 安装 Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 构建 host Rust libglass_ffi.so 供 JVM 单测加载
+        shell: bash
+        run: cargo build -p glass-ffi
+
+      - name: 运行 Android 单元测试并构建 Debug/Release 产物
         working-directory: android
         shell: bash
         run: |
           set -euo pipefail
+          TASKS=":glass-core-ffi:testDebugUnitTest :glass-design:testDebugUnitTest :glass-gallery:assembleDebug :glass-design:assembleRelease"
           if [ -x ./gradlew ]; then
-            ./gradlew :glass-design:testDebugUnitTest --stacktrace
+            ./gradlew $TASKS --stacktrace
           else
-            gradle :glass-design:testDebugUnitTest --stacktrace
+            gradle $TASKS --stacktrace
           fi
+
+  windows-web:
+    name: Windows · 宿主壳与 Web 视觉门禁
+    runs-on: windows-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 安装 Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: 安装 Rust 与 WASM 目标
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: 检查 Windows 桌面壳与宿主胶水 crate 编译
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo check -p glass-design-host
+          cargo check -p glass-design-app
+
+      - name: 读取 Cargo.lock 中的 wasm-bindgen 版本
+        id: wb
+        shell: bash
+        run: |
+          VER="$(awk '
+            $0 == "name = \"wasm-bindgen\"" { found=1; next }
+            found && /^version = / { gsub(/"/, "", $3); print $3; exit }
+          ' Cargo.lock)"
+          if [[ -z "$VER" ]]; then
+            echo "::error::无法从 Cargo.lock 解析 wasm-bindgen 版本"
+            exit 1
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: 安装匹配版本的 wasm-bindgen-cli
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wb.outputs.version }}
+
+      - name: 构建真实 WASM 并运行浏览器视觉与无障碍门禁
+        shell: bash
+        run: node scripts/verify-visual-web.mjs

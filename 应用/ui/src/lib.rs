@@ -23,6 +23,7 @@ enum GallerySection {
     Toolbars,
     Overlays,
     Tuner,
+    Framework,
 }
 
 impl GallerySection {
@@ -46,6 +47,8 @@ impl GallerySection {
             (Self::Overlays, true) => "Overlays & Feedback",
             (Self::Tuner, false) => "光学调节",
             (Self::Tuner, true) => "Optics Tuner",
+            (Self::Framework, false) => "框架 / SwiftUI 27",
+            (Self::Framework, true) => "Framework / SwiftUI 27",
         }
     }
 
@@ -60,6 +63,7 @@ impl GallerySection {
             Self::Toolbars => IconName::APP_WINDOW,
             Self::Overlays => IconName::LAYERS,
             Self::Tuner => IconName::SPARKLES,
+            Self::Framework => IconName::APP_WINDOW,
         }
     }
 }
@@ -95,12 +99,86 @@ fn install_context_menu(ctx: RwSignal<Option<(f64, f64)>>) {
     std::mem::forget(cb);
 }
 
+fn section_from_hash() -> Option<GallerySection> {
+    let win = web_sys::window()?;
+    let hash = js_sys::Reflect::get(win.as_ref(), &wasm_bindgen::JsValue::from_str("location"))
+        .ok()
+        .and_then(|loc| {
+            js_sys::Reflect::get(&loc, &wasm_bindgen::JsValue::from_str("hash")).ok()
+        })?
+        .as_string()?;
+    match hash.trim_start_matches('#').to_ascii_lowercase().as_str() {
+        "framework" | "swiftui27" | "framework27" => Some(GallerySection::Framework),
+        _ => None,
+    }
+}
+
+fn write_section_hash(sec: GallerySection) {
+    if let Some(win) = web_sys::window() {
+        let Ok(hist) = js_sys::Reflect::get(win.as_ref(), &wasm_bindgen::JsValue::from_str("history")) else {
+            return;
+        };
+        let Ok(replace_fn) = js_sys::Reflect::get(&hist, &wasm_bindgen::JsValue::from_str("replaceState")) else {
+            return;
+        };
+        let Some(replace_fn) = replace_fn.dyn_ref::<js_sys::Function>() else { return };
+        let target_url = match sec {
+            GallerySection::Framework => "#framework".to_string(),
+            _ => js_sys::Reflect::get(win.as_ref(), &wasm_bindgen::JsValue::from_str("location"))
+                .ok()
+                .and_then(|loc| {
+                    let path = js_sys::Reflect::get(&loc, &wasm_bindgen::JsValue::from_str("pathname"))
+                        .ok()?.as_string()?;
+                    let search = js_sys::Reflect::get(&loc, &wasm_bindgen::JsValue::from_str("search"))
+                        .ok()?.as_string()?;
+                    Some(format!("{path}{search}"))
+                })
+                .unwrap_or_else(|| "/".to_string()),
+        };
+        let _ = replace_fn.call3(
+            &hist,
+            &wasm_bindgen::JsValue::NULL,
+            &wasm_bindgen::JsValue::from_str(""),
+            &wasm_bindgen::JsValue::from_str(&target_url),
+        );
+    }
+}
+
 #[component]
 fn App() -> impl IntoView {
     let _theme = Theme::provide();
     let locale = RwSignal::new_local(Locale::ZhCn);
     provide_locale(locale);
-    let section = RwSignal::new(GallerySection::Basics);
+    let section = RwSignal::new(section_from_hash().unwrap_or(GallerySection::Basics));
+    let is_framework = Signal::derive(move || section.get() == GallerySection::Framework);
+    window_event_listener(leptos::ev::hashchange, move |_| {
+        section.set(section_from_hash().unwrap_or(GallerySection::Basics));
+    });
+
+    // 经典 Gallery 常驻挂载、进入框架页时 display:none 隐藏：避免整棵 AppShell 子树被
+    // dispose 时把 thread_local 的 TOASTS / OverlayHost 等共享信号所属 Owner 一并释放，
+    // 切回框架页访问已释放信号触发 panic。保留 ClassicGallery 常驻还能保住返回时的页签状态。
+    view! {
+        <div style=move || if is_framework.get() { "display: none;" } else { "display: contents;" }>
+            <ClassicGallery locale=locale section=section />
+        </div>
+        <Show when=move || is_framework.get()>
+            <FrameworkAppDemo
+                locale=locale
+                on_exit=Callback::new(move |_| {
+                    write_section_hash(GallerySection::Tuner);
+                    section.set(GallerySection::Tuner);
+                })
+            />
+        </Show>
+    }
+}
+
+#[component]
+fn ClassicGallery(
+    locale: RwSignal<Locale, leptos::reactive::owner::LocalStorage>,
+    section: RwSignal<GallerySection>,
+) -> impl IntoView {
     let nav_hidden = RwSignal::new(false);
 
     let is_en = move || matches!(locale.get(), Locale::En);
@@ -133,6 +211,7 @@ fn App() -> impl IntoView {
         GallerySection::Toolbars => view! { <ToolbarPage /> }.into_any(),
         GallerySection::Overlays => view! { <OverlayPage /> }.into_any(),
         GallerySection::Tuner => view! { <TunerPage /> }.into_any(),
+        GallerySection::Framework => view! { <TunerPage /> }.into_any(),
     };
 
     let ctx = RwSignal::new(None::<(f64, f64)>);
@@ -158,13 +237,15 @@ fn App() -> impl IntoView {
         GallerySection::Toolbars,
         GallerySection::Overlays,
         GallerySection::Tuner,
+        GallerySection::Framework,
     ];
 
     view! {
         <AppShell nav_hidden=Signal::derive(move || nav_hidden.get())>
             <Toolbar>
-                <ToolbarChrome>
-                    <Capsule class="l-chrome__toggle c-capsule--circle">
+            <ToolbarChrome>
+                <TrafficLights />
+                <Capsule class="l-chrome__toggle c-capsule--circle">
                         {move || {
                             let hidden = nav_hidden.get();
                             let icon = if hidden { IconName::PANEL_RIGHT } else { IconName::PANEL_LEFT };
@@ -219,7 +300,10 @@ fn App() -> impl IntoView {
                                             icon=item.icon()
                                             label=item.title(en)
                                             selected=Signal::derive(move || section.get() == item)
-                                            on_click=Callback::new(move |_| section.set(item))
+                                            on_click=Callback::new(move |_| {
+                                                write_section_hash(item);
+                                                section.set(item);
+                                            })
                                         />
                                     }
                                 })
@@ -228,14 +312,21 @@ fn App() -> impl IntoView {
                             {workspace
                                 .into_iter()
                                 .map(|item| {
-                                    let badge = if item == GallerySection::Tuner { "FFI" } else { "" };
+                                    let badge = match item {
+                                        GallerySection::Tuner => "FFI",
+                                        GallerySection::Framework => "27",
+                                        _ => "",
+                                    };
                                     view! {
                                         <NavItem
                                             icon=item.icon()
                                             label=item.title(en)
                                             badge=badge
                                             selected=Signal::derive(move || section.get() == item)
-                                            on_click=Callback::new(move |_| section.set(item))
+                                            on_click=Callback::new(move |_| {
+                                                write_section_hash(item);
+                                                section.set(item);
+                                            })
                                         />
                                     }
                                 })

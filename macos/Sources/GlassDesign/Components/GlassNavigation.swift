@@ -129,10 +129,17 @@ public struct GlassTabs: View {
                     .frame(height: 26)
                     .background {
                         if isSelected {
-                            Capsule()
-                                .fill(colors.surfaceControlSolid)
-                                .glassMorphID(tab.id, in: tabNamespace)
-                                .shadow(color: .black.opacity(colors.isDark ? 0.25 : 0.07), radius: 2, y: 1)
+                            if #available(macOS 26.0, *) {
+                                Capsule()
+                                    .fill(colors.accentSoft.opacity(0.45))
+                                    .glassEffect(.regular, in: Capsule())
+                                    .glassEffectID(tab.id, in: tabNamespace)
+                            } else {
+                                Capsule()
+                                    .fill(colors.surfaceControlSolid)
+                                    .matchedGeometryEffect(id: tab.id, in: tabNamespace)
+                                    .shadow(color: .black.opacity(colors.isDark ? 0.25 : 0.07), radius: 2, y: 1)
+                            }
                         }
                     }
                     .contentShape(Capsule())
@@ -305,12 +312,26 @@ public struct GlassNavDock: View {
     }
 
     public var body: some View {
+        GlassEffectGroup(spacing: 6) {
+            if #available(macOS 26.0, *) {
+                // Outer container carries no glass background on macOS 26+ so only the selected
+                // circle renders glass (no glass-on-glass inside the dock).
+                dockStack
+                    .padding(6)
+            } else {
+                dockStack
+                    .padding(6)
+                    .glassSurface(.dock, in: Capsule(), interactive: true)
+            }
+        }
+    }
+
+    private var dockStack: some View {
         let colors = theme.colors
         let isVertical = (orientation != .bottom)
         let stackLayout = isVertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
 
-        GlassEffectGroup(spacing: 6) {
-            stackLayout {
+        return stackLayout {
                 ForEach(items) { item in
                     let isSelected = (item.id == selection)
 
@@ -328,9 +349,16 @@ public struct GlassNavDock: View {
                             .frame(width: GlassMetrics.dockButtonSize, height: GlassMetrics.dockButtonSize)
                             .background {
                                 if isSelected {
-                                    Circle()
-                                        .fill(colors.accentSoft)
-                                        .glassMorphID("dock-\(item.id)", in: dockNamespace)
+                                    if #available(macOS 26.0, *) {
+                                        Circle()
+                                            .fill(colors.accentSoft.opacity(0.55))
+                                            .glassEffect(.regular, in: Circle())
+                                            .glassEffectID("dock-selection", in: dockNamespace)
+                                    } else {
+                                        Circle()
+                                            .fill(colors.accentSoft)
+                                            .matchedGeometryEffect(id: item.id, in: dockNamespace)
+                                    }
                                 }
                             }
 
@@ -358,9 +386,6 @@ public struct GlassNavDock: View {
                     }
                 }
             }
-            .padding(6)
-            .glassSurface(.dock, in: Capsule(), interactive: true)
-        }
     }
 }
 

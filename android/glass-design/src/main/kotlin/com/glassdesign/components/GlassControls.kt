@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -190,6 +191,59 @@ fun GlassButton(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/** Slot-content overload mirroring SwiftUI `Button(action:) { Label(...) }`. */
+@Composable
+fun GlassButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: String? = null,
+    variant: ButtonVariant = ButtonVariant.Default,
+    disabled: Boolean = false,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = GlassTheme.colors
+    val pressState = rememberLiquidPressState()
+    val bg = when (variant) {
+        ButtonVariant.Primary -> colors.accent
+        ButtonVariant.Tonal -> colors.accentSoft
+        ButtonVariant.Danger -> colors.danger
+        ButtonVariant.Plain -> Color.Transparent
+        ButtonVariant.Default -> colors.surfaceControl
+    }
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .interactiveHighlight(
+                    state = pressState,
+                    shape = glassCapsuleShape(),
+                    highlightColor = if (variant == ButtonVariant.Primary || variant == ButtonVariant.Danger) Color.White else Color.Unspecified,
+                    enabled = !disabled,
+                )
+                .clip(glassCapsuleShape())
+                .then(
+                    if (variant == ButtonVariant.Plain) Modifier
+                    else Modifier.liquidGlassSurface(shape = glassCapsuleShape(), tint = bg, highlightAlpha = 0.95f),
+                )
+                .clickable(
+                    enabled = !disabled,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(horizontal = GlassGeneratedTokens.Spacing.s7, vertical = GlassGeneratedTokens.Spacing.s3),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3),
+        ) {
+            if (icon != null) GlassIcon(key = icon, size = 16.dp, tint = colors.textPrimary)
+            content()
         }
     }
 }

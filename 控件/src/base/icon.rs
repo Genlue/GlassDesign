@@ -249,7 +249,9 @@ impl IconName {
             "users" => {
                 r#"<circle cx="9.2" cy="7.8" r="3.4"/><path d="M3 20c.5-2.9 2.9-4.7 6.2-4.7s5.7 1.8 6.2 4.7"/><circle cx="16.5" cy="8.5" r="2.6"/><path d="M17.2 14.8c2 .4 3.4 1.8 3.8 4.2"/>"#
             }
-            "cloud" => r#"<path d="M17.2 18.8H8.6a5.8 5.8 0 1 1 5.65-7.45h2.95a3.7 3.7 0 1 1 0 7.45Z"/>"#,
+            "cloud" => {
+                r#"<path d="M17.2 18.8H8.6a5.8 5.8 0 1 1 5.65-7.45h2.95a3.7 3.7 0 1 1 0 7.45Z"/>"#
+            }
             "folder-plus" => {
                 r#"<path d="M12 10.5v5.5"/><path d="M9.25 13.25h5.5"/><path d="M18.8 19.8H5.2A2.7 2.7 0 0 1 2.5 17.1V6.8a2.5 2.5 0 0 1 2.5-2.5h3.6a2.2 2.2 0 0 1 1.72.83l.88 1.1a2.2 2.2 0 0 0 1.72.82H19a2.5 2.5 0 0 1 2.5 2.5v7.55a2.7 2.7 0 0 1-2.7 2.7Z"/>"#
             }
@@ -261,7 +263,9 @@ impl IconName {
             }
             "arrow-left" => r#"<path d="m11.5 18-6-6 6-6"/><path d="M18.5 12h-13"/>"#,
             "search" => r#"<circle cx="10.8" cy="10.8" r="7.2"/><path d="m20.4 20.4-4.3-4.3"/>"#,
-            "list-filter" => r#"<path d="M3.5 6.5h17"/><path d="M6.8 12h10.4"/><path d="M10 17.5h4"/>"#,
+            "list-filter" => {
+                r#"<path d="M3.5 6.5h17"/><path d="M6.8 12h10.4"/><path d="M10 17.5h4"/>"#
+            }
             "grid-2x2" => {
                 r#"<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M12 3.5v17"/><path d="M3.5 12h17"/>"#
             }
@@ -358,13 +362,13 @@ impl IconName {
                 r#"<circle cx="12" cy="12" r="9.2"/><path d="M12 16v-4.2"/><circle cx="12" cy="8.2" r="1.1" fill="currentColor" stroke="none"/>"#
             }
             "check" => r#"<path d="m5.5 12.5 4.2 4.2 8.8-9"/>"#,
-            "circle-check" => r#"<circle cx="12" cy="12" r="9.2"/><path d="m8.8 12.2 2.2 2.2 4.4-4.6"/>"#,
+            "circle-check" => {
+                r#"<circle cx="12" cy="12" r="9.2"/><path d="m8.8 12.2 2.2 2.2 4.4-4.6"/>"#
+            }
             "x-circle" => {
                 r#"<circle cx="12" cy="12" r="9.2"/><path d="m14.8 9.2-5.6 5.6"/><path d="m9.2 9.2 5.6 5.6"/>"#
             }
-            "sort" => {
-                r#"<path d="m7.5 15 4.5 4.5 4.5-4.5"/><path d="m7.5 9 4.5-4.5L16.5 9"/>"#
-            }
+            "sort" => r#"<path d="m7.5 15 4.5 4.5 4.5-4.5"/><path d="m7.5 9 4.5-4.5L16.5 9"/>"#,
             "heart" => {
                 r#"<path d="M12 20.2c-.35 0-.7-.13-.98-.38C6.6 15.9 3.5 13.1 3.5 9.2A5.1 5.1 0 0 1 8.6 4.1c1.58 0 2.74.74 3.4 1.82.66-1.08 1.82-1.82 3.4-1.82a5.1 5.1 0 0 1 5.1 5.1c0 3.9-3.1 6.7-7.52 10.62-.28.25-.63.38-.98.38Z"/>"#
             }
@@ -425,7 +429,9 @@ impl IconName {
                 r#"<circle cx="12" cy="12" r="9.2"/><path d="M12 8.2v7.6"/><path d="M8.2 12h7.6"/>"#
             }
             "minus-circle" => r#"<circle cx="12" cy="12" r="9.2"/><path d="M8.2 12h7.6"/>"#,
-            "rotate" => r#"<path d="M20.2 12a8.2 8.2 0 1 1-2.4-5.8"/><path d="M20.2 4.2v4.8h-4.8"/>"#,
+            "rotate" => {
+                r#"<path d="M20.2 12a8.2 8.2 0 1 1-2.4-5.8"/><path d="M20.2 4.2v4.8h-4.8"/>"#
+            }
             "corner-down-right" => {
                 r#"<path d="m15 10.5 4.5 4.5-4.5 4.5"/><path d="M4.5 5v6.2A3.8 3.8 0 0 0 8.3 15h11.2"/>"#
             }
@@ -450,7 +456,9 @@ impl IconName {
             "globe" => {
                 r#"<circle cx="12" cy="12" r="9.2"/><path d="M12 2.8a13.2 13.2 0 0 0 0 18.4 13.2 13.2 0 0 0 0-18.4"/><path d="M2.8 12h18.4"/>"#
             }
-            "bookmark" => r#"<path d="M18.2 20.4 12 16.6l-6.2 3.8V6.2A2.7 2.7 0 0 1 8.5 3.5h7a2.7 2.7 0 0 1 2.7 2.7Z"/>"#,
+            "bookmark" => {
+                r#"<path d="M18.2 20.4 12 16.6l-6.2 3.8V6.2A2.7 2.7 0 0 1 8.5 3.5h7a2.7 2.7 0 0 1 2.7 2.7Z"/>"#
+            }
             "triangle-alert" => {
                 r#"<path d="M10.35 4.6a1.9 1.9 0 0 1 3.3 0l6.85 12.1a1.9 1.9 0 0 1-1.65 2.85H5.15a1.9 1.9 0 0 1-1.65-2.85Z"/><path d="M12 9.4v3.8"/><circle cx="12" cy="16.4" r="1.1" fill="currentColor" stroke="none"/>"#
             }
@@ -474,26 +482,72 @@ impl IconName {
 
 pub const ICON_COUNT: usize = 97;
 
+/// Bare SVG path `d` allowlist (matches spec/svg-safety-vectors.json bare-path rules):
+/// only path command letters, digits, and numeric separators — never quotes, angle brackets,
+/// or entities — so wrapping in `<path d="..."/>` cannot break out of the attribute.
+fn is_safe_bare_path_d(d: &str) -> bool {
+    !d.is_empty()
+        && d.bytes().all(|b| {
+            matches!(
+                b,
+                b'M' | b'm'
+                    | b'L'
+                    | b'l'
+                    | b'H'
+                    | b'h'
+                    | b'V'
+                    | b'v'
+                    | b'C'
+                    | b'c'
+                    | b'S'
+                    | b's'
+                    | b'Q'
+                    | b'q'
+                    | b'T'
+                    | b't'
+                    | b'A'
+                    | b'a'
+                    | b'Z'
+                    | b'z'
+                    | b'0'
+                    ..=b'9'
+                        | b' '
+                        | b'\t'
+                        | b'\n'
+                        | b'\r'
+                        | b'.'
+                        | b','
+                        | b'+'
+                        | b'-'
+                        | b'e'
+                        | b'E'
+            )
+        })
+}
+
 /// 行内 SVG 图标。24 视框，线宽由 CSS 的 --ic-stroke 控制。
 /// 若当前上下文激活了 RuntimeResources 且包含对应自定义图标覆盖，自动优先渲染动态图标。
 #[component]
 pub fn Icon(#[prop(into)] name: IconName, #[prop(default = 16)] size: u16) -> impl IntoView {
-    let runtime = use_context::<crate::base::resources::RuntimeResources>();
+    let runtime = crate::base::resources::RuntimeResources::use_or_provide();
     let inner = move || {
         let raw_trimmed = name.0.trim_start();
         if !raw_trimmed.starts_with('<') {
-            if let Some(res) = runtime {
+            {
+                let res = runtime;
                 // Subscribe to revision changes so hot-swapped runtime bundles immediately update icons.
                 let _ = res.revision().get();
                 if res.has_active_bundle_untracked() {
                     if let Some(custom) = res.resolve_custom_icon(name.0) {
                         let trimmed = custom.trim();
                         if !trimmed.is_empty() {
-                            return if trimmed.starts_with('<') {
-                                trimmed.to_string()
-                            } else {
-                                format!(r#"<path d="{trimmed}"/>"#)
-                            };
+                            if trimmed.starts_with('<') {
+                                if glass_core::runtime_resources::is_safe_svg_fragment(trimmed) {
+                                    return trimmed.to_string();
+                                }
+                            } else if is_safe_bare_path_d(trimmed) {
+                                return format!(r#"<path d="{trimmed}"/>"#);
+                            }
                         }
                     }
                 }
@@ -523,5 +577,23 @@ pub fn Icon(#[prop(into)] name: IconName, #[prop(default = 16)] size: u16) -> im
             focusable="false"
             inner_html=inner
         ></svg>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_safe_bare_path_d;
+
+    #[test]
+    fn bare_path_d_never_allows_attribute_escape() {
+        assert!(is_safe_bare_path_d("M0 0L24 24C10 2 20 2 12 12Z"));
+        assert!(is_safe_bare_path_d("M1.5e-3,-2.5 A9,9 0 1 0 12,21"));
+        assert!(!is_safe_bare_path_d(""));
+        assert!(!is_safe_bare_path_d(
+            r#"M0 0"/><script>alert(1)</script><path d=""#
+        ));
+        assert!(!is_safe_bare_path_d(r#"M0 0" onload="alert(1)"#));
+        assert!(!is_safe_bare_path_d(r#"<path d="M0 0"/>"#));
+        assert!(!is_safe_bare_path_d("M0 0 &quot; onload=alert(1)"));
     }
 }

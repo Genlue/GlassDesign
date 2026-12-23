@@ -8,6 +8,7 @@ struct GalleryContentView: View {
 
     @Binding var selectedSection: GallerySection
     @Binding var inspectorPresented: Bool
+    @Binding var commandPalettePresented: Bool
 
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var selectedInspectorTab: String = "Tokens"
@@ -182,6 +183,8 @@ struct GalleryContentView: View {
             OverlaysSectionView()
         case .tuner:
             TunerSectionView()
+        case .framework:
+            FrameworkShowcaseSectionView(commandPalettePresented: $commandPalettePresented)
         }
     }
 }

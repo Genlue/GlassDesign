@@ -53,9 +53,24 @@ jobs:
             fi
           fi
 
-      - name: 编译 Android JNI (.so)
+      - name: 编译 Android JNI (.so) 并重新生成 Kotlin 绑定
         shell: bash
-        run: bash scripts/build-android-ffi.sh --release --skip-bindgen
+        run: bash scripts/build-android-ffi.sh --release
+
+      - name: 校验重新生成的 Kotlin 绑定与检入版本一致
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git diff --exit-code -- android/glass-core-ffi/src/main/kotlin/com/glassdesign/ffi/glass_ffi.kt; then
+            echo "::error::重新生成的 glass_ffi.kt 与检入版本不一致，请本地运行 scripts/build-android-ffi.sh 并提交绑定"
+            exit 1
+          fi
+          EXTRA="$(git status --porcelain --untracked-files=all -- 'android/glass-core-ffi/src/main/kotlin/')"
+          if [ -n "$EXTRA" ]; then
+            echo "::error::Kotlin 绑定目录出现意外修改或多余生成文件:"
+            echo "$EXTRA"
+            exit 1
+          fi
 
       - name: 安装 JDK 17
         uses: actions/setup-java@v4
@@ -68,9 +83,17 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - name: 构建可安装 Android 画廊 APK
+      - name: 构建可安装 Android 画廊 APK 并验证 Release 编译
         working-directory: android
-        run: gradle :glass-gallery:assembleDebug --no-daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          TASKS=":glass-gallery:assembleDebug :glass-design:assembleRelease"
+          if [ -x ./gradlew ]; then
+            ./gradlew $TASKS --no-daemon
+          else
+            gradle $TASKS --no-daemon
+          fi
 
       - name: 归档 Android APK
         shell: bash
@@ -179,7 +202,7 @@ jobs:
             echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: 安装 Node.js 22
+      - name: 安装 Node.js 24
         uses: actions/setup-node@v6
         with:
           node-version: "24"

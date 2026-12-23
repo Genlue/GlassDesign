@@ -113,9 +113,10 @@ public struct GlassEffectGroup<Content: View>: View {
 private struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.glassTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-    @Environment(\.controlActiveState) private var controlActiveState
+    @Environment(\.accessibilityShowBorders) private var showBorders
+    @Environment(\.isInsideGlassSurface) private var isInsideGlassSurface
+    @Environment(\.appearsActive) private var appearsActive
 
     let kind: FfiSurfaceKind
     let shape: S
@@ -124,53 +125,71 @@ private struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     let shadowEnabled: Bool
 
     func body(content: Content) -> some View {
-        let colors = theme.colors
-        let highContrast = colorSchemeContrast == .increased
-        let isOpaqueMode = reduceTransparency
-        let isInactive = controlActiveState == .inactive
-
-        if isOpaqueMode {
-            content
-                .background(opaqueBackground(colors: colors), in: shape)
-                .overlay(
-                    shape.strokeBorder(
-                        highContrast ? colors.lineStrong : colors.line,
-                        lineWidth: highContrast ? 1.0 : GlassMetrics.hairline
+        Group {
+            if isInsideGlassSurface {
+                // Structural No Glass-on-Glass guard: degrade to a crisp translucent fill + hairline,
+                // never another glass material, blur, or opaque dead block, and never drop a shadow on glass.
+                let colors = theme.colors
+                let highContrast = colorSchemeContrast == .increased
+                let fill = tint?.opacity(colors.isDark ? 0.14 : 0.10) ?? colors.surfaceControl.opacity(0.72)
+                content
+                    .background(fill, in: shape)
+                    .overlay(
+                        shape.strokeBorder(
+                            (highContrast || showBorders) ? colors.lineStrong : colors.lineSoft,
+                            lineWidth: (highContrast || showBorders) ? 1.0 : GlassMetrics.hairline
+                        )
                     )
-                )
-                .shadow(
-                    color: shadowColor(colors: colors, isInactive: isInactive),
-                    radius: shadowRadius,
-                    x: 0,
-                    y: shadowYOffset
-                )
-        } else if #available(macOS 26.0, *) {
-            content
-                .glassEffect(resolvedGlass(isInactive: isInactive), in: shape)
-                .overlay {
-                    if highContrast {
-                        shape.strokeBorder(colors.lineStrong, lineWidth: 1.0)
-                    }
+            } else {
+                let colors = theme.colors
+                let highContrast = colorSchemeContrast == .increased
+                let isOpaqueMode = reduceTransparency
+                let isInactive = !appearsActive
+
+                if isOpaqueMode {
+                    content
+                        .background(opaqueBackground(colors: colors), in: shape)
+                        .overlay(
+                            shape.strokeBorder(
+                                (highContrast || showBorders) ? colors.lineStrong : colors.line,
+                                lineWidth: (highContrast || showBorders) ? 1.0 : GlassMetrics.hairline
+                            )
+                        )
+                        .shadow(
+                            color: shadowColor(colors: colors, isInactive: isInactive),
+                            radius: shadowRadius,
+                            x: 0,
+                            y: shadowYOffset
+                        )
+                } else if #available(macOS 26.0, *) {
+                    content
+                        .glassEffect(resolvedGlass(isInactive: isInactive), in: shape)
+                        .overlay {
+                            if highContrast || showBorders {
+                                shape.strokeBorder(colors.lineStrong, lineWidth: showBorders ? 1.2 : 1.0)
+                            }
+                        }
+                } else {
+                    fallbackMaterialView(content: content, colors: colors, highContrast: highContrast, isInactive: isInactive)
                 }
-        } else {
-            fallbackMaterialView(content: content, colors: colors, highContrast: highContrast, isInactive: isInactive)
+            }
         }
+        .environment(\.isInsideGlassSurface, true)
     }
 
     @available(macOS 26.0, *)
     private func resolvedGlass(isInactive: Bool) -> Glass {
-        let base: Glass = switch kind {
-        case .toast, .thumb:
-            .clear
-        default:
-            .regular
-        }
+        // Native Liquid Glass refraction/blur is controlled by the system (and responds automatically
+        // to the user's system tint/clear preference). `optics_overrides` refraction geometry parameters
+        // apply to the custom optics stage and fallback coating layers, not native `Glass` parameters.
+        // Text-legible surfaces default to `.regular`; reduce-motion never strips press interactivity.
+        let base: Glass = .regular
         let tinted: Glass = if let tint {
             base.tint(isInactive ? tint.opacity(0.45) : tint)
         } else {
             base
         }
-        return tinted.interactive(interactive && !reduceMotion && !isInactive)
+        return tinted.interactive(interactive && !isInactive)
     }
 
     @ViewBuilder
@@ -190,19 +209,23 @@ private struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
         let coatingOpacity = min(max(optics.coating * tierAlpha * (isInactive ? 0.85 : 0.32), 0.04), 0.72)
 
         content
+            // Blur radius on macOS 14–15 fallback is controlled by the system `Material` itself;
+            // only the coating tint and stroke alpha below derive from `theme.tier`/`theme.optics`
+            // (never applying `.blur` to `content`, which would blur text).
             .background(fallbackMaterial, in: shape)
             .background(
                 shape.fill(colors.glassBase.opacity(coatingOpacity))
             )
             .background {
                 if let tint {
-                    shape.fill(tint.opacity(isInactive ? 0.10 : 0.18))
+                    let tintAlpha = min(max(0.18 * theme.glassIntensity, 0.02), 0.45)
+                    shape.fill(tint.opacity(isInactive ? tintAlpha * 0.6 : tintAlpha))
                 }
             }
             .overlay(
                 shape.strokeBorder(
-                    highContrast ? colors.lineStrong : colors.lineHighlight.opacity(max(0.25, optics.strokeAlpha)),
-                    lineWidth: highContrast ? 1.0 : 0.75
+                    (highContrast || showBorders) ? colors.lineStrong : colors.lineHighlight.opacity(max(0.12, min(1.0, optics.strokeAlpha * max(0.25, theme.glassIntensity)))),
+                    lineWidth: (highContrast || showBorders) ? 1.0 : 0.75
                 )
             )
             .shadow(

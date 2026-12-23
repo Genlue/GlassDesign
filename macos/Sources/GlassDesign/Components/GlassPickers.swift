@@ -67,10 +67,17 @@ public struct GlassSegmented<ID: Hashable & Sendable>: View {
                         .frame(height: size.height - 4)
                         .background {
                             if isSelected {
-                                Capsule()
-                                    .fill(colors.surfaceControlSolid)
-                                    .glassMorphID(option.id, in: pillNamespace)
-                                    .shadow(color: Color.black.opacity(colors.isDark ? 0.25 : 0.08), radius: 2, y: 1)
+                                if #available(macOS 26.0, *) {
+                                    Capsule()
+                                        .fill(colors.accentSoft.opacity(0.45))
+                                        .glassEffect(.regular, in: Capsule())
+                                        .glassEffectID(option.id, in: pillNamespace)
+                                } else {
+                                    Capsule()
+                                        .fill(colors.surfaceControlSolid)
+                                        .matchedGeometryEffect(id: option.id, in: pillNamespace)
+                                        .shadow(color: Color.black.opacity(colors.isDark ? 0.25 : 0.08), radius: 2, y: 1)
+                                }
                             }
                         }
                         .contentShape(Capsule())

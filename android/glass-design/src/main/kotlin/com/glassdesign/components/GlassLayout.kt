@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassdesign.glass.GlassBackdropStage
 import com.glassdesign.glass.LocalCrystalBackdrop
+import com.glassdesign.glass.LocalInsideGlassSurface
 import com.glassdesign.glass.NativeBackdropBlur
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
@@ -163,6 +164,8 @@ fun GlassCard(
         cornerK = GlassTheme.optics.opticsFor(SurfaceKind.Panel).cornerK,
         smoothTrack = GlassTheme.optics.cornerTrackSmooth,
     )
+    // Solid card: never claims to be a glass surface to its children, so glass controls inside
+    // a normal GlassCard keep full blur/refraction instead of nested-glass degradation.
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -171,8 +174,9 @@ fun GlassCard(
             .border(0.5.dp, colors.lineSoft, shape)
             .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s5),
-        content = content,
-    )
+    ) {
+        content()
+    }
 }
 
 @Composable
@@ -192,8 +196,11 @@ fun GlassPanel(
             )
             .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s4),
-        content = content,
-    )
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalInsideGlassSurface provides true) {
+            content()
+        }
+    }
 }
 
 @Composable
@@ -217,7 +224,10 @@ fun GlassCapsule(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
     ) {
-        CompositionLocalProvider(LocalToolbarCapsuleMode provides true) {
+        CompositionLocalProvider(
+            LocalToolbarCapsuleMode provides true,
+            LocalInsideGlassSurface provides true,
+        ) {
             content()
         }
     }

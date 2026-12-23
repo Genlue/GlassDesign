@@ -37,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
+import com.glassdesign.glass.LocalInsideGlassSurface
 import com.glassdesign.glass.glassSurface
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassAccentPreset
@@ -144,6 +146,7 @@ fun GlassSelect(
                         .glassSurface(surface = SurfaceKind.Menu, backdrop = null)
                         .padding(GlassGeneratedTokens.Spacing.s2),
                 ) {
+                    CompositionLocalProvider(LocalInsideGlassSurface provides true) {
                     options.forEach { opt ->
                         SelectOptionRow(
                             option = opt,
@@ -153,6 +156,7 @@ fun GlassSelect(
                                 open = false
                             },
                         )
+                    }
                     }
                 }
             }

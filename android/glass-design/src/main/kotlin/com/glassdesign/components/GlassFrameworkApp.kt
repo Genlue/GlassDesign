@@ -32,11 +32,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassdesign.glass.GlassBackdropStage
 import com.glassdesign.icons.GlassIcon
@@ -58,6 +60,16 @@ import com.glassdesign.tokens.GlassGeneratedTokens
  * effect immediately, measures floating bar chrome dynamically for accurate safe content padding,
  * and unites Edge-to-Edge Liquid Glass layout with tablet/phone adaptive navigation.
  */
+/**
+ * Pure safe-area bottom computation: subtracts inner bottom padding that was already included in a
+ * measured total once so `navBottom` is never counted twice, then adds a fixed spacing buffer.
+ */
+internal fun computeGlassBottomSafePadding(
+    measuredTotalBarHeightDp: Dp,
+    navBottom: Dp,
+    innerBottomPaddingAlreadyIncluded: Dp,
+): Dp = navBottom + (measuredTotalBarHeightDp - innerBottomPaddingAlreadyIncluded).coerceAtLeast(0.dp) + 24.dp
+
 @Composable
 fun GlassFrameworkApp(
     modifier: Modifier = Modifier,
@@ -70,8 +82,20 @@ fun GlassFrameworkApp(
     topBar: (@Composable BoxScope.() -> Unit)? = null,
     bottomNav: (@Composable BoxScope.() -> Unit)? = null,
     tabletRail: (@Composable () -> Unit)? = null,
+    bottomAccessory: (@Composable () -> Unit)? = null,
+    bottomMinimization: GlassBarMinimizationState? = null,
+    toolbarActions: List<GlassToolbarAction> = emptyList(),
+    scrollState: androidx.compose.foundation.ScrollState? = null,
+    trustedEd25519Keys: Map<String, String> = emptyMap(),
+    manifestUrl: String? = null,
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit,
 ) {
+    LaunchedEffect(resourceManager, trustedEd25519Keys, manifestUrl) {
+        if (manifestUrl != null) resourceManager.manifestUrl = manifestUrl
+        trustedEd25519Keys.forEach { (keyId, pubKeyHex) ->
+            resourceManager.addTrustedEd25519Key(keyId, pubKeyHex)
+        }
+    }
     CompositionLocalProvider(LocalGlassResources provides resourceManager) {
         GlassTheme(
             themeMode = themeMode,
@@ -87,17 +111,28 @@ fun GlassFrameworkApp(
 
             var topBarHeightDp by remember { mutableStateOf(0.dp) }
             var bottomNavHeightDp by remember { mutableStateOf(0.dp) }
+            var tabletAccessoryHeightDp by remember { mutableStateOf(0.dp) }
             var railWidthDp by remember { mutableStateOf(0.dp) }
 
             LaunchedEffect(topBar == null) {
                 if (topBar == null) topBarHeightDp = 0.dp
             }
-            LaunchedEffect(bottomNav == null) {
-                if (bottomNav == null) bottomNavHeightDp = 0.dp
+            LaunchedEffect(bottomNav == null, bottomAccessory == null) {
+                if (bottomNav == null && bottomAccessory == null) bottomNavHeightDp = 0.dp
+            }
+            LaunchedEffect(bottomAccessory == null) {
+                if (bottomAccessory == null) tabletAccessoryHeightDp = 0.dp
             }
             LaunchedEffect(tabletRail == null) {
                 if (tabletRail == null) railWidthDp = 0.dp
             }
+            val bottomBarScale by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (bottomMinimization?.minimized == true) 0.95f else 1f,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                ),
+                label = "frameworkBottomBarMinimization",
+            )
 
             BoxWithConstraints(modifier = modifier.fillMaxSize()) {
                 val isExpandedTablet = maxWidth >= 600.dp && tabletRail != null
@@ -107,10 +142,20 @@ fun GlassFrameworkApp(
                     } else {
                         16.dp
                     },
-                    bottom = navBottom + if (!isExpandedTablet && bottomNav != null) {
-                        (if (bottomNavHeightDp > 0.dp) bottomNavHeightDp + 24.dp else 96.dp)
-                    } else {
-                        24.dp
+                    bottom = when {
+                        !isExpandedTablet && (bottomNav != null || bottomAccessory != null) ->
+                            if (bottomNavHeightDp > 0.dp) {
+                                computeGlassBottomSafePadding(bottomNavHeightDp, navBottom, 0.dp)
+                            } else {
+                                navBottom + 96.dp
+                            }
+                        isExpandedTablet && bottomAccessory != null ->
+                            if (tabletAccessoryHeightDp > 0.dp) {
+                                computeGlassBottomSafePadding(tabletAccessoryHeightDp, navBottom, 0.dp)
+                            } else {
+                                navBottom + 80.dp
+                            }
+                        else -> navBottom + 24.dp
                     },
                     start = if (isExpandedTablet) {
                         (if (railWidthDp > 0.dp) railWidthDp + 20.dp else 88.dp)
@@ -149,16 +194,79 @@ fun GlassFrameworkApp(
                             ) {
                                 tabletRail?.invoke()
                             }
-                        } else if (bottomNav != null) {
+
+                            if (bottomAccessory != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = navBottom + 14.dp)
+                                        .onSizeChanged { size ->
+                                            tabletAccessoryHeightDp = with(density) { size.height.toDp() }
+                                        },
+                                ) {
+                                    bottomAccessory()
+                                }
+                            }
+                        } else if (bottomNav != null || bottomAccessory != null) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = navBottom + 14.dp)
-                                    .onSizeChanged { size ->
-                                        bottomNavHeightDp = with(density) { size.height.toDp() }
-                                    },
+                                    .fillMaxWidth(),
                             ) {
-                                bottomNav()
+                                if (scrollState != null && bottomNav != null) {
+                                    com.glassdesign.glass.GlassScrollEdgeEffect(
+                                        modifier = Modifier.align(Alignment.BottomCenter),
+                                        style = com.glassdesign.glass.GlassScrollEdgeStyle.Automatic,
+                                        position = com.glassdesign.glass.GlassScrollEdgePosition.Bottom,
+                                        height = 96.dp,
+                                        visible = scrollState.value > 24,
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = navBottom + 14.dp)
+                                        .onSizeChanged { size ->
+                                            // Measured AFTER inner bottom padding is applied to child constraints:
+                                            // this is the pure bar content height without navBottom.
+                                            bottomNavHeightDp = with(density) { size.height.toDp() }
+                                        },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    if (bottomAccessory != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(bottom = 8.dp)
+                                                .graphicsLayer {
+                                                    val s = if (bottomMinimization?.minimized == true) 0.94f else 1f
+                                                    scaleX = s
+                                                    scaleY = s
+                                                },
+                                        ) {
+                                            bottomAccessory()
+                                        }
+                                    }
+                                    if (bottomNav != null) {
+                                        Box(
+                                            modifier = Modifier.graphicsLayer {
+                                                scaleX = bottomBarScale
+                                                scaleY = bottomBarScale
+                                            },
+                                        ) {
+                                            bottomNav()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (toolbarActions.isNotEmpty() && topBar == null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = statusTop + 12.dp, end = 16.dp),
+                            ) {
+                                GlassToolbarActions(actions = toolbarActions)
                             }
                         }
                     },
@@ -226,9 +334,9 @@ fun GlassRuntimeResourcesSetting(
     val activeVer = resources.activeVersion
     val resolvedTitle = title ?: if (isEn) "Runtime Visual Resources" else "视觉资源热更新（Runtime Resources）"
     val description = if (isEn) {
-        "Update design tokens, glass optics, and icons with explicit consent without repackaging; rolls back automatically on failure."
+        "Signed Ed25519 manifests and bundles persist locally and re-verify on launch. New bundles pass an 8s live health window or roll back on repeated render failures. Offline mode immediately removes runtime overrides."
     } else {
-        "无需重打包即可经授权更新设计令牌、光学参数与矢量图标，异常时自动回滚至内置默认。"
+        "经 Ed25519 签名的清单与资源包本地持久化并在重启后重新验签；新包进入 8 秒渲染观察窗，连续异常自动回滚，切到仅离线立即撤销远程覆盖。"
     }
 
     GlassSettingsGroup(
@@ -236,6 +344,15 @@ fun GlassRuntimeResourcesSetting(
         modifier = modifier,
         description = description,
     ) {
+        val statusLabel = when (resources.status) {
+            com.glassdesign.theme.GlassResourceStatus.Checking -> if (isEn) "Checking for updates…" else "正在检查更新…"
+            com.glassdesign.theme.GlassResourceStatus.Downloading -> if (isEn) "Downloading verified bundle…" else "正在下载已验证资源…"
+            com.glassdesign.theme.GlassResourceStatus.PendingApproval -> if (isEn) "v${resources.pendingManifestVersion} ready for review" else "v${resources.pendingManifestVersion} 待确认安装"
+            com.glassdesign.theme.GlassResourceStatus.Updated -> if (isEn) "Updated and persisted" else "已更新并持久化保存"
+            com.glassdesign.theme.GlassResourceStatus.UpToDate -> if (isEn) "Up to date" else "已是最新版本"
+            com.glassdesign.theme.GlassResourceStatus.Error -> if (isEn) "Update error: ${resources.lastErrorCode ?: "unknown"}" else "更新异常：${resources.lastErrorCode ?: "未知"}"
+            else -> null
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -257,6 +374,37 @@ fun GlassRuntimeResourcesSetting(
                 GlassButton(
                     label = if (isEn) "Rollback" else "回滚默认",
                     onClick = { resources.rollback() },
+                )
+            }
+        }
+        if (statusLabel != null) {
+            Text(text = statusLabel, fontSize = GlassGeneratedTokens.Typography.fs12, color = colors.textSecondary)
+        }
+        var manifestUrlInput by remember(resources.manifestUrl) { mutableStateOf(resources.manifestUrl ?: "") }
+        GlassField(
+            value = manifestUrlInput,
+            onValueChange = { manifestUrlInput = it },
+            placeholder = if (isEn) "Manifest URL (https://…/manifest.json)" else "清单地址（https://…/manifest.json）",
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
+        ) {
+            GlassButton(
+                label = if (isEn) "Check Now" else "立即检查",
+                variant = ButtonVariant.Tonal,
+                onClick = {
+                    val target = manifestUrlInput.trim().ifEmpty { resources.manifestUrl }
+                    if (target != null) resources.manifestUrl = target
+                    resources.checkForUpdatesAsync(target)
+                },
+            )
+            if (resources.pendingManifestVersion != null) {
+                GlassButton(
+                    label = if (isEn) "Apply v${resources.pendingManifestVersion}" else "安装 v${resources.pendingManifestVersion}",
+                    variant = ButtonVariant.Primary,
+                    onClick = { resources.applyPendingUpdateAsync() },
                 )
             }
         }

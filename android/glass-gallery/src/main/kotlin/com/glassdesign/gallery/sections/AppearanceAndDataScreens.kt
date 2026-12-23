@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import com.glassdesign.components.CollectionLayout
 import com.glassdesign.components.CoverArtSize
 import com.glassdesign.components.GlassAudioSpectrum
+import com.glassdesign.components.GlassButton
+import com.glassdesign.components.ButtonVariant
 import com.glassdesign.components.GlassBadge
 import com.glassdesign.components.GlassCard
 import com.glassdesign.components.GlassCollectionView
@@ -62,8 +64,8 @@ fun AppearanceScreen(
     locale: GlassLocale,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
-    accentHex: String,
-    onAccentHexChange: (String) -> Unit,
+    accentHex: String?,
+    onAccentHexChange: (String?) -> Unit,
     effectsTier: GlassEffectsTier,
     onEffectsTierChange: (GlassEffectsTier) -> Unit,
     cornerSmooth: Boolean,
@@ -105,13 +107,22 @@ fun AppearanceScreen(
 
         GlassSectionTitle(tr("强调色盘与 HSV 取色器", "Accent Presets & Color Picker", locale))
         GlassCard {
-            GlassSwatches(selectedHex = accentHex, onSelectHex = onAccentHexChange)
+            val resolvedAccent = accentHex ?: GlassTheme.accentHex
+            GlassButton(
+                label = when {
+                    accentHex == null -> tr("当前跟随资源默认强调色", "Following runtime default accent", locale)
+                    else -> tr("恢复跟随资源默认", "Follow Runtime Default", locale)
+                },
+                variant = if (accentHex == null) ButtonVariant.Tonal else ButtonVariant.Default,
+                onClick = { onAccentHexChange(null) },
+            )
+            GlassSwatches(selectedHex = resolvedAccent, onSelectHex = { onAccentHexChange(it) })
             GlassColorWell(
-                hex = accentHex,
-                onHexChange = onAccentHexChange,
+                hex = resolvedAccent,
+                onHexChange = { onAccentHexChange(it) },
                 label = tr("当前强调色", "Accent Hex", locale),
             )
-            GlassColorPicker(hex = accentHex, onHexChange = onAccentHexChange)
+            GlassColorPicker(hex = resolvedAccent, onHexChange = { onAccentHexChange(it) })
         }
 
         GlassSectionTitle(tr("文件选择与拖放区", "File Picker & Drop Zone", locale))
