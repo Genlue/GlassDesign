@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import GlassCore
 import Observation
 import XCTest
 @testable import GlassDesign
