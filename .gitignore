@@ -19,4 +19,4 @@ node_modules
 /macos/.swiftpm
 /macos/Vendor
 
-/tests/.visual-artifacts
+/tests/visual-artifacts

@@ -212,16 +212,16 @@ $env:GD_REDUCED_MOTION='1'; node web/smoke.mjs target/glass-web-smoke
 
 #### Windows / macOS 验证归属说明
 - 本机（Windows 开发环境）已实测：Rust 核心与控件单测（core 48 / design 76）、三条 `cargo check`（wasm、`--no-default-features`、gallery wasm）、`glass-design-host` 与 `glass-design-app` `cargo check`、`verify-visual-web.mjs` 真 Chrome 门禁与 5 张 Windows 基线通过（最终合并状态以主代理收尾复跑与 GitHub CI 为准）。
-- **SwiftUI / macOS 代码在本机 Windows 未编译**：Windows 没有 macOS SwiftUI/AppKit SDK，macOS 端的最终编译、`swift test` 结果以 GitHub `macos-swift` job（`macos-latest` 当前 macOS 26.x 宿主、默认 Xcode 26.6 / macOS 26.6 SDK）为准。macOS 原生 UI 截图像素基线与 Android Compose 原生截图像素基线目前**尚未纳入 CI**。
+- **SwiftUI / macOS 代码在本机 Windows 未编译**：Windows 没有 macOS SwiftUI/AppKit SDK，macOS 端的最终编译、`swift test` 结果以 GitHub `macos-swift` job（`macos-26-intel`：macOS 26.7.3 宿主、默认 Xcode 26.6 / macOS 26.5 SDK）上的结果为准。macOS 原生 UI 截图像素基线与 Android Compose 原生截图像素基线目前**尚未纳入 CI**。
 
 ---
 
 ### 5.3 macOS（SwiftUI + `GlassCore` + `GlassCoreFFI`）
 
 #### 工具链硬要求
-- **编译必须用 Xcode 26+（macOS 26 SDK）**：因为 `GlassDesign` 直接引用了 `.glassEffect`、`GlassEffectContainer`、`glassEffectID`、`glassEffectUnion`、`ToolbarSpacer`、`sharedBackgroundVisibility`、`scrollEdgeEffectStyle`、`ConcentricRectangle`、`containerShape` 等 **macOS 26.0 SDK** 符号，以及 `visibilityPriority`（**macOS 26.1 SDK**，代码中用 `if #available(macOS 26.1, *)` 保护）。`accessibilityShowBorders` 声明为 macOS 11.0（`@backDeployed`），Xcode 26 SDK 可直接读取。
+- **编译必须用 Xcode 26+（macOS 26 SDK）**：因为 `GlassDesign` 直接引用了 `.glassEffect`、`GlassEffectContainer`、`glassEffectID`、`glassEffectUnion`、`ToolbarSpacer`、`sharedBackgroundVisibility`、`scrollEdgeEffectStyle`、`ConcentricRectangle`、`containerShape` 等 **macOS 26.0 SDK** 符号，；注意 `ToolbarContent.visibilityPriority` 经 CI 实测**不在 macOS 26.5 SDK 的 `ToolbarContent` 接口中**（DocC 的 `macOS 26.1+` 标签与 `iOS 27.0+` 不一致），`GlassToolbarGroup` 仅在 `Package.swift` 检测到 macOS 27+ SDK 时以 `GLASS_SDK_HAS_VISIBILITY_PRIORITY` 宏并在 `if #available(macOS 27.0, *)` 下调用，macOS 26.x SDK 下编译 `sharedBackgroundVisibility` + `ToolbarSpacer(.fixed)` 分支。`accessibilityShowBorders` 声明为 macOS 11.0（`@backDeployed`），Xcode 26 SDK 可直接读取。
 - **部署目标 macOS 14.0+**：`Package.swift` `platforms: [.macOS(.v14)]`，`swift-tools-version: 5.10`（Swift 5 语言模式），可执行目标带 `-platform_version macos 14.0 <sdkVersion>` 链接参数。
-- **不引用 Xcode 27 SDK-only 符号**：`EmptyView: ToolbarContent`（27 才新增遵循，用自定义 `GlassEmptyToolbarContent`）、`ToolbarContentBuilder` 零参 `buildBlock()`（不存在）、`toolbarMinimizationBehavior`/`ToolbarOverflowMenu`/`topBarPinnedTrailing` 等均未直接引用。SwiftUI 27 视觉/交互由自研组件 + 原生 26 API 组合实现；在 **macOS 27 系统上运行时**，原生 `.glassEffect` 自动响应 27 系统级材质滑块与边缘/扩散精修。GitHub runner-images 目前没有 `macos-27` 标签，CI 在 `macos-latest`（macOS 26.x / Xcode 26.6 SDK）跑构建与测试。
+- **不引用 Xcode 27 SDK-only 符号**：`EmptyView: ToolbarContent`（27 才新增遵循，用自定义 `GlassEmptyToolbarContent`）、`ToolbarContentBuilder` 零参 `buildBlock()`（不存在）、`toolbarMinimizationBehavior`/`ToolbarOverflowMenu`/`topBarPinnedTrailing` 等均未直接引用。SwiftUI 27 视觉/交互由自研组件 + 原生 26 API 组合实现；在 **macOS 27 系统上运行时**，原生 `.glassEffect` 自动响应 27 系统级材质滑块与边缘/扩散精修。GitHub runner-images 提供 `xcode-27`（arm64）标签，CI 目前在 `macos-26-intel`（macOS 26.7.3 / Xcode 26.6 / macOS 26.5 SDK）跑构建与测试。
 
 #### 1. 使用官方脚本构建（推荐）
 

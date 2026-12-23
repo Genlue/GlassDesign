@@ -136,7 +136,9 @@ jobs:
 
   macos-swift:
     name: macOS · SwiftPM & UniFFI
-    runs-on: macos-latest
+    # macOS 26.7.3 x64 + 默认 Xcode 26.6（macOS 26.5 SDK），与 macos-latest 工具链一致；
+    # arm64 公共池排队超 15 分钟会被平台取消，故走有容量的 macos-26-intel 池（build 脚本支持 x86_64 --host-only）
+    runs-on: macos-26-intel
 
     steps:
       - uses: actions/checkout@v6
@@ -249,13 +251,13 @@ jobs:
 
       - name: 构建真实 WASM 并运行浏览器视觉与无障碍门禁
         shell: bash
-        run: node scripts/verify-visual-web.mjs --platform=windows --keep-artifacts --artifacts-dir=tests/.visual-artifacts
+        run: node scripts/verify-visual-web.mjs --platform=windows --keep-artifacts --artifacts-dir=tests/visual-artifacts
 
-      - name: 上传视觉门禁截图与差异热力图（供跨机基线核对）
+      - name: 上传视觉门禁截图与差异热力图（供跨机基线核对与刷新）
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: windows-web-visual-${{ github.run_id }}
-          path: tests/.visual-artifacts
+          path: tests/visual-artifacts
           if-no-files-found: ignore
           retention-days: 7
