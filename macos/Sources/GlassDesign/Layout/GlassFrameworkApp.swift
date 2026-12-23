@@ -83,9 +83,13 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
             GlassAppShell(
                 title: title,
                 columnVisibility: effectiveColumnVisibility,
-                sidebar: { sidebar },
-                detail: { detail },
-                toolbar: { toolbarContent }
+                inspectorPresented: .constant(false),
+                sidebarWidth: GlassMetrics.navWidth,
+                inspectorWidth: 280,
+                sidebarContent: sidebar,
+                detailContent: detail,
+                inspectorContent: EmptyView(),
+                toolbarValue: toolbarContent
             )
         }
     }

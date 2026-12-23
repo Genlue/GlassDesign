@@ -29,15 +29,42 @@ public struct GlassAppShell<Sidebar: View, Detail: View, InspectorContent: View,
         @ViewBuilder inspector: () -> InspectorContent,
         @ToolbarContentBuilder toolbar: () -> ToolbarItems
     ) {
+        self.init(
+            title: title,
+            columnVisibility: columnVisibility,
+            inspectorPresented: inspectorPresented,
+            sidebarWidth: sidebarWidth,
+            inspectorWidth: inspectorWidth,
+            sidebarContent: sidebar(),
+            detailContent: detail(),
+            inspectorContent: inspector(),
+            toolbarValue: toolbar()
+        )
+    }
+
+    /// Value-based initializer that bypasses `@ToolbarContentBuilder` single-expression
+    /// opaque wrapping (`some ToolbarContent`), which otherwise cannot satisfy a concrete
+    /// `ToolbarItems == GlassEmptyToolbarContent` constraint.
+    init(
+        title: String,
+        columnVisibility: Binding<NavigationSplitViewVisibility>,
+        inspectorPresented: Binding<Bool>,
+        sidebarWidth: CGFloat,
+        inspectorWidth: CGFloat,
+        sidebarContent: Sidebar,
+        detailContent: Detail,
+        inspectorContent: InspectorContent,
+        toolbarValue: ToolbarItems
+    ) {
         self.title = title
         self._columnVisibility = columnVisibility
         self._inspectorPresented = inspectorPresented
         self.sidebarWidth = sidebarWidth
         self.inspectorWidth = inspectorWidth
-        self.sidebar = sidebar()
-        self.detail = detail()
-        self.inspector = inspector()
-        self.toolbarContent = toolbar()
+        self.sidebar = sidebarContent
+        self.detail = detailContent
+        self.inspector = inspectorContent
+        self.toolbarContent = toolbarValue
         self.hasInspector = InspectorContent.self != EmptyView.self
     }
 
@@ -104,9 +131,13 @@ public extension GlassAppShell where InspectorContent == EmptyView, ToolbarItems
         self.init(
             title: title,
             columnVisibility: columnVisibility,
-            sidebar: sidebar,
-            detail: detail,
-            toolbar: { GlassEmptyToolbarContent() }
+            inspectorPresented: .constant(false),
+            sidebarWidth: sidebarWidth,
+            inspectorWidth: 280,
+            sidebarContent: sidebar(),
+            detailContent: detail(),
+            inspectorContent: EmptyView(),
+            toolbarValue: GlassEmptyToolbarContent()
         )
     }
 }
@@ -208,8 +239,11 @@ public struct GlassNavItem: View {
 }
 
 /// Declarative toolbar grouping helper that uses native `ToolbarSpacer(.fixed)` and shared Liquid Glass
-/// background visibility on macOS 26+ (plus `ToolbarItemVisibilityPriority` on macOS 26.1+) so adjacent
-/// items fuse into one system-managed glass group without any custom toolbar background overlays.
+/// background visibility on macOS 26+ so adjacent items fuse into one system-managed glass group without
+/// custom toolbar background overlays. `highPriority` additionally maps to native
+/// `ToolbarContent.visibilityPriority` when compiling against a macOS 27+ SDK that provides the symbol;
+/// on macOS 26.x SDK builds the parameter is preserved for source compatibility without emitting an
+/// unavailable selector.
 public struct GlassToolbarGroup<Content: ToolbarContent>: ToolbarContent {
     private let placement: ToolbarItemPlacement
     private let sharedBackgroundVisible: Bool
@@ -237,12 +271,13 @@ public struct GlassToolbarGroup<Content: ToolbarContent>: ToolbarContent {
         }
     }
 
+#if GLASS_SDK_HAS_VISIBILITY_PRIORITY
     @available(macOS 26.0, *)
     @ToolbarContentBuilder
     private var groupBody: some ToolbarContent {
         let sharedContent = content.sharedBackgroundVisibility(sharedBackgroundVisible ? .visible : .hidden)
         ToolbarSpacer(.fixed, placement: placement)
-        if #available(macOS 26.1, *) {
+        if #available(macOS 27.0, *) {
             if highPriority {
                 sharedContent.visibilityPriority(.high)
             } else {
@@ -252,6 +287,14 @@ public struct GlassToolbarGroup<Content: ToolbarContent>: ToolbarContent {
             sharedContent
         }
     }
+#else
+    @available(macOS 26.0, *)
+    @ToolbarContentBuilder
+    private var groupBody: some ToolbarContent {
+        content.sharedBackgroundVisibility(sharedBackgroundVisible ? .visible : .hidden)
+        ToolbarSpacer(.fixed, placement: placement)
+    }
+#endif
 }
 
 /// Native `ToolbarSpacer` wrapper on macOS 26+ (fixed by default, `.flexible` optional), or an empty

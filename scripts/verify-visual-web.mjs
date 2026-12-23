@@ -746,6 +746,7 @@ async function captureElementShot(cdp, outPath, { selector, fixedRect, scrollInt
   const y = Math.max(0, Math.min(VIEWPORT.height - 1, box.y));
   const width = Math.max(1, Math.min(VIEWPORT.width - x, box.width));
   const height = Math.max(1, Math.min(VIEWPORT.height - y, box.height));
+  const clamped = width !== box.width || height !== box.height || x !== box.x || y !== box.y;
   // 确保视口干净：无焦点环、鼠标不在目标上
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
   await cdp.evaluate(`new Promise((resolve) => {
@@ -760,7 +761,7 @@ async function captureElementShot(cdp, outPath, { selector, fixedRect, scrollInt
   const buf = Buffer.from(shot.data, 'base64');
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, buf);
-  return { file: path.basename(outPath), bytes: buf.length, width, height, x, y };
+  return { file: path.basename(outPath), bytes: buf.length, width, height, x, y, rawX: box.x, rawY: box.y, rawWidth: box.width, rawHeight: box.height, clamped };
 }
 
 async function injectFreezeStyle(cdp) {
@@ -969,6 +970,9 @@ async function main() {
       '--no-sandbox',
       '--window-size=1280,900',
       '--force-device-scale-factor=1',
+      '--disable-gpu',
+      '--disable-lcd-text',
+      '--force-color-profile=srgb',
       '--hide-scrollbars',
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',
@@ -1291,6 +1295,35 @@ async function main() {
       addCheck('全页 DOM 无重复 id（含常驻隐藏经典页与框架页并存）', false, e.message);
     }
 
+    // 底栏与附属条横向对齐：不得超出 .l-main 可视边界，且中心与 .l-main 中心一致
+    try {
+      const m = await cdp.evaluate(`(() => {
+        ${JS_HELPERS}
+        const app = document.querySelector('.l-glass-app:not([style*="display: none"])') || document.querySelector('.l-glass-app');
+        const main = app && app.querySelector('.l-main');
+        const slot = app && app.querySelector('.g-app-bottom-slot');
+        if (!main || !slot) return { error: 'missing .l-main or .g-app-bottom-slot' };
+        const mr = main.getBoundingClientRect();
+        const sr = slot.getBoundingClientRect();
+        const cs = getComputedStyle(slot);
+        return {
+          mainLeft: mr.left, mainRight: mr.right, mainCenter: mr.left + mr.width / 2,
+          slotLeft: sr.left, slotRight: sr.right, slotWidth: sr.width,
+          slotCenter: sr.left + sr.width / 2, slotTop: sr.top, slotBottom: sr.bottom,
+          position: cs.position, left: cs.left, transform: cs.transform, bottom: cs.bottom,
+          parentClass: slot.parentElement && slot.parentElement.className,
+          parentPosition: slot.parentElement ? getComputedStyle(slot.parentElement).position : null,
+        };
+      })()`);
+      console.log(`[METRIC] bottom-slot ${JSON.stringify(m)}`);
+      const delta = m.slotCenter - m.mainCenter;
+      addCheck('底部 GlassTabBar/附属条槽位在 .l-main 内水平居中且不超出边界',
+        !m.error && Math.abs(delta) <= 2 && m.slotLeft >= m.mainLeft - 1 && m.slotRight <= m.mainRight + 1,
+        { ...m, centerDelta: delta });
+    } catch (e) {
+      addCheck('底部 GlassTabBar/附属条槽位在 .l-main 内水平居中且不超出边界', false, e.message);
+    }
+
     // ---------- 6. Part B：基线截图 ----------
     // 6.1 先恢复确定性初始状态并注入 freeze-style 关闭 CSS 动画/过渡
     await setTheme(cdp, 'light');
@@ -1312,7 +1345,7 @@ async function main() {
     const shotSpecsLight = [
       { name: 'framework-top-light.png', fixedRect: { x: 10, y: 10, width: 1260, height: 210, stageScrollTop: 0 } },
       { name: 'framework-optics-light.png', selector: '.fw-optics-stage', scrollIntoCenter: false, topOffset: 76, pad: 6 },
-      { name: 'framework-bottombar-light.png', selector: '.l-glass-app .g-app-bottom-slot', scrollIntoCenter: false, pad: 2 },
+      { name: 'framework-bottombar-light.png', fixedRect: { x: 560, y: 796, width: 384, height: 90, stageScrollTop: 0 } },
     ];
     for (const spec of shotSpecsLight) {
       const s = await captureElementShot(cdp, path.join(actualDir, spec.name), spec);
@@ -1406,7 +1439,9 @@ async function main() {
       report.visualDiff = cmp;
       visualFailed = cmp.failed;
       for (const r of cmp.results) {
-        console.log(`[VISUAL] ${r.file}: status=${r.status} mismatchRatio=${r.mismatchRatio !== undefined ? Number(r.mismatchRatio).toFixed(6) : 'n/a'} mismatchedPixels=${r.mismatchedPixels ?? '-'}${r.heatmapFile ? ' heatmap=' + r.heatmapFile : ''}`);
+        const shotMeta = report.screenshots.find((s) => s.file === r.file);
+        const clampNote = shotMeta ? ` shot=${shotMeta.width}x${shotMeta.height}@(${shotMeta.rawX},${shotMeta.rawY},raw ${shotMeta.rawWidth}x${shotMeta.rawHeight}${shotMeta.clamped ? ',CLAMPED' : ''})` : '';
+        console.log(`[VISUAL] ${r.file}: status=${r.status} dimensionMismatch=${r.dimensionMismatch ?? '-'} mismatchRatio=${r.mismatchRatio !== undefined ? Number(r.mismatchRatio).toFixed(6) : 'n/a'} mismatchedPixels=${r.mismatchedPixels ?? '-'} actual=${r.width ?? '?'}x${r.height ?? '?'}${clampNote}${r.heatmapFile ? ' heatmap=' + r.heatmapFile : ''}`);
       }
       if (cmp.fatal) console.error(`[FAIL] ${cmp.fatal}`);
       const partAFailures = report.checks.filter((c) => !c.ok);

@@ -6,6 +6,10 @@ import Foundation
 
 extension FfiSurfaceKind: Sendable {}
 
+// Also required by `GlassSegmented<ID: Hashable & Sendable>` when the Appearance section
+// binds segmented options directly to `FfiThemeMode`.
+extension FfiThemeMode: Sendable {}
+
 extension FfiGlassOptics: Sendable {}
 
 extension FfiGlassTierSpec: Sendable {}

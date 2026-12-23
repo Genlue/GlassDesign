@@ -249,4 +249,13 @@ jobs:
 
       - name: 构建真实 WASM 并运行浏览器视觉与无障碍门禁
         shell: bash
-        run: node scripts/verify-visual-web.mjs
+        run: node scripts/verify-visual-web.mjs --platform=windows --keep-artifacts --artifacts-dir=tests/.visual-artifacts
+
+      - name: 上传视觉门禁截图与差异热力图（供跨机基线核对）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-web-visual-${{ github.run_id }}
+          path: tests/.visual-artifacts
+          if-no-files-found: ignore
+          retention-days: 7

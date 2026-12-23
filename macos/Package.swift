@@ -17,14 +17,29 @@ private func resolveMacOSSDKVersion() -> String? {
     candidates.append("/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/SDKSettings.plist")
     candidates.append("/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/SDKSettings.plist")
     for path in candidates {
-        if let dict = NSDictionary(contentsOfFile: path),
-           let version = dict["Version"] as? String,
-           !version.isEmpty {
-            return version
+        if let dict = NSDictionary(contentsOfFile: path) {
+            if let version = dict["Version"] as? String, !version.isEmpty {
+                return version
+            }
+            if let version = dict["CFBundleShortVersionString"] as? String, !version.isEmpty {
+                return version
+            }
         }
     }
     return nil
 }
+
+// `ToolbarContent.visibilityPriority` is not declared in the macOS 26.x SDK swiftinterface
+// (DocC lists iOS 27.0+ with an inconsistent macOS 26.1 tag). Only enable native calls when
+// compiling against an SDK whose major version actually declares it (macOS 27+).
+private let glassSwiftSettings: [SwiftSetting] = {
+    guard let sdkVersion = resolveMacOSSDKVersion(),
+          let majorPart = sdkVersion.split(separator: ".").first,
+          let major = Int(majorPart), major >= 27 else {
+        return []
+    }
+    return [.define("GLASS_SDK_HAS_VISIBILITY_PRIORITY")]
+}()
 
 private let sdkLinkerSettings: [LinkerSetting] = {
     guard let sdkVersion = resolveMacOSSDKVersion() else { return [] }
@@ -69,7 +84,8 @@ let package = Package(
         .target(
             name: "GlassDesign",
             dependencies: ["GlassCore"],
-            path: "Sources/GlassDesign"
+            path: "Sources/GlassDesign",
+            swiftSettings: glassSwiftSettings
         ),
         .executableTarget(
             name: "GlassDesignGallery",

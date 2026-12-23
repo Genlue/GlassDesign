@@ -18,3 +18,5 @@ node_modules
 /macos/.build
 /macos/.swiftpm
 /macos/Vendor
+
+/tests/.visual-artifacts

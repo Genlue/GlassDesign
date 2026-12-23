@@ -19,18 +19,49 @@ final class GlassResourceGoldenTests: XCTestCase {
     private let fixedNow: UInt64 = 1_767_225_600 // 2026-01-01T00:00:00Z, deterministic golden timestamp
 
     private func specDirectory() throws -> URL {
-        let fileURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        var candidate = fileURL
-        for _ in 0..<8 {
-            let spec = candidate.appendingPathComponent("spec", isDirectory: true)
-            let probe = spec.appendingPathComponent("runtime-bundle-golden.json")
-            if FileManager.default.fileExists(atPath: probe.path) {
+        let fm = FileManager.default
+        let required = [
+            "runtime-bundle-golden.json",
+            "runtime-manifest-golden.json",
+            "svg-safety-vectors.json",
+        ]
+        var rootsToProbe: [URL] = []
+
+        // 1. Compile-time absolute source path: .../<repo>/macos/Tests/GlassDesignTests/<file>.swift
+        var sourceDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        for _ in 0..<10 {
+            rootsToProbe.append(sourceDir)
+            sourceDir = sourceDir.deletingLastPathComponent()
+        }
+
+        // 2. Process CWD (may be repo root, macos/ package dir, or a .build subdirectory) and its ancestors.
+        var cwdDir = URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true)
+        for _ in 0..<6 {
+            rootsToProbe.append(cwdDir)
+            cwdDir = cwdDir.deletingLastPathComponent()
+        }
+
+        var searchedPaths: [String] = []
+        for root in rootsToProbe {
+            let spec = root.appendingPathComponent("spec", isDirectory: true)
+            let specPath = spec.standardizedFileURL.path
+            if searchedPaths.contains(specPath) { continue }
+            searchedPaths.append(specPath)
+            let missing = required.filter {
+                !fm.fileExists(atPath: spec.appendingPathComponent($0).path)
+            }
+            if missing.isEmpty {
                 return spec
             }
-            candidate = candidate.deletingLastPathComponent()
         }
-        XCTFail("spec directory not found relative to #filePath")
-        throw NSError(domain: "GlassResourceGoldenTests", code: 1)
+
+        let message = "Golden spec files not found. CWD=\(fm.currentDirectoryPath), #filePath=\(#filePath). Checked spec dirs: \(searchedPaths.joined(separator: ", "))"
+        XCTFail(message)
+        throw NSError(
+            domain: "GlassResourceGoldenTests",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
     }
 
     private func loadSpecJSON(_ filename: String) throws -> [String: Any] {
@@ -1026,7 +1057,8 @@ final class GlassResourceGoldenTests: XCTestCase {
         XCTAssertEqual(pendingOutcome, .pendingApproval(version: "2.0.0"))
         XCTAssertEqual(notifyMgr.lastManifestGeneratedAt, 0)
         XCTAssertNotNil(notifyMgr.pendingManifest)
-        XCTAssertTrue(await notifyMgr.applyPendingUpdate())
+        let didApplyPendingNotify = await notifyMgr.applyPendingUpdate()
+        XCTAssertTrue(didApplyPendingNotify)
         XCTAssertEqual(notifyMgr.lastManifestGeneratedAt, 7777)
         XCTAssertEqual(notifyMgr.activeVersion, "2.0.0")
     }
