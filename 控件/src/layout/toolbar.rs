@@ -93,8 +93,10 @@ pub fn Capsule(
     } else {
         format!("{cls} {class}")
     };
+    let droplet_ref = NodeRef::<leptos::html::Div>::new();
+    crate::base::droplet::use_droplet_clip(droplet_ref);
     view! {
-        <div class=cls data-size=width data-glass=glass data-tauri-drag-region="false">{children()}</div>
+        <div class=cls node_ref=droplet_ref data-size=width data-glass=glass data-tauri-drag-region="false">{children()}</div>
     }
 }
 
@@ -238,9 +240,12 @@ pub fn CollapsibleCapsule(
         format!("c-capsule c-collapsible-capsule {class}")
     };
 
+    let droplet_ref = NodeRef::<leptos::html::Div>::new();
+    crate::base::droplet::use_droplet_clip(droplet_ref);
     view! {
         <div
             class=cls
+            node_ref=droplet_ref
             data-expanded=move || if expanded.get() { "1" } else { "0" }
             data-tauri-drag-region="false"
         >

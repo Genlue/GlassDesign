@@ -158,6 +158,7 @@ pub fn GlassSurface(
         .filter(|t| is_safe_css_value(t))
         .map(str::to_string);
     let safe_radius = radius.map(|r| r.max(0.0));
+    let surface_ref = NodeRef::<leptos::html::Div>::new();
 
     let inline_style = move || {
         let mut s = format!(
@@ -174,9 +175,15 @@ pub fn GlassSurface(
         s
     };
 
+    // 胶囊类 kind 与 circle=true 统一走同一套水滴曲线（1:1 由曲线自然得精确圆），不再分圆/非圆两套公式。
+    if circle || matches!(kind, GlassSurfaceKind::Capsule | GlassSurfaceKind::Dock | GlassSurfaceKind::Toast | GlassSurfaceKind::Thumb) {
+        crate::base::droplet::use_droplet_clip(surface_ref);
+    }
+
     view! {
         <div
             class=cls
+            node_ref=surface_ref
             style=inline_style
             data-glass-kind=kind.as_attr()
             data-glass-circle=if circle { "true" } else { "false" }
@@ -240,8 +247,12 @@ pub fn ConcentricShape(
         "--gd-outer-r: {:.1}px; --gd-concentric-r: {:.1}px; --gd-concentric-inset: {:.1}px;",
         safe_outer, inner_radius, safe_inset
     );
+    let concentric_ref = NodeRef::<leptos::html::Div>::new();
+    if is_circle {
+        crate::base::droplet::use_droplet_clip(concentric_ref);
+    }
     view! {
-        <div class=cls style=style data-concentric-circle=if is_circle { "true" } else { "false" }>
+        <div class=cls node_ref=concentric_ref style=style data-concentric-circle=if is_circle { "true" } else { "false" }>
             {children()}
         </div>
     }

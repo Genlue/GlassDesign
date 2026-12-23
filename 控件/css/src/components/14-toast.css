@@ -57,7 +57,10 @@
       rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
       rgb(255 255 255 / 0) 68%
     );
-  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+  --gd-c0: 0.78;
+  --gd-m1: -0.80;
+  --gd-dm: 0.52;
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.16)) * 100%), transparent);
   backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 0.35)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 0.35)))
@@ -70,25 +73,21 @@
   will-change: transform, opacity;
 }
 
-/* 外轮廓细黑线：严格画在提示条盒外 */
+[data-theme="dark"] .c-toast {
+  --gd-c0: 0.80;
+  --gd-m1: -0.80;
+  --gd-dm: 0.52;
+}
+
+/* 两侧本色乘性压暗（替代旧盒外纯黑线） */
 .c-toast::before {
   content: "";
   position: absolute;
-  inset: -0.6px;
+  inset: 0;
   border-radius: inherit;
-  padding: 0.6px;
-  background: linear-gradient(
-    90deg,
-    rgb(0 0 0 / 1) 0px,
-    rgb(0 0 0 / 0) 17px,
-    rgb(0 0 0 / 0) calc(100% - 17px),
-    rgb(0 0 0 / 1) 100%
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  opacity: var(--lg-dark-alpha, 0.20);
+  background: linear-gradient(90deg, rgb(216 222 234) 0px, rgb(255 255 255) 3.5px, rgb(255 255 255) calc(100% - 3.5px), rgb(216 222 234) 100%);
+  mix-blend-mode: multiply;
+  opacity: 0.7;
   pointer-events: none;
   z-index: 2;
 }

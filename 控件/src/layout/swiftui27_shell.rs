@@ -12,6 +12,7 @@ use crate::base::id::next_id;
 use crate::base::overlay::{
     listen_window, schedule_after, GlobalListener, OverlayHost, OverlayId, OverlayKind,
 };
+use crate::layout::framework::FrameworkBarMinimization;
 use crate::layout::glass_primitives::{GlassSurface, GlassSurfaceKind};
 use crate::widgets::button::{IconButton, IconButtonVariant};
 use crate::widgets::form_field::FormField;
@@ -547,7 +548,10 @@ pub fn GlassTabBar(
     let list_ref = NodeRef::<leptos::html::Div>::new();
     let root_ref = NodeRef::<leptos::html::Div>::new();
     let auto_min = RwSignal::new(false);
-    let is_minimized = Signal::derive(move || minimized.get() || auto_min.get());
+    let fw_min = use_context::<FrameworkBarMinimization>();
+    let is_minimized = Signal::derive(move || {
+        minimized.get() || auto_min.get() || fw_min.map(|m| m.0.get()).unwrap_or(false)
+    });
 
     let select_item = move |id: String| {
         selected.set(id.clone());
@@ -574,8 +578,9 @@ pub fn GlassTabBar(
     on_cleanup(move || resize_listener.remove());
 
     // Scroll-driven minimization (toolbarMinimizationBehavior(.onScrollDown)).
+    // 处于 GlassFrameworkApp 内建接管 context 下时跳过本组件旧的 window listener，避免重复/串扰。
     let scroll_listener = StoredValue::new_local(None::<GlobalListener>);
-    if auto_minimize {
+    if auto_minimize && fw_min.is_none() {
         let last_top = Rc::new(std::cell::Cell::new(None::<f64>));
 
         let find_scroller = Rc::new(move || -> Option<web_sys::Element> {
@@ -690,7 +695,7 @@ pub fn GlassTabBar(
             class=cls
             node_ref=root_ref
             data-minimized=move || if is_minimized.get() { "true" } else { "false" }
-            data-auto-minimize=if auto_minimize { "true" } else { "false" }
+            data-auto-minimize=if auto_minimize || fw_min.is_some() { "true" } else { "false" }
         >
             <GlassSurface kind=GlassSurfaceKind::Capsule class="g-tabbar__pill">
                 <div

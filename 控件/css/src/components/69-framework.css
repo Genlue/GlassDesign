@@ -19,8 +19,26 @@
       外圈极细暗色收边（从复杂背景切出来）+ 内圈明亮镜面高光 + 低涂层通透基底
    -------------------------------------------------------------------------- */
 
+/* --gd-veil-a 在每个材质元素本地解析其专属分段曲线（c0, m1, dm 由下方各 kind 显式给定），
+   不使用全局 --lg-coating 乘子，也不被后加载的 optics.css --lg-coating 覆盖。 */
+:is(
+  .g-glass-surface,
+  .c-capsule,
+  .c-glass-chrome,
+  .c-glass-panel,
+  .c-menu,
+  .c-glass-sheet,
+  .c-toast,
+  .c-dock__pill
+) {
+  --gd-veil-a: calc(
+    var(--gd-c0, 0.14) +
+    var(--gd-m1, 0) * var(--gd-transparency, 0.55) +
+    var(--gd-dm, 0) * max(0, var(--gd-transparency, 0.55) - 0.5)
+  );
+}
+
 .g-glass-surface {
-  --gd-coat-k: 2.4;
   --gd-blur: var(--m-panel-blur);
   --gd-glass-tint: rgb(var(--glass-rgb));
   position: relative;
@@ -29,22 +47,22 @@
   box-sizing: border-box;
   color: var(--text-primary);
   background-image:
-    /* 斜向镜面亮斑（顶部偏左入射） */
     radial-gradient(
-      135% 60% at 42% -22%,
-      rgb(255 255 255 / calc(0.34 * var(--lg-bloom, var(--lg-stroke-alpha, 0.58)))) 0%,
-      transparent 68%
+      135% 56% at 50% -18%,
+      rgb(255 255 255 / 0.30) 0%,
+      rgb(255 255 255 / 0.08) 38%,
+      transparent 70%
     ),
-    /* 底部折返亮带 */
     radial-gradient(
-      140% 55% at 50% 120%,
-      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha, 0.58)) * var(--hl-bottom, 0.88))) 0%,
+      135% 56% at 50% 118%,
+      rgb(255 255 255 / 0.22) 0%,
+      rgb(255 255 255 / 0.06) 38%,
       transparent 70%
     );
   background-color: color-mix(
     in srgb,
-    color-mix(in srgb, rgb(var(--glass-rgb)), var(--gd-glass-tint, rgb(var(--glass-rgb))) 18%)
-      calc(var(--lg-coating, 0.24) * var(--gd-coat-k) * 100%),
+    color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) 88%, var(--gd-glass-tint, rgb(var(--glass-rgb))))
+      calc(var(--gd-veil-a, 0.18) * 100%),
     transparent
   );
   backdrop-filter: blur(calc(var(--gd-blur) * var(--glass-blur-k, 1)))
@@ -53,80 +71,109 @@
     saturate(calc(var(--lg-vibrancy, 1.85) * 100%));
   border: none;
   box-shadow:
-    /* 内圈顶部明亮镜面高光 */
-    inset 0 1px 0 rgb(255 255 255 / calc(0.92 * var(--lg-stroke-alpha, 0.58))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.40 * var(--lg-stroke-alpha, 0.58) * var(--hl-bottom, 0.88))),
-    inset 0 0 0 0.5px rgb(255 255 255 / calc(0.16 * var(--lg-stroke-alpha, 0.58))),
-    /* 外圈暗色收边（darkened edge，把玻璃从杂讯背景里切出来） */
-    0 0 0 0.5px rgb(0 0 0 / calc(0.15 * var(--shadow-k, 1))),
+    inset 0 1px 0 rgb(255 255 255 / 0.42),
+    inset 0 -1px 0 rgb(255 255 255 / 0.24),
+    inset 1.5px 0 2.5px -1.5px rgb(62 74 98 / 0.22),
+    inset -1.5px 0 2.5px -1.5px rgb(62 74 98 / 0.22),
     0 8px 22px -10px rgb(0 0 0 / calc(0.20 * var(--shadow-k, 1)));
   transition: transform var(--dur-2, 200ms) var(--ease-out), background-color var(--dur-2, 200ms) ease,
     box-shadow var(--dur-2, 200ms) ease;
 }
 
-/* 8 个 kind 专属材质/模糊/圆角（圆角全部来自 tokens.css 的 --r-* 或胶囊 --r-pill） */
+/* 8 个 kind 专属曲线参数、模糊与圆角：Light 数值写在此处，Dark 在下方 [data-theme="dark"] 覆写 */
 .g-glass-surface[data-glass-kind="chrome"] {
-  --gd-coat-k: 1.65;
+  --gd-c0: 0.68;
+  --gd-m1: -0.88;
+  --gd-dm: 0.60;
   --gd-blur: var(--m-chrome-blur);
   border-radius: var(--gd-surface-r, var(--r-md));
   corner-shape: var(--corner-shape, superellipse(1.15));
 }
 .g-glass-surface[data-glass-kind="panel"] {
-  --gd-coat-k: 2.35;
+  --gd-c0: 0.80;
+  --gd-m1: -0.76;
+  --gd-dm: 0.52;
   --gd-blur: var(--m-panel-blur);
   border-radius: var(--gd-surface-r, var(--r-lg));
   corner-shape: var(--corner-shape, superellipse(1.15));
 }
 .g-glass-surface[data-glass-kind="capsule"] {
-  --gd-coat-k: 2.1;
+  --gd-c0: 0.52;
+  --gd-m1: -0.76;
+  --gd-dm: 0.54;
   --gd-blur: var(--m-popover-blur);
   border-radius: var(--r-pill);
   corner-shape: round;
+  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
 }
 .g-glass-surface[data-glass-kind="dock"] {
-  --gd-coat-k: 2.0;
+  --gd-c0: 0.60;
+  --gd-m1: -0.86;
+  --gd-dm: 0.62;
   --gd-blur: var(--m-dock-blur);
   border-radius: var(--r-pill);
   corner-shape: round;
+  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
 }
 .g-glass-surface[data-glass-kind="menu"] {
-  --gd-coat-k: 3.0;
+  --gd-c0: 0.86;
+  --gd-m1: -0.60;
+  --gd-dm: 0.32;
   --gd-blur: var(--m-popover-blur);
   border-radius: var(--gd-surface-r, var(--r-md));
   corner-shape: var(--corner-shape, superellipse(1.15));
 }
 .g-glass-surface[data-glass-kind="sheet"] {
-  --gd-coat-k: 3.3;
+  --gd-c0: 0.90;
+  --gd-m1: -0.56;
+  --gd-dm: 0.24;
   --gd-blur: var(--m-sheet-blur);
   border-radius: var(--gd-surface-r, var(--r-xl));
   corner-shape: var(--corner-shape, superellipse(1.15));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / calc(0.85 * var(--lg-stroke-alpha, 0.58))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.42 * var(--lg-stroke-alpha, 0.58) * var(--hl-bottom, 0.88))),
-    0 0 0 0.5px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1))),
+    inset 0 1px 0 rgb(255 255 255 / 0.42),
+    inset 0 -1px 0 rgb(255 255 255 / 0.24),
+    inset 1.5px 0 2.5px -1.5px rgb(62 74 98 / 0.22),
+    inset -1.5px 0 2.5px -1.5px rgb(62 74 98 / 0.22),
     var(--shadow-popover);
 }
 .g-glass-surface[data-glass-kind="toast"] {
-  --gd-coat-k: 2.8;
+  --gd-c0: 0.78;
+  --gd-m1: -0.80;
+  --gd-dm: 0.52;
   --gd-blur: var(--m-popover-blur);
   border-radius: var(--r-pill);
   corner-shape: round;
+  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
 }
 .g-glass-surface[data-glass-kind="thumb"] {
-  --gd-coat-k: 2.5;
+  --gd-c0: 0.48;
+  --gd-m1: -0.68;
+  --gd-dm: 0.46;
   --gd-blur: var(--m-panel-blur);
   border-radius: var(--r-pill);
   corner-shape: round;
+  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
 }
 
-/* 深色模式暗色收边更轻一点（深底上已自然分离，避免黑边过重） */
+/* Dark 模式 8 档曲线端点 */
+[data-theme="dark"] .g-glass-surface[data-glass-kind="chrome"] { --gd-c0: 0.72; --gd-m1: -0.88; --gd-dm: 0.60; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="panel"] { --gd-c0: 0.82; --gd-m1: -0.72; --gd-dm: 0.48; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="capsule"] { --gd-c0: 0.58; --gd-m1: -0.84; --gd-dm: 0.62; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="dock"] { --gd-c0: 0.64; --gd-m1: -0.88; --gd-dm: 0.64; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="menu"] { --gd-c0: 0.88; --gd-m1: -0.60; --gd-dm: 0.32; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="sheet"] { --gd-c0: 0.90; --gd-m1: -0.52; --gd-dm: 0.24; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="toast"] { --gd-c0: 0.80; --gd-m1: -0.80; --gd-dm: 0.52; }
+[data-theme="dark"] .g-glass-surface[data-glass-kind="thumb"] { --gd-c0: 0.54; --gd-m1: -0.72; --gd-dm: 0.46; }
+
+/* 深色模式高光收边更轻一点，无黑外环 */
 [data-theme="dark"] .g-glass-surface {
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / calc(0.62 * var(--lg-stroke-alpha, 0.58))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.26 * var(--lg-stroke-alpha, 0.58) * var(--hl-bottom, 0.88))),
-    inset 0 0 0 0.5px rgb(255 255 255 / calc(0.10 * var(--lg-stroke-alpha, 0.58))),
-    0 0 0 0.5px rgb(0 0 0 / calc(0.34 * var(--shadow-k, 1))),
-    0 8px 22px -10px rgb(0 0 0 / calc(0.45 * var(--shadow-k, 1)));
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(255 255 255 / 0.16),
+    inset 1.5px 0 2.5px -1.5px rgb(12 16 26 / 0.34),
+    inset -1.5px 0 2.5px -1.5px rgb(12 16 26 / 0.34),
+    0 8px 22px -10px rgb(0 0 0 / calc(0.40 * var(--shadow-k, 1)));
 }
 
 /* 材质展示台：彩色壁纸背景让真实模糊/涂层/双层高光可一眼分辨（非灰底白卡） */
@@ -158,6 +205,7 @@
   border-radius: 50% !important;
   aspect-ratio: 1 / 1;
   corner-shape: round !important;
+  clip-path: var(--droplet-clip, circle(50% at 50% 50%));
 }
 
 /* No Glass-on-Glass：嵌套在玻璃内自动降级为薄半透涂层（非死色块），不叠加 backdrop-filter。
@@ -247,6 +295,7 @@
   border-radius: 50%;
   aspect-ratio: 1 / 1;
   corner-shape: round;
+  clip-path: var(--droplet-clip, circle(50% at 50% 50%));
 }
 .g-concentric[data-concentric-circle="true"] > * {
   border-radius: 50%;

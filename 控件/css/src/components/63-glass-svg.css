@@ -1,5 +1,6 @@
 /* 由 scripts/build-glass.mjs 生成，请勿手改。
-   静态 SVG filter：位移 + 高光/细黑线贴图在构建期算好，运行时没有 JavaScript。 */
+   静态 SVG filter：DeskCanvas 双透镜折射 + 8DIP 并行 fill + 面部分级 + 两侧乘性压暗；
+   胶囊轮廓与统一 CSS 高光共享 --droplet-clip，运行时无 JS 绘制。 */
 .c-capsule--round {
   width: 34px;
   height: 34px;
@@ -102,102 +103,62 @@
 
 @supports (backdrop-filter: url(#gd-glass-capsule-34)) {
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::before {
-    backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-34);
-    -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-34);
+    backdrop-filter: url(#gd-glass-capsule-34) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-capsule-34) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::before {
-    backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-112);
-    -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-112);
+    backdrop-filter: url(#gd-glass-capsule-112) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-capsule-112) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::before {
-    backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-180);
-    -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-capsule-180);
+    backdrop-filter: url(#gd-glass-capsule-180) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-capsule-180) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-thumb) .c-slider__thumb:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-thumb);
+    backdrop-filter: url(#gd-glass-thumb) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-thumb) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-rthumb) .c-rangeslider__thumb:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-rthumb);
+    backdrop-filter: url(#gd-glass-rthumb) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-rthumb) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(var(--m-panel-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-panel-320x220);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    backdrop-filter: url(#gd-glass-panel-320x220) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-panel-320x220) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(var(--m-panel-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-panel-480x320);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    backdrop-filter: url(#gd-glass-panel-480x320) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-panel-480x320) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(var(--m-panel-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-panel-640x420);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    backdrop-filter: url(#gd-glass-panel-640x420) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-panel-640x420) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-menu-240x200);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    backdrop-filter: url(#gd-glass-menu-240x200) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-menu-240x200) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-menu-240x280);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    backdrop-filter: url(#gd-glass-menu-240x280) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-menu-240x280) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(var(--m-sheet-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-sheet-520x360);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    backdrop-filter: url(#gd-glass-sheet-520x360) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-sheet-520x360) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 0.35))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-toast-320x34);
-    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-  }
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *)::after {
-    opacity: 0 !important;
+    backdrop-filter: url(#gd-glass-toast-320x34) saturate(calc(var(--lg-vibrancy) * 100%));
+    -webkit-backdrop-filter: url(#gd-glass-toast-320x34) saturate(calc(var(--lg-vibrancy) * 100%));
   }
 }

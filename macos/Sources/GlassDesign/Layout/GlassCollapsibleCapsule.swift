@@ -152,11 +152,11 @@ public struct GlassCollapsibleCapsule: View {
                 } label: {
                     collapsedSlot
                         .frame(width: height, height: height)
-                        .contentShape(Circle())
+                        .contentShape(GlassLiquidCapsuleShape())
                 }
                 .buttonStyle(.plain)
                 .focused($focusedSlot, equals: .collapsed)
-                .glassSurface(.capsule, in: Circle(), interactive: interactive)
+                .glassSurface(.capsule, in: GlassLiquidCapsuleShape(), interactive: interactive)
                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
         }

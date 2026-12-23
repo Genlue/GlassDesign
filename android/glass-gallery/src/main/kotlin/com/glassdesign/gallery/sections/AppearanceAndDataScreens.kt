@@ -72,6 +72,8 @@ fun AppearanceScreen(
     onCornerSmoothChange: (Boolean) -> Unit,
     reduceTransparency: Boolean,
     onReduceTransparencyChange: (Boolean) -> Unit,
+    transparency: Float = 0.55f,
+    onTransparencyChange: ((Float) -> Unit)? = null,
 ) {
     val toast = LocalGlassToast.current
     var files by remember {
@@ -87,7 +89,12 @@ fun AppearanceScreen(
         GlassSectionTitle(tr("主题模式与材质分级降级", "Theme & Progressive Glass Tiers", locale))
         GlassCard {
             GlassThemeToggle(themeMode = themeMode, onThemeModeChange = onThemeModeChange)
-            GlassEffectsSetting(effectsTier = effectsTier, onEffectsTierChange = onEffectsTierChange)
+            GlassEffectsSetting(
+                effectsTier = effectsTier,
+                onEffectsTierChange = onEffectsTierChange,
+                transparency = transparency,
+                onTransparencyChange = onTransparencyChange,
+            )
             GlassSwitch(
                 checked = cornerSmooth,
                 onCheckedChange = onCornerSmoothChange,

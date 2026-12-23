@@ -1,5 +1,6 @@
 pub mod anchor;
 pub mod bootstrap;
+pub mod droplet;
 pub mod icon;
 pub mod i18n;
 pub mod id;

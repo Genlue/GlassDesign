@@ -53,7 +53,7 @@ public struct GlassStickyBar<Content: View, Actions: View>: View {
             .padding(.vertical, isStuck ? GlassSpacing.s3 : GlassSpacing.s2)
             .background {
                 if isStuck {
-                    Capsule()
+                    GlassLiquidCapsuleShape()
                         .fill(.clear)
                 }
             }
@@ -94,7 +94,7 @@ private struct StickyGlassModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if isStuck {
-            content.glassSurface(.capsule, in: Capsule(), interactive: false)
+            content.glassSurface(.capsule, in: GlassLiquidCapsuleShape(), interactive: false)
         } else {
             content
         }

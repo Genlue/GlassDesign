@@ -34,7 +34,7 @@ pub fn AppearancePage() -> impl IntoView {
                         <div class="l-pad l-stack l-stack--3">
                             <GlassEffectsSetting/>
                             <span class="c-subtitle" style="white-space:normal">
-                                "写 <html data-gd-effects>，偏好存 localStorage。切到深色主题再点开下拉：浮层由库自绘，颜色走主题令牌。"
+                                "玻璃效果写 <html data-gd-effects>；通透度统一驱动 <html> --gd-transparency，按 8 种材质各自的曲线调节，偏好均存 localStorage。"
                             </span>
                         </div>
                     </Card>

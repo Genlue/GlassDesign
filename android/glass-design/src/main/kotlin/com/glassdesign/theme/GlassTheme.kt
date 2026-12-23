@@ -106,6 +106,8 @@ data class GlassOpticsRegistry(
     val glassIntensity: Float = 1.0f,
     val cornerTrackSmooth: Boolean = true,
     val tiers: Map<SurfaceKind, FfiGlassTierSpec> = defaultTiers(),
+    /** Global liquid-glass transparency: `0f` = most tinted/opaque, `1f` = ultra-clear. Default `0.55`. */
+    val transparency: Float = 0.55f,
 ) {
     fun opticsFor(surface: SurfaceKind): FfiGlassOptics =
         surfaces[surface] ?: GlassCoreBridge.opticsForSurface(surface.toFfi())

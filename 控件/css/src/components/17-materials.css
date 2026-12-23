@@ -48,8 +48,8 @@
       rgb(255 255 255 / calc(0.24 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w) * var(--hl-bottom))) 0%,
       rgb(255 255 255 / 0) 68%
     );
-  /* 涂层 = 底色浓度，拆出 background-color 避免 color-mix 在 shorthand 末位被整条判无效 */
-  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+  /* 涂层 = 按场景曲线计算的 --gd-veil-a（未设曲线时回落 --lg-coating），拆出 background-color 保证 color-mix 有效 */
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.2)) * 100%), transparent);
   backdrop-filter: blur(calc(var(--glass-blur-base) * var(--glass-blur-k)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--glass-blur-base) * var(--glass-blur-k)))
@@ -61,37 +61,71 @@
     inset 0 -0.5px 0 rgb(0 0 0 / calc(0.08 * var(--shadow-k)));
 }
 
-/* 外轮廓细黑线：严格画在盒外（inset: -0.6px），从圆角切点渐变到左右两侧 */
+/* 两侧本色乘性压暗（禁止盒外纯黑线）：白色中段 multiply 不变，仅两侧极窄灰蓝系数带压暗本色 */
 .c-glass-panel::before,
 .c-glass-chrome::before,
 .c-glass-sheet::before {
   content: "";
   position: absolute;
-  inset: -0.6px;
+  inset: 0;
   border-radius: inherit;
-  padding: 0.6px;
   background: linear-gradient(
     90deg,
-    rgb(0 0 0 / 1) 0px,
-    rgb(0 0 0 / 0) var(--lg-rim-fade, 26px),
-    rgb(0 0 0 / 0) calc(100% - var(--lg-rim-fade, 26px)),
-    rgb(0 0 0 / 1) 100%
+    rgb(214 220 232) 0px,
+    rgb(255 255 255) 3.5px,
+    rgb(255 255 255) calc(100% - 3.5px),
+    rgb(214 220 232) 100%
   );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  opacity: var(--lg-dark-alpha, 0.22);
+  mix-blend-mode: multiply;
+  opacity: 0.72;
   pointer-events: none;
   z-index: 2;
 }
 
-/* L1 chrome —— 最轻 */
+/* 经典材质场景的通透度分段曲线系数：c(t) = c0 + m1*t + dm*max(0, t-0.5) */
 .c-glass-chrome {
+  --gd-c0: 0.68;
+  --gd-m1: -0.88;
+  --gd-dm: 0.60;
   --glass-w: 0.55;
   --glass-blur-k: 0.6;
   --glass-blur-base: var(--m-chrome-blur);
   --lg-rim-fade: 18px;
+}
+.c-glass-panel {
+  --gd-c0: 0.80;
+  --gd-m1: -0.76;
+  --gd-dm: 0.52;
+}
+.c-menu {
+  --gd-c0: 0.86;
+  --gd-m1: -0.60;
+  --gd-dm: 0.32;
+}
+.c-glass-sheet {
+  --gd-c0: 0.90;
+  --gd-m1: -0.56;
+  --gd-dm: 0.24;
+}
+[data-theme="dark"] .c-glass-chrome {
+  --gd-c0: 0.72;
+  --gd-m1: -0.88;
+  --gd-dm: 0.60;
+}
+[data-theme="dark"] .c-glass-panel {
+  --gd-c0: 0.82;
+  --gd-m1: -0.72;
+  --gd-dm: 0.48;
+}
+[data-theme="dark"] .c-menu {
+  --gd-c0: 0.88;
+  --gd-m1: -0.60;
+  --gd-dm: 0.32;
+}
+[data-theme="dark"] .c-glass-sheet {
+  --gd-c0: 0.90;
+  --gd-m1: -0.52;
+  --gd-dm: 0.24;
 }
 
 /* L4 sheet —— 最重，另外带一层外影 */

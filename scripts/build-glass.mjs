@@ -87,64 +87,95 @@ const SHAPES = [
   { id: 'toast-320x34', surface: 'toast', w: 320, h: 34, r: 17, cornerK: 1.0, css: '.c-toast[data-glass="toast-320x34"]', blur: 'var(--m-popover-blur)', blurK: 0.35, tier: true },
 ];
 
-// 位移图是低频平滑梯度，256px 足够且体积小；高光/细黑线贴图需要高密度防糊，用 512px（最高 2×）
+// DeskCanvas 位移/压暗系数图是低频平滑梯度，256px 足够且体积小
 const MAX_DMAP = 256;
-const MAX_HMAP = 512;
+
+// 调好的固定 DeskCanvas 光学档位（不随通透度滑块跳变）
+const DESK_OPTICS = {
+  capsule: { refraction: 0.85, lensHeight: 1.0, dispersion: 0 },
+  thumb: { refraction: 0.30, lensHeight: 0.42, dispersion: 0 },
+  panel: { refraction: 0.90, lensHeight: 1.1, dispersion: 0.22 },
+  menu: { refraction: 0.90, lensHeight: 1.0, dispersion: 0.22 },
+  sheet: { refraction: 0.95, lensHeight: 1.15, dispersion: 0.22 },
+  toast: { refraction: 0.80, lensHeight: 1.0, dispersion: 0.18 },
+};
+
+// DeskCanvas HyperGlassRecipe Light 分级（Clarity=72 之外独立固定涂层透明度曲线）：
+// fill 层保留锐利主光线（w1=0，fillMix 0.34），face sat=1.16 / bright=0.03 / contrast=1.05。
+const FILL_MIN_W = 0.24;
+const FILL_MIX_W = 0.34;
+const faceGradeValues = (() => {
+  const sat = 1.16;
+  const bright = 0.03;
+  const contrast = 1.05;
+  const k = contrast - bright - sat;
+  const lr = 0.2126 * k;
+  const lg = 0.7152 * k;
+  const lb = 0.0722 * k;
+  return [
+    `${(sat + lr).toFixed(6)} ${lg.toFixed(6)} ${lb.toFixed(6)} 0 ${bright}`,
+    `${lr.toFixed(6)} ${(sat + lg).toFixed(6)} ${lb.toFixed(6)} 0 ${bright}`,
+    `${lr.toFixed(6)} ${lg.toFixed(6)} ${(sat + lb).toFixed(6)} 0 ${bright}`,
+    '0 0 0 1 0',
+  ].join('  ');
+})();
 
 function buildOne(s) {
   const baseP = schema.glassSurfaceDefaults(s.surface);
   const p = s.cornerK !== undefined ? { ...baseP, cornerK: s.cornerK } : baseP;
   const shape = shapeMod.resolveGlassShape({ w: s.w, h: s.h, radius: s.r, cornerK: p.cornerK });
+  const cfg = DESK_OPTICS[s.surface] ?? DESK_OPTICS.panel;
+  const dropletShape = s.surface === 'capsule' || s.surface === 'toast' || s.surface === 'thumb';
 
   const [dw, dh] = optics.glassMapSize(shape, MAX_DMAP);
-  const dmap = optics.glassDisplacementField(shape, p, dw, dh);
-  const dUri = `data:image/png;base64,${encodePng(dw, dh, dmap).toString('base64')}`;
-  const scale = optics.glassDisplacementScale(p.amount, p.band);
+  const maps = optics.deskCanvasLensMaps(shape, dw, dh, { droplet: dropletShape, ...cfg });
+  const pngUri = (buf) => `data:image/png;base64,${encodePng(dw, dh, buf).toString('base64')}`;
+  const dInUri = pngUri(maps.dmapIn);
+  const dOutUri = pngUri(maps.dmapOut);
+  const oMaskUri = pngUri(maps.outerMask);
+  const sideUri = pngUri(maps.sideFactor);
 
-  // 真实光学色散：按不同折射率分别对 R/G/B 三通道执行 feDisplacementMap，再用 screen 重组。
-  // 均匀纯色背景上三个通道采样值相同，不会凭空刷出“左黄右蓝”；只有真实高对比边缘才会随折射方向自然裂出彩边。
-  const hasDispersion = p.dispersion > 0.01 && scale > 0.01;
-  const buildRefractionPrimitives = (outName) => {
-    if (!hasDispersion) {
-      return `  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scale.toFixed(3)}"${outName ? ` result="${outName}"` : ''}/>`;
+  // 色散 f = dispersion*0.14，R/G/B 采样位移分别乘 (1+f)/1/(1-f)
+  const f = cfg.dispersion * 0.14;
+  const buildInnerPrimitives = () => {
+    if (cfg.dispersion <= 0.001) {
+      return `  <feDisplacementMap in="SourceGraphic" in2="dIn" xChannelSelector="R" yChannelSelector="G" scale="${maps.scaleIn.toFixed(3)}" result="innerLens"/>`;
     }
-    const d = p.dispersion * 0.14;
-    const scaleR = scale * (1 + d);
-    const scaleG = scale;
-    const scaleB = scale * (1 - d);
-    return `  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scaleR.toFixed(3)}" result="dispR"/>
+    const sR = maps.scaleIn * (1 + f);
+    const sG = maps.scaleIn;
+    const sB = maps.scaleIn * (1 - f);
+    return `  <feDisplacementMap in="SourceGraphic" in2="dIn" xChannelSelector="R" yChannelSelector="G" scale="${sR.toFixed(3)}" result="dispR"/>
   <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rCh"/>
-  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scaleG.toFixed(3)}" result="dispG"/>
+  <feDisplacementMap in="SourceGraphic" in2="dIn" xChannelSelector="R" yChannelSelector="G" scale="${sG.toFixed(3)}" result="dispG"/>
   <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gCh"/>
-  <feDisplacementMap in="SourceGraphic" in2="dmap" xChannelSelector="R" yChannelSelector="G" scale="${scaleB.toFixed(3)}" result="dispB"/>
+  <feDisplacementMap in="SourceGraphic" in2="dIn" xChannelSelector="R" yChannelSelector="G" scale="${sB.toFixed(3)}" result="dispB"/>
   <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bCh"/>
   <feBlend in="rCh" in2="gCh" mode="screen" result="rg"/>
-  <feBlend in="rg" in2="bCh" mode="screen"${outName ? ` result="${outName}"` : ''}/>`;
+  <feBlend in="rg" in2="bCh" mode="screen" result="innerLens"/>`;
   };
 
-  // 胶囊高光完全归 CSS 单一真相源管理，SVG 仅负责边缘液态折射（去除高光贴图冗余，杜绝双轨外观分裂）
-  const refractionOnly = s.surface === 'capsule';
-  let hw = 0;
-  let hh = 0;
-  let filter;
-  if (refractionOnly) {
-    filter = `<filter id="gd-glass-${s.id}" x="0" y="0" width="${s.w}" height="${s.h}" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-  <feImage href="${dUri}" result="dmap" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
-${buildRefractionPrimitives(null)}
+  // Chrome 159 实测：backdrop-filter 引用 SVG filter 时 filterUnits=userSpaceOnUse 的 x/y 会按页面根坐标解释，
+  // 导致 filter region 偏离元素；改为 filterUnits=objectBoundingBox（0..100% 对齐元素框）+ primitiveUnits=userSpaceOnUse
+  // （feImage 尺寸与 scale/stdDeviation 均为元素本地 CSS px，原点精确对齐左上角，贴图不偏移、外圈采样向内不产生黑边）。
+  // 主光线在 SourceGraphic（锐利背景）上做位移；fill 模糊在 SVG 内部并行分支，不与 CSS blur 串联。
+  const filter = `<filter id="gd-glass-${s.id}" x="0%" y="0%" width="100%" height="100%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+  <feImage href="${dInUri}" result="dIn" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
+  <feImage href="${dOutUri}" result="dOut" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
+  <feImage href="${oMaskUri}" result="oMask" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
+  <feImage href="${sideUri}" result="sideFactor" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
+  <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="fill"/>
+${buildInnerPrimitives()}
+  <feDisplacementMap in="SourceGraphic" in2="dOut" xChannelSelector="R" yChannelSelector="G" scale="${maps.scaleOut.toFixed(3)}" result="outerRaw"/>
+  <feComposite in="outerRaw" in2="oMask" operator="in" result="outerA"/>
+  <feComposite in="outerA" in2="innerLens" operator="over" result="lens"/>
+  <feBlend in="lens" in2="fill" mode="darken" result="lensMin"/>
+  <feComposite in="lensMin" in2="lens" operator="arithmetic" k1="0" k2="${FILL_MIN_W}" k3="${(1 - FILL_MIN_W).toFixed(2)}" k4="0" result="minMixed"/>
+  <feComposite in="minMixed" in2="fill" operator="arithmetic" k1="0" k2="${(1 - FILL_MIX_W).toFixed(2)}" k3="${FILL_MIX_W}" k4="0" result="filled"/>
+  <feColorMatrix in="filled" type="matrix" values="${faceGradeValues}" result="graded"/>
+  <feBlend in="graded" in2="sideFactor" mode="multiply"/>
 </filter>`;
-  } else {
-    [hw, hh] = optics.glassMapSize(shape, MAX_HMAP);
-    const hmap = optics.glassHighlightField(shape, p, hw, hh);
-    const hUri = `data:image/png;base64,${encodePng(hw, hh, hmap).toString('base64')}`;
-    filter = `<filter id="gd-glass-${s.id}" x="0" y="0" width="${s.w}" height="${s.h}" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-  <feImage href="${dUri}" result="dmap" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
-${buildRefractionPrimitives('lens')}
-  <feImage href="${hUri}" result="hl" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none"/>
-  <feComposite in="hl" in2="lens" operator="over"/>
-</filter>`;
-  }
 
-  return { ...s, cornerK: p.cornerK, mw: dw, mh: dh, hw, hh, filter, scale, refractionOnly };
+  return { ...s, cornerK: p.cornerK, mw: dw, mh: dh, hw: 0, hh: 0, filter, scale: maps.scaleIn, dropletShape };
 }
 
 const built = SHAPES.map(buildOne);
@@ -160,7 +191,8 @@ const NOSVG = ':root:not([data-gd-effects="blur"], [data-gd-effects="solid"])';
 const SOLID = ':not([data-gd-solid], [data-gd-solid] *)';
 const optical = (b) => `${NOSVG}:has(#gd-glass-${b.id}) ${b.css}${SOLID}`;
 const css = `/* 由 scripts/build-glass.mjs 生成，请勿手改。
-   静态 SVG filter：位移 + 高光/细黑线贴图在构建期算好，运行时没有 JavaScript。 */
+   静态 SVG filter：DeskCanvas 双透镜折射 + 8DIP 并行 fill + 面部分级 + 两侧乘性压暗；
+   胶囊轮廓与统一 CSS 高光共享 --droplet-clip，运行时无 JS 绘制。 */
 ${built.map((b) => {
   const cornerCss = b.cornerK === 1 ? 'round' : `superellipse(${b.cornerK})`;
   const sizing = b.tier
@@ -179,25 +211,18 @@ ${sizing}}`;
 
 @supports (backdrop-filter: url(#gd-glass-capsule-34)) {
 ${built.map((b) => {
-  const filter = `blur(calc(${b.blur} * var(--glass-blur-k, ${b.blurK ?? 1}))) saturate(calc(var(--lg-vibrancy) * 100%)) url(#gd-glass-${b.id})`;
-  // 胶囊玻璃镜片层在 ::before 上（避免 clip-path 裁掉外投影），SVG 仅叠折射，高光完全保留给 CSS ::after
+  // 注意：url(#...) 必须在第一位采样未预模糊的锐利背景；fill 模糊已在 filter 内部并行完成。
+  const filter = `url(#gd-glass-${b.id}) saturate(calc(var(--lg-vibrancy) * 100%))`;
   if (b.surface === 'capsule') {
     return `  ${optical(b)}::before {
     backdrop-filter: ${filter};
     -webkit-backdrop-filter: ${filter};
   }`;
   }
-  const keepCssLayers = b.surface === 'thumb';
   return `  ${optical(b)} {
     backdrop-filter: ${filter};
-${keepCssLayers ? '' : `    /* SVG 接管内部高光，仅清掉 CSS 渐变保留 background-color 涂层；::before 承载外部细黑线，保留不隐藏 */
-    background-image: none !important;
-    --lg-css-stroke-alpha: 0;
-    --lg-css-dispersion: 0;
-`}  }${keepCssLayers ? '' : `
-  ${optical(b)}::after {
-    opacity: 0 !important;
-  }`}`;
+    -webkit-backdrop-filter: ${filter};
+  }`;
 }).join('\n\n')}
 }
 `;
@@ -207,4 +232,4 @@ writeFileSync(resolve(ROOT, '控件/assets/glass-defs.svg'), sprite, 'utf8');
 writeFileSync(resolve(ROOT, '控件/css/src/components/63-glass-svg.css'), css, 'utf8');
 console.log(`glass-defs.svg · ${(statSync(resolve(ROOT, '控件/assets/glass-defs.svg')).size / 1024).toFixed(1)} KB`);
 console.log(`63-glass-svg.css · ${built.length} 个 shape`);
-for (const b of built) console.log(`  ${b.id}: ${b.w}x${b.h} r${b.r} K${b.cornerK} → dmap ${b.mw}x${b.mh}, hmap ${b.hw}x${b.hh}, scale ${b.scale.toFixed(2)}`);
+for (const b of built) console.log(`  ${b.id}: ${b.w}x${b.h} r${b.r} K${b.cornerK} → dmap ${b.mw}x${b.mh}, scale ${b.scale.toFixed(2)}`);

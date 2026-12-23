@@ -120,8 +120,8 @@ pub mod prelude {
 
     pub use crate::layout::columns::{Column, ColumnTone, Columns};
     pub use crate::layout::framework::{
-        GlassErrorState, GlassFrameworkApp, GlassLoadable, GlassLoadableState, GlassScreen,
-        GlassSettingsGroup, GlassToolbarAction, GlassToolbarActions,
+        FrameworkBarMinimization, GlassErrorState, GlassFrameworkApp, GlassLoadable,
+        GlassLoadableState, GlassScreen, GlassSettingsGroup, GlassToolbarAction, GlassToolbarActions,
     };
     pub use crate::layout::glass_panel::{GlassPanel, GlassPanelSize};
     pub use crate::layout::glass_primitives::{

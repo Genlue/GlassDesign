@@ -231,6 +231,7 @@ public struct GlassTabBarItem: Identifiable, Hashable, Sendable {
 public struct GlassTabBar: View {
     @Environment(\.glassTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.glassMinimization) private var scrollMinimization
     @Namespace private var tabNamespace
     @FocusState private var isBarFocused: Bool
 
@@ -261,6 +262,10 @@ public struct GlassTabBar: View {
         reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.78)
     }
 
+    private var effectiveMinimized: Bool {
+        minimized || scrollMinimization.isMinimized
+    }
+
     public var body: some View {
         GlassEffectGroup(spacing: 8) {
             if #available(macOS 26.0, *) {
@@ -273,12 +278,12 @@ public struct GlassTabBar: View {
             } else {
                 HStack(spacing: 8) {
                     tabButtons
-                        .glassSurface(.capsule, in: Capsule())
+                        .glassSurface(.capsule, in: GlassLiquidCapsuleShape())
                     prominentButton
                 }
             }
         }
-        .animation(selectionAnimation, value: minimized)
+        .animation(selectionAnimation, value: effectiveMinimized)
         .animation(selectionAnimation, value: selectedID)
     }
 
@@ -304,23 +309,23 @@ public struct GlassTabBar: View {
                         Text(item.label)
                             .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                             .lineLimit(1)
-                            .opacity(minimized ? 0 : 1)
-                            .frame(width: minimized ? 0 : nil)
+                            .opacity(effectiveMinimized ? 0 : 1)
+                            .frame(width: effectiveMinimized ? 0 : nil)
                             .clipped()
                     }
                     .foregroundStyle(isSelected ? colors.accent : colors.textSecondary)
-                    .padding(.horizontal, minimized ? 10 : 14)
+                    .padding(.horizontal, effectiveMinimized ? 10 : 14)
                     .padding(.vertical, 8)
                     .background {
                         if isSelected {
                             if #available(macOS 26.0, *) {
-                                Capsule()
+                                GlassLiquidCapsuleShape()
                                     .fill(colors.accent.opacity(0.12))
-                                    .glassEffect(.regular, in: Capsule())
+                                    .glassEffect(.regular, in: GlassLiquidCapsuleShape())
                                     .glassEffectID("glass-tabbar-selection", in: tabNamespace)
                                     .glassEffectTransition(.matchedGeometry)
                             } else {
-                                Capsule()
+                                GlassLiquidCapsuleShape()
                                     .fill(colors.surfaceSelection)
                                     .matchedGeometryEffect(id: "glass-tabbar-selection", in: tabNamespace)
                             }
@@ -336,7 +341,7 @@ public struct GlassTabBar: View {
         .focusable()
         .focused($isBarFocused)
         .overlay(
-            Capsule()
+            GlassLiquidCapsuleShape()
                 .strokeBorder(isBarFocused ? colors.accentRing : Color.clear, lineWidth: 2)
         )
         .onKeyPress(.leftArrow) {

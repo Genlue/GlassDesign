@@ -510,33 +510,21 @@ fun GlassFloatingCapsule(
     val resolvedTier = GlassTheme.resolvedTier
     val intensity = GlassTheme.optics.glassIntensity.coerceIn(0.2f, 1.4f)
     val pressState = rememberLiquidPressState()
-    val shape: Shape = if (circle) {
-        CircleShape
-    } else {
-        glassCapsuleShape()
-    }
+    // Unified droplet capsule curve: `circle` keeps sizing semantics (square bounds -> exact circle
+    // from the same droplet algorithm) and never forks into CircleShape vs superellipse shapes.
+    val shape: Shape = glassCapsuleShape()
     val tint = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
         colors.glassRgb.copy(alpha = if (isDark) 0.44f else 0.52f)
     } else {
         colors.surfaceControlSolid.copy(alpha = 0.92f)
     }
     val glassMod = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
-        Modifier.restrainedLiquidGlass(
+        Modifier.glassSurface(
+            surface = com.glassdesign.glass.SurfaceKind.Capsule,
+            shape = shape,
             backdrop = backdrop,
-            shape = { shape },
-            tint = tint,
-            blurRadius = 6.dp,
-            refractionHeight = 12.dp,
-            refractionAmount = 18.dp,
-            intensity = intensity,
-            fullRefraction = resolvedTier == ResolvedGlassTier.FullRefraction,
-            isDark = isDark,
-            shadow = Shadow(
-                radius = 14.dp,
-                offset = DpOffset(0.dp, 3.dp),
-                color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.12f),
-                alpha = 0.6f,
-            ),
+            cornerRadius = height * 0.5f,
+            elevationShadow = true,
         )
     } else {
         Modifier.liquidGlassSurface(

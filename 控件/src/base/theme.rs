@@ -8,6 +8,9 @@ pub struct Theme {
     pub mode: RwSignal<ThemeMode>,
     pub accent: RwSignal<&'static str>,
     pub glass: RwSignal<f32>,
+    /// 全局通透度 t ∈ [0,1]（0 = 完全着色，1 = 超通透），默认 0.55。
+    /// 写入 `<html>` 行内 `--gd-transparency` 并持久化到 `glass-design:transparency`。
+    pub transparency: RwSignal<f32>,
     pub shadow: RwSignal<f32>,
     pub stroke: RwSignal<f32>,
     /// Runtime bundle accent base hex. When `Some` (and valid hex), derives inline accent
@@ -73,13 +76,57 @@ pub(crate) fn accent_inline_assignments(
         .collect()
 }
 
+pub const DEFAULT_TRANSPARENCY: f32 = 0.55;
+pub const TRANSPARENCY_STORAGE_KEY: &str = "glass-design:transparency";
+
+fn read_stored_transparency() -> Option<f32> {
+    web_sys::window()?
+        .local_storage()
+        .ok()??
+        .get_item(TRANSPARENCY_STORAGE_KEY)
+        .ok()??
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(|v| v.clamp(0.0, 1.0))
+}
+
+fn persist_transparency(value: f32) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = storage.set_item(TRANSPARENCY_STORAGE_KEY, &format!("{value:.4}"));
+    }
+}
+
+fn write_root_transparency(value: f32) {
+    if let Some(style) = root_style() {
+        let _ = style.set_property("--gd-transparency", &format!("{value:.4}"));
+    }
+}
+
+/// 供 `restore_effects_preference()` 与启动链调用：恢复持久化的通透度（或默认 0.55）到 `<html>`。
+pub(crate) fn restore_transparency_root() -> f32 {
+    let value = read_stored_transparency().unwrap_or(DEFAULT_TRANSPARENCY);
+    write_root_transparency(value);
+    value
+}
+
 impl Theme {
     /// 在应用根节点调用一次；之后用 `use_context::<Theme>()` 取。
     pub fn provide() -> Self {
+        let initial_t = read_stored_transparency().unwrap_or_else(|| {
+            root_style()
+                .and_then(|s| s.get_property_value("--gd-transparency").ok())
+                .and_then(|raw| raw.trim().parse::<f32>().ok())
+                .filter(|v| v.is_finite())
+                .map(|v| v.clamp(0.0, 1.0))
+                .unwrap_or(DEFAULT_TRANSPARENCY)
+        });
         let theme = Self {
             mode: RwSignal::new(ThemeMode::System),
             accent: RwSignal::new("#0a84ff"),
             glass: RwSignal::new(1.0),
+            transparency: RwSignal::new(initial_t),
             shadow: RwSignal::new(1.0),
             stroke: RwSignal::new(glass_core::generated_tokens::METRICS.icon_stroke_width as f32),
             runtime_accent: RwSignal::new(None),
@@ -111,6 +158,24 @@ impl Theme {
 
     pub fn set_mode(&self, mode: ThemeMode) {
         self.mode.set(mode);
+    }
+
+    /// 设置全局通透度（自动夹取 0..1），立即同步 `<html> --gd-transparency` 并持久化。
+    pub fn set_transparency(&self, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        let v = value.clamp(0.0, 1.0);
+        if self.transparency.get_untracked() != v {
+            self.transparency.set(v);
+        }
+        write_root_transparency(v);
+        persist_transparency(v);
+    }
+
+    /// 响应式读取当前全局通透度（在 view / Effect 闭包内调用会追踪依赖）。
+    pub fn get_transparency(&self) -> f32 {
+        self.transparency.get()
     }
 
     /// 按「浅色 → 深色 → 跟随系统」轮换主题模式，并返回切换后的模式。
@@ -209,6 +274,9 @@ impl Theme {
             return;
         };
         let style = html.style();
+        let t = self.transparency.get();
+        let _ = style.set_property("--gd-transparency", &format!("{t:.4}"));
+        persist_transparency(t);
         let _ = style.set_property("--lg", &self.glass.get().to_string());
         let _ = style.set_property("--shadow-k", &self.shadow.get().to_string());
         let _ = style.set_property("--ic-stroke", &self.stroke.get().to_string());
@@ -241,6 +309,7 @@ impl Theme {
         };
         if let Ok(html) = root.dyn_into::<web_sys::HtmlElement>() {
             let style = html.style();
+            let _ = style.set_property("--gd-transparency", &format!("{:.4}", self.transparency.get_untracked()));
             let runtime = self.runtime_accent.get_untracked();
             let base = self.accent.get_untracked();
             let css_vars = self.runtime_accent_css_vars.get_untracked();

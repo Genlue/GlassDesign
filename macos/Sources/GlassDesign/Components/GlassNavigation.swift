@@ -130,19 +130,19 @@ public struct GlassTabs: View {
                     .background {
                         if isSelected {
                             if #available(macOS 26.0, *) {
-                                Capsule()
+                                GlassLiquidCapsuleShape()
                                     .fill(colors.accentSoft.opacity(0.45))
-                                    .glassEffect(.regular, in: Capsule())
+                                    .glassEffect(.regular, in: GlassLiquidCapsuleShape())
                                     .glassEffectID(tab.id, in: tabNamespace)
                             } else {
-                                Capsule()
+                                GlassLiquidCapsuleShape()
                                     .fill(colors.surfaceControlSolid)
                                     .matchedGeometryEffect(id: tab.id, in: tabNamespace)
                                     .shadow(color: .black.opacity(colors.isDark ? 0.25 : 0.07), radius: 2, y: 1)
                             }
                         }
                     }
-                    .contentShape(Capsule())
+                    .contentShape(GlassLiquidCapsuleShape())
                     .onTapGesture {
                         withAnimation(GlassMotion.quick(reduceMotion: reduceMotion)) {
                             selection = tab.id
@@ -152,7 +152,7 @@ public struct GlassTabs: View {
                 }
             }
             .padding(3)
-            .background(colors.surfaceWell, in: Capsule())
+            .background(colors.surfaceWell, in: GlassLiquidCapsuleShape())
         }
     }
 }

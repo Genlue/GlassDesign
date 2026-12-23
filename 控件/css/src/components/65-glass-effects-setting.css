@@ -7,11 +7,18 @@
 
 .c-glass-effects-setting {
   display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: min(280px, 100%);
+  color: var(--text-primary);
+}
+
+.c-glass-effects-setting__row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-4);
-  color: var(--text-primary);
 }
 
 .c-glass-effects-setting__label {
@@ -27,4 +34,42 @@
 /* Select 的宽度是内联的 px 档位；窄外观页里让它随容器收，别把整行撑出去。 */
 .c-glass-effects-setting__control .c-select {
   max-width: 100%;
+}
+
+.c-glass-effects-setting__transparency {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.c-glass-effects-setting__transparency-head,
+.c-glass-effects-setting__transparency-ends {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.c-glass-effects-setting__transparency-value {
+  font-size: var(--fs-12);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.c-glass-effects-setting__transparency-ends {
+  font-size: var(--fs-11);
+  color: var(--text-secondary);
+}
+
+.c-glass-effects-setting__range {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.c-glass-effects-setting__range:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+  border-radius: var(--r-pill);
 }

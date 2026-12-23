@@ -31,6 +31,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -70,6 +75,51 @@ internal fun computeGlassBottomSafePadding(
     innerBottomPaddingAlreadyIncluded: Dp,
 ): Dp = navBottom + (measuredTotalBarHeightDp - innerBottomPaddingAlreadyIncluded).coerceAtLeast(0.dp) + 24.dp
 
+/**
+ * Pure state snapshot for built-in nested-scroll bar minimization (no `scrollState` required).
+ */
+internal data class GlassBarAutoMinimizationState(
+    val minimized: Boolean = false,
+    val estimatedScrollPx: Float = 0f,
+    val downTravelPx: Float = 0f,
+)
+
+/**
+ * Pure update rule for `GlassFrameworkApp`'s internal bottom-bar minimization.
+ *
+ * - `scrollDeltaY` is `NestedScrollConnection.onPreScroll` `available.y`: positive = scrolling down
+ *   content (finger moving up), negative = scrolling back up.
+ * - Accumulated downward travel past `downTravelTriggerPx` (and above the near-top zone) minimizes.
+ * - Any deliberate upward scroll or reaching the near-top zone immediately restores.
+ * - `actualScrollPx` optionally supplies the known `ScrollState` position after this delta.
+ */
+internal fun computeGlassBarAutoMinimization(
+    current: GlassBarAutoMinimizationState,
+    scrollDeltaY: Float,
+    actualScrollPx: Float? = null,
+    nearTopPx: Float,
+    downTravelTriggerPx: Float,
+): GlassBarAutoMinimizationState {
+    if (!scrollDeltaY.isFinite() || nearTopPx < 0f || downTravelTriggerPx <= 0f) return current
+    val position = if (actualScrollPx != null && actualScrollPx.isFinite()) {
+        actualScrollPx.coerceAtLeast(0f)
+    } else {
+        (current.estimatedScrollPx + scrollDeltaY).coerceAtLeast(0f)
+    }
+    val nextDownTravel = if (position <= nearTopPx || scrollDeltaY <= 0f) 0f else current.downTravelPx + scrollDeltaY
+    val nextMinimized = when {
+        position <= nearTopPx -> false
+        scrollDeltaY < -2f -> false
+        position > nearTopPx && nextDownTravel >= downTravelTriggerPx -> true
+        else -> current.minimized
+    }
+    return GlassBarAutoMinimizationState(
+        minimized = nextMinimized,
+        estimatedScrollPx = position,
+        downTravelPx = nextDownTravel,
+    )
+}
+
 @Composable
 fun GlassFrameworkApp(
     modifier: Modifier = Modifier,
@@ -88,6 +138,7 @@ fun GlassFrameworkApp(
     scrollState: androidx.compose.foundation.ScrollState? = null,
     trustedEd25519Keys: Map<String, String> = emptyMap(),
     manifestUrl: String? = null,
+    bottomMinimizationEnabled: Boolean = true,
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit,
 ) {
     LaunchedEffect(resourceManager, trustedEd25519Keys, manifestUrl) {
@@ -126,15 +177,79 @@ fun GlassFrameworkApp(
             LaunchedEffect(tabletRail == null) {
                 if (tabletRail == null) railWidthDp = 0.dp
             }
+            // Built-in bottom bar minimization: when the caller did not supply a state (and did not
+            // disable minimization), observe any descendant LazyColumn / verticalScroll via nested
+            // scroll without requiring a `scrollState` parameter.
+            val builtInMinimization = remember { GlassBarMinimizationState() }
+            val useBuiltInMinimization = bottomMinimization == null && bottomMinimizationEnabled
+            val effectiveMinimization = bottomMinimization ?: if (bottomMinimizationEnabled) builtInMinimization else null
+
+            val nearTopPx = with(density) { (if (scrollState != null) 4.dp else 12.dp).toPx() }
+            val downTravelTriggerPx = with(density) { 56.dp.toPx() }
+            val autoScrollConnection = remember(
+                useBuiltInMinimization,
+                scrollState,
+                nearTopPx,
+                downTravelTriggerPx,
+            ) {
+                object : NestedScrollConnection {
+                    private var autoState = GlassBarAutoMinimizationState(
+                        minimized = builtInMinimization.minimized,
+                        estimatedScrollPx = scrollState?.value?.toFloat() ?: 0f,
+                    )
+
+                    private fun update(deltaY: Float, isFling: Boolean = false) {
+                        if (!useBuiltInMinimization || !deltaY.isFinite()) return
+                        if (isFling && deltaY < -8f) {
+                            autoState = autoState.copy(minimized = false, downTravelPx = 0f)
+                        } else {
+                            val actual = scrollState?.let { (it.value + deltaY).coerceAtLeast(0f) }
+                            autoState = computeGlassBarAutoMinimization(
+                                current = autoState,
+                                scrollDeltaY = deltaY,
+                                actualScrollPx = actual,
+                                nearTopPx = nearTopPx,
+                                downTravelTriggerPx = downTravelTriggerPx,
+                            )
+                        }
+                        builtInMinimization.minimized = autoState.minimized
+                    }
+
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        update(available.y)
+                        return Offset.Zero
+                    }
+
+                    override fun onPostScroll(
+                        consumed: Offset,
+                        available: Offset,
+                        source: NestedScrollSource,
+                    ): Offset {
+                        // Catch post-child fling frames via consumed delta so momentum also updates.
+                        update(consumed.y)
+                        return Offset.Zero
+                    }
+
+                    override suspend fun onPreFling(available: Velocity): Velocity {
+                        update(available.y, isFling = true)
+                        return Velocity.Zero
+                    }
+                }
+            }
+
             val bottomBarScale by androidx.compose.animation.core.animateFloatAsState(
-                targetValue = if (bottomMinimization?.minimized == true) 0.95f else 1f,
+                targetValue = if (effectiveMinimization?.minimized == true) 0.95f else 1f,
                 animationSpec = androidx.compose.animation.core.spring(
                     dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
                 ),
                 label = "frameworkBottomBarMinimization",
             )
 
-            BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            BoxWithConstraints(
+                modifier = modifier
+                    .fillMaxSize()
+                    .then(if (useBuiltInMinimization) Modifier.nestedScroll(autoScrollConnection) else Modifier),
+            ) {
                 val isExpandedTablet = maxWidth >= 600.dp && tabletRail != null
                 val safePadding = PaddingValues(
                     top = statusTop + if (topBar != null) {
@@ -238,7 +353,7 @@ fun GlassFrameworkApp(
                                             modifier = Modifier
                                                 .padding(bottom = 8.dp)
                                                 .graphicsLayer {
-                                                    val s = if (bottomMinimization?.minimized == true) 0.94f else 1f
+                                                    val s = if (effectiveMinimization?.minimized == true) 0.94f else 1f
                                                     scaleX = s
                                                     scaleY = s
                                                 },

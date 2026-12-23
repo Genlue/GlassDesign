@@ -110,6 +110,9 @@ pub struct Strings {
     pub glass_effects_auto: &'static str,
     pub glass_effects_blur: &'static str,
     pub glass_effects_solid: &'static str,
+    pub glass_transparency_label: &'static str,
+    pub glass_transparency_tinted: &'static str,
+    pub glass_transparency_clear: &'static str,
 
     pub theme_light: &'static str,
     pub theme_dark: &'static str,
@@ -203,6 +206,9 @@ impl Strings {
         glass_effects_auto: "完整效果",
         glass_effects_blur: "仅模糊",
         glass_effects_solid: "性能优先",
+        glass_transparency_label: "通透度",
+        glass_transparency_tinted: "完全着色",
+        glass_transparency_clear: "超通透",
 
         theme_light: "浅色",
         theme_dark: "深色",
@@ -295,6 +301,9 @@ impl Strings {
         glass_effects_auto: "Full effects",
         glass_effects_blur: "Blur only",
         glass_effects_solid: "Prioritize performance",
+        glass_transparency_label: "Transparency",
+        glass_transparency_tinted: "Fully tinted",
+        glass_transparency_clear: "Ultra clear",
 
         theme_light: "Light",
         theme_dark: "Dark",

@@ -34,6 +34,9 @@ import com.glassdesign.theme.GlassColors
 import com.glassdesign.theme.GlassEffectsTier
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.theme.LocalGlassBackdrop
+import com.glassdesign.glass.apple.AppleGlassShaderInstance
+import com.glassdesign.glass.apple.GlassTransparencyCurves
+import com.glassdesign.glass.apple.appleGlassSurface
 import com.glassdesign.theme.ResolvedGlassTier
 import com.glassdesign.theme.resolveGlassTier
 import com.glassdesign.tokens.GlassGeneratedTokens
@@ -51,6 +54,7 @@ import com.kyant.capsule.Continuity
 import com.kyant.capsule.continuities.G2Continuity
 import com.kyant.capsule.continuities.G2ContinuityProfile
 import com.kyant.capsule.continuities.lerp
+import android.os.Build
 import kotlin.math.abs
 
 /**
@@ -135,10 +139,7 @@ internal fun createGlassShape(
 internal fun createGlassCapsuleShape(
     cornerK: Double = GlassGeneratedTokens.Radii.CORNER_K.toDouble(),
     smoothTrack: Boolean = true,
-): Shape = BottomBarSquircleShape(
-    corner = CornerSize(50),
-    smoothing = if (smoothTrack) 0.6f else 0f,
-)
+): Shape = GlassDropletCapsuleShape()
 
 @Composable
 fun glassShape(
@@ -172,7 +173,7 @@ fun glassCapsuleShape(
     cornerK: Double = GlassGeneratedTokens.Radii.CORNER_K.toDouble(),
     smoothTrack: Boolean = GlassTheme.optics.cornerTrackSmooth,
 ): Shape = remember(cornerK, smoothTrack) {
-    createGlassCapsuleShape(cornerK = cornerK, smoothTrack = smoothTrack)
+    GlassDropletCapsuleShape()
 }
 
 /**
@@ -581,27 +582,14 @@ fun Modifier.glassSurface(
     val bandDp = bandVal.dp
     val amountDp = amountVal.dp
 
-    val tierAlpha = GlassCoreBridge.computeTierAlpha(
-        tier = tierSpec,
+    // Single global transparency slider mapped through per-surface scenario curves (AppleGlass
+    // faceFill veil alpha AND BlurOnly coating tint both consume this exact curve value).
+    val curveVeilAlpha = GlassTransparencyCurves.veilAlpha(
+        kind = surface,
+        transparency = registry.transparency,
         isDark = isDark,
-        intensity = registry.glassIntensity.toDouble(),
-    ).toFloat()
-    val baseTintAlpha = when (surface) {
-        SurfaceKind.Capsule -> if (isDark) 0.24f else 0.26f
-        SurfaceKind.Dock -> if (isDark) 0.22f else 0.24f
-        SurfaceKind.Toast -> if (isDark) 0.30f else 0.32f
-        SurfaceKind.Menu -> if (isDark) 0.32f else 0.34f
-        SurfaceKind.Sheet -> if (isDark) 0.32f else 0.34f
-        SurfaceKind.Panel -> if (isDark) 0.25f else 0.28f
-        SurfaceKind.Thumb -> if (isDark) 0.18f else 0.20f
-        SurfaceKind.Chrome -> if (isDark) 0.26f else 0.28f
-    }
-    val tintAlpha = computeGlassCoatingAlpha(
-        baseAlpha = baseTintAlpha,
-        tierAlpha = tierAlpha,
-        glassIntensity = registry.glassIntensity,
-        coatingOptics = optics.coating,
     )
+    val tintAlpha = GlassTransparencyCurves.applyCoatingModulation(curveVeilAlpha, optics.coating)
     val effectiveSurfaceTint = if (tint != null) {
         tint.copy(alpha = tintAlpha)
     } else {
@@ -609,19 +597,6 @@ fun Modifier.glassSurface(
     }
     val saturate = (tierSpec.saturate.toFloat() * (optics.vibrancy / defaultOptics.vibrancy).toFloat().coerceIn(0.5f, 1.5f))
         .coerceIn(0.8f, 2.6f)
-
-    if (backdrop == null && crystalBackdrop != null) {
-        return this.liquidGlass(
-            backdrop = crystalBackdrop,
-            shape = resolvedShape,
-            blurRadius = blurDp,
-            refractionHeight = bandDp,
-            refractionAmount = amountDp,
-            tint = effectiveSurfaceTint,
-            vibrancySaturation = saturate,
-            drawShadow = elevationShadow,
-        )
-    }
 
     val shadowSpec = if (elevationShadow && registry.shadowMultiplier > 0.01f) {
         val radiusDp = when (surface) {
@@ -644,6 +619,44 @@ fun Modifier.glassSurface(
         }
     } else {
         null
+    }
+
+    val crystalLayerBackdrop = crystalBackdrop as? CrystalLayerBackdrop
+    val appleShaderInstance = if (isFullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && crystalLayerBackdrop != null) {
+        remember { AppleGlassShaderInstance.createOrNull() }
+    } else {
+        null
+    }
+    if (appleShaderInstance != null && crystalLayerBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val veilColor = tint ?: if (isDark) Color(0.125f, 0.125f, 0.125f, 1f) else Color(1f, 1f, 1f, 1f)
+        val edgeFill = colors.wallpaperStops.firstOrNull() ?: colors.surfaceWindow
+        return this.appleGlassSurface(
+            shaderInstance = appleShaderInstance,
+            shape = resolvedShape,
+            crystalBackdrop = crystalLayerBackdrop,
+            isDark = isDark,
+            veilAlpha = tintAlpha,
+            veilColor = veilColor,
+            capsuleCorner = surface.defaultUsesCapsule() || shape is GlassDropletCapsuleShape,
+            fallbackCornerRadius = cornerRadius,
+            elevationShadow = shadowSpec != null,
+            shadowElevation = shadowSpec?.radius ?: 0.dp,
+            shadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.12f),
+            edgeFillColor = edgeFill,
+        )
+    }
+
+    if (backdrop == null && crystalBackdrop != null) {
+        return this.liquidGlass(
+            backdrop = crystalBackdrop,
+            shape = resolvedShape,
+            blurRadius = blurDp,
+            refractionHeight = bandDp,
+            refractionAmount = amountDp,
+            tint = effectiveSurfaceTint,
+            vibrancySaturation = saturate,
+            drawShadow = elevationShadow,
+        )
     }
 
     return this.restrainedLiquidGlass(

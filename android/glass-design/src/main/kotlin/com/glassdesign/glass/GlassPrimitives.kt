@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,7 +56,7 @@ fun concentricGlassShape(
     inset: Dp = 0.dp,
     isCircle: Boolean = false,
 ): Shape {
-    if (isCircle) return CircleShape
+    if (isCircle) return GlassDropletCapsuleShape()
     val inner = (outerRadius - inset.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
     return RoundedCornerShape(inner)
 }
@@ -201,11 +200,7 @@ fun GlassUnion(
     tint: Color? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val resolvedShape = shape ?: if (kind.defaultUsesCapsule()) {
-        glassCapsuleShape()
-    } else {
-        RoundedCornerShape(percent = 50)
-    }
+    val resolvedShape = shape ?: glassCapsuleShape()
     Row(
         modifier = modifier.glassEffectPrimitive(
             kind = kind,

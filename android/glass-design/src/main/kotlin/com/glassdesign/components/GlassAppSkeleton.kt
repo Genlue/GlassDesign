@@ -94,6 +94,7 @@ import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassLocale
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.theme.rememberSystemReduceMotion
+import com.glassdesign.tokens.GlassGeneratedTokens
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 
@@ -959,7 +960,7 @@ fun GlassCommandPalette(
         ) {
             GlassSurfacePrimitive(
                 kind = SurfaceKind.Sheet,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(GlassGeneratedTokens.Radii.lg),
                 modifier = Modifier
                     .padding(top = 84.dp, start = 16.dp, end = 16.dp)
                     .widthIn(max = 560.dp)
@@ -1023,7 +1024,7 @@ fun GlassCommandPalette(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(GlassGeneratedTokens.Radii.sm))
                                         .background(if (isActive) colors.surfaceSelection else Color.Transparent)
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },

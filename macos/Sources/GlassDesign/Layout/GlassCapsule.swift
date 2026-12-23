@@ -17,11 +17,11 @@ public enum GlassCapsuleSize: Sendable {
     }
 }
 
-/// Organic Liquid Glass capsule shape inspired by SwiftUI Liquid Glass:
-/// - 1:1 ratio: strictly a **pure geometric circle** (never a superellipse).
-/// - Elongated pill (`width > height` or `height > width`): full-edge $G^1$ tangent-continuous
-///   streamlined bi-arc oval (~1.8% of the minor axis) with zero shoulder crease or localized hump,
-///   smoothly fading to a pure circle as the aspect ratio contracts to 1:1.
+/// Unified four-arc internally tangent droplet capsule curve (shared math with Windows/Android):
+/// - 1:1 ratio: strictly a **pure geometric circle** (`Path(ellipseIn:)`).
+/// - Non-1:1 (horizontal or vertical): full rounded end caps with radius `r = b - P` plus gently
+///   arched side walls (`P = 0.06 * b * tanh(Δ / (0.32 * b))`) that are exactly tangent to the four
+///   circles and touch all four box edges. As `Δ → 0`, `P → 0`, `r → b` and the curve converges to a circle.
 public struct GlassLiquidCapsuleShape: InsettableShape, Sendable {
     public var insetAmount: CGFloat = 0
 
@@ -39,112 +39,88 @@ public struct GlassLiquidCapsuleShape: InsettableShape, Sendable {
         let r = rect.insetBy(dx: insetAmount, dy: insetAmount)
         guard r.width > 0, r.height > 0 else { return Path() }
 
-        let minDim = min(r.width, r.height)
-        let maxDim = max(r.width, r.height)
-        // 1:1 单个圆形严禁使用超椭圆，直接返回纯圆
-        if abs(r.width - r.height) <= 0.5 {
+        let w = r.width
+        let h = r.height
+        let a = max(w, h) * 0.5
+        let b = min(w, h) * 0.5
+        let delta = a - b
+
+        // 1:1（含浮点微差）：精确纯圆，杜绝超椭圆或双轨近似。
+        if delta <= 1e-6 {
             return Path(ellipseIn: r)
         }
 
-        let halfMinor = minDim * 0.5
-        let aspectRatio = maxDim / max(minDim, 1)
-        let dropletFactor = min(max((aspectRatio - 1.15) / 0.85, 0), 1)
-        // 全边流线型微拱（约 1.8% 短边，34pt 高度约 0.6pt），四段圆弧 G1 严格相切，无肩部折角与中段突兀鼓包
-        let peak = minDim * 0.018 * dropletFactor
-        let endR = max(halfMinor - peak, 1)
+        let p = (0.06 * b) * tanh(delta / (0.32 * b))
+        let endRadius = b - p
+        let d = a - endRadius
+        let sideRadius = b + delta + (delta * delta) / (2 * p)
+        let sinAlpha = d / (sideRadius - endRadius)
+        let cosAlpha = sqrt(max(0, 1 - sinAlpha * sinAlpha))
 
-        if peak <= 0.05 {
-            return Path(roundedRect: r, cornerRadius: halfMinor)
+        // 主坐标系（y-down、中心在原点、长轴沿 x）下的四个圆心与四个切点。
+        let cRight = CGPoint(x: d, y: 0)
+        let cLeft = CGPoint(x: -d, y: 0)
+        let cTop = CGPoint(x: 0, y: sideRadius - b)
+        let cBottom = CGPoint(x: 0, y: b - sideRadius)
+        let tx = d + endRadius * sinAlpha
+        let ty = -endRadius * cosAlpha
+
+        let tTL = CGPoint(x: -tx, y: ty)
+        let tTR = CGPoint(x: tx, y: ty)
+        let tBR = CGPoint(x: tx, y: -ty)
+        let tBL = CGPoint(x: -tx, y: -ty)
+
+        let isHorizontal = w >= h
+        func mapPoint(_ point: CGPoint) -> CGPoint {
+            let rotated = isHorizontal
+                ? point
+                : CGPoint(x: -point.y, y: point.x)
+            return CGPoint(x: rotated.x + r.midX, y: rotated.y + r.midY)
         }
 
         var path = Path()
-        if r.width >= r.height {
-            let leftCx = r.minX + endR
-            let rightCx = r.maxX - endR
-            let halfSpan = (rightCx - leftCx) * 0.5
-            guard halfSpan > 1 else {
-                return Path(roundedRect: r, cornerRadius: halfMinor)
-            }
-            let rArc = (halfSpan * halfSpan + halfMinor * halfMinor - endR * endR) / (2 * (halfMinor - endR))
-            let alpha = asin(min(max(halfSpan / max(rArc - endR, 0.001), 0), 0.999))
-
-            // 1. 顶边大圆弧（全边流线微拱，顶点贴齐 r.minY）
-            path.addArc(
-                center: CGPoint(x: r.midX, y: r.minY + rArc),
-                radius: rArc,
-                startAngle: .radians(-.pi * 0.5 - alpha),
-                endAngle: .radians(-.pi * 0.5 + alpha),
-                clockwise: false
-            )
-            // 2. 右端圆弧（与上下大圆弧严格内切）
-            path.addArc(
-                center: CGPoint(x: rightCx, y: r.midY),
-                radius: endR,
-                startAngle: .radians(-.pi * 0.5 + alpha),
-                endAngle: .radians(.pi * 0.5 - alpha),
-                clockwise: false
-            )
-            // 3. 底边大圆弧（顶点贴齐 r.maxY）
-            path.addArc(
-                center: CGPoint(x: r.midX, y: r.maxY - rArc),
-                radius: rArc,
-                startAngle: .radians(.pi * 0.5 - alpha),
-                endAngle: .radians(.pi * 0.5 + alpha),
-                clockwise: false
-            )
-            // 4. 左端圆弧（与上下大圆弧严格内切）
-            path.addArc(
-                center: CGPoint(x: leftCx, y: r.midY),
-                radius: endR,
-                startAngle: .radians(.pi * 0.5 + alpha),
-                endAngle: .radians(1.5 * .pi - alpha),
-                clockwise: false
-            )
-        } else {
-            let topCy = r.minY + endR
-            let botCy = r.maxY - endR
-            let halfSpan = (botCy - topCy) * 0.5
-            guard halfSpan > 1 else {
-                return Path(roundedRect: r, cornerRadius: halfMinor)
-            }
-            let rArc = (halfSpan * halfSpan + halfMinor * halfMinor - endR * endR) / (2 * (halfMinor - endR))
-            let alpha = asin(min(max(halfSpan / max(rArc - endR, 0.001), 0), 0.999))
-
-            // 1. 右边大圆弧
-            path.addArc(
-                center: CGPoint(x: r.maxX - rArc, y: r.midY),
-                radius: rArc,
-                startAngle: .radians(-alpha),
-                endAngle: .radians(alpha),
-                clockwise: false
-            )
-            // 2. 底端圆弧
-            path.addArc(
-                center: CGPoint(x: r.midX, y: botCy),
-                radius: endR,
-                startAngle: .radians(alpha),
-                endAngle: .radians(.pi - alpha),
-                clockwise: false
-            )
-            // 3. 左边大圆弧
-            path.addArc(
-                center: CGPoint(x: r.minX + rArc, y: r.midY),
-                radius: rArc,
-                startAngle: .radians(.pi - alpha),
-                endAngle: .radians(.pi + alpha),
-                clockwise: false
-            )
-            // 4. 顶端圆弧
-            path.addArc(
-                center: CGPoint(x: r.midX, y: topCy),
-                radius: endR,
-                startAngle: .radians(.pi + alpha),
-                endAngle: .radians(2 * .pi - alpha),
-                clockwise: false
-            )
+        let start = mapPoint(tTL)
+        path.move(to: start)
+        var current = start
+        let segments: [(CGPoint, CGPoint)] = [
+            (cTop, tTR),
+            (cRight, tBR),
+            (cBottom, tBL),
+            (cLeft, tTL)
+        ]
+        for (center, nextTangent) in segments {
+            let mappedCenter = mapPoint(center)
+            let next = mapPoint(nextTangent)
+            Self.addArcSegment(in: &path, from: current, to: next, center: mappedCenter)
+            current = next
         }
         path.closeSubpath()
         return path
+    }
+
+    /// Appends the minor positive-angle arc from `current` to `next` around `center`.
+    /// In SwiftUI's y-down coordinates, increasing `atan2` angle with `clockwise: false`
+    /// traces visually clockwise (top → right → bottom → left) and lands on exact endpoints.
+    private static func addArcSegment(in path: inout Path, from current: CGPoint, to next: CGPoint, center: CGPoint) {
+        let dx0 = current.x - center.x
+        let dy0 = current.y - center.y
+        let dx1 = next.x - center.x
+        let dy1 = next.y - center.y
+        let radius = hypot(dx0, dy0)
+        let a0 = atan2(dy0, dx0)
+        let a1 = atan2(dy1, dx1)
+        let twoPi = CGFloat.pi * 2
+        var sweep = a1 - a0
+        while sweep <= 0 {
+            sweep += twoPi
+        }
+        path.addArc(
+            center: center,
+            radius: radius,
+            startAngle: Angle(radians: Double(a0)),
+            endAngle: Angle(radians: Double(a0 + sweep)),
+            clockwise: false
+        )
     }
 }
 

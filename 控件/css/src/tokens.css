@@ -68,6 +68,8 @@
   --lg-dispersion: 0.30;
   --lg-vibrancy: 1.85;
   --lg-coating: 0.18;
+  /* 全局通透度 t ∈ [0,1]：0 = 完全着色最实，1 = 超通透最透；各材质走自己的分段曲线 */
+  --gd-transparency: 0.55;
   --lg-stroke-half: 0.85;
   --lg-stroke-feather: 0.30;
   --lg-stroke-alpha: 0.58;

@@ -23,6 +23,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +82,7 @@ fun GlassGalleryApp() {
     var effectsTier by remember { mutableStateOf(GlassEffectsTier.Auto) }
     var locale by remember { mutableStateOf(GlassLocale.ZhCn) }
     var opticsRegistry by remember { mutableStateOf(GlassOpticsRegistry.default()) }
+    var transparency by rememberSaveable { mutableStateOf(0.55f) }
     var reduceTransparency by remember { mutableStateOf(false) }
 
     var currentPage by remember { mutableStateOf(GalleryPage.Basics) }
@@ -421,6 +423,11 @@ fun GlassGalleryApp() {
                                 },
                                 reduceTransparency = reduceTransparency,
                                 onReduceTransparencyChange = { reduceTransparency = it },
+                                transparency = transparency,
+                                onTransparencyChange = { next ->
+                                    transparency = next
+                                    opticsRegistry = opticsRegistry.copy(transparency = next)
+                                },
                             )
                             GalleryPage.Data -> DataScreen(locale = locale)
                             GalleryPage.Navigation -> NavigationScreen(locale = locale)

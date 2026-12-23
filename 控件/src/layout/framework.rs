@@ -80,6 +80,11 @@ impl Drop for ElementSizeObserver {
     }
 }
 
+/// 壳内建底部栏最小化状态 context：由 `GlassFrameworkApp` 创建并监听主滚动舞台 `.l-stage`，
+/// 内部 `GlassTabBar` 与 `.g-app-bottom-slot` 共享同一个信号，避免多套 window listener 串扰。
+#[derive(Clone, Copy, Debug)]
+pub struct FrameworkBarMinimization(pub RwSignal<bool>);
+
 /// Declarative full-window application shell uniting Edge-to-Edge layout,
 /// optional sidebar navigation (auto-collapsing on narrow viewports into an
 /// overlay drawer with scrim and Escape support), floating Liquid Glass toolbar,
@@ -129,6 +134,10 @@ pub fn GlassFrameworkApp(
     /// solid strip); `.l-stage` bottom padding automatically tracks its measured height.
     #[prop(optional)]
     bottom_bar: Option<ChildrenFn>,
+    /// 内建接管底部栏随主滚动舞台最小化（默认 `true`）。开启时提供
+    /// [`FrameworkBarMinimization`] context，`GlassTabBar` 与底部槽同步 `data-minimized`。
+    #[prop(optional, default = true)]
+    bottom_auto_minimize: bool,
     /// Main Edge-to-Edge scrollable content.
     children: Children,
 ) -> impl IntoView {
@@ -141,6 +150,75 @@ pub fn GlassFrameworkApp(
     if use_context::<RwSignal<Locale, LocalStorage>>().is_none() {
         provide_locale(RwSignal::new_local(Locale::default()));
     }
+
+    // 内建滚动最小化接管：window 捕获阶段监听（scroll 不冒泡，但捕获能收到 .l-stage 与其派发的合成 scroll），
+    // 过滤当前可见 `.l-glass-app .l-stage`，下滚累积 >24px 且非近顶/近底 → true；上滚、回顶、触底 → false。
+    let bar_minimized = RwSignal::new(false);
+    let bar_min_listener = StoredValue::new_local(None::<GlobalListener>);
+    if bottom_auto_minimize {
+        provide_context(FrameworkBarMinimization(bar_minimized));
+        let last_top = Rc::new(std::cell::Cell::new(None::<f64>));
+        let down_acc = Rc::new(std::cell::Cell::new(0.0_f64));
+        bar_min_listener.set_value(listen_window("scroll", true, move |ev| {
+            let is_visible_stage = |el: &web_sys::Element| -> bool {
+                if !el.class_list().contains("l-stage") {
+                    return false;
+                }
+                let r = el.get_bounding_client_rect();
+                if r.width() <= 0.0 || r.height() <= 0.0 {
+                    return false;
+                }
+                el.closest(".l-glass-app")
+                    .ok()
+                    .flatten()
+                    .map(|app| {
+                        let ar = app.get_bounding_client_rect();
+                        ar.width() > 0.0 && ar.height() > 0.0
+                    })
+                    .unwrap_or(false)
+            };
+            let scroller = ev
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .filter(&is_visible_stage)
+                .or_else(|| {
+                    let doc = web_sys::window()?.document()?;
+                    let list = doc.query_selector_all(".l-glass-app .l-stage").ok()?;
+                    for i in 0..list.length() {
+                        if let Some(node) = list.item(i) {
+                            if let Ok(el) = node.dyn_into::<web_sys::Element>() {
+                                if is_visible_stage(&el) {
+                                    return Some(el);
+                                }
+                            }
+                        }
+                    }
+                    None
+                });
+            let Some(el) = scroller else { return };
+            let st = el.scroll_top() as f64;
+            let client_h = el.client_height() as f64;
+            let scroll_h = el.scroll_height() as f64;
+            let near_top = st <= 4.0;
+            let near_bottom = st + client_h >= scroll_h - 4.0;
+            let prev = last_top.get().unwrap_or(0.0);
+            last_top.set(Some(st));
+            let delta = st - prev;
+            if near_top || near_bottom || delta < -1.0 {
+                down_acc.set(0.0);
+                if bar_minimized.get_untracked() {
+                    bar_minimized.set(false);
+                }
+            } else if delta > 0.0 {
+                let acc = if delta >= 8.0 { delta } else { down_acc.get() + delta };
+                down_acc.set(acc);
+                if acc > 24.0 && !bar_minimized.get_untracked() {
+                    bar_minimized.set(true);
+                }
+            }
+        }));
+    }
+    on_cleanup(move || bar_min_listener.set_value(None));
 
     let need_wallpaper = web_sys::window()
         .and_then(|w| w.document())
@@ -293,7 +371,12 @@ pub fn GlassFrameworkApp(
                 </ScrollArea>
                 <div class="c-topveil" aria-hidden="true"></div>
                 {bottom_bar.map(|bb| view! {
-                    <div class="g-app-bottom-slot" node_ref=bottom_slot_ref data-tauri-drag-region="false">
+                    <div
+                        class="g-app-bottom-slot"
+                        node_ref=bottom_slot_ref
+                        data-tauri-drag-region="false"
+                        data-minimized=move || if bottom_auto_minimize && bar_minimized.get() { "true" } else { "false" }
+                    >
                         {bb()}
                     </div>
                 })}

@@ -25,6 +25,7 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
     private let title: String
     private let externalColumnVisibility: Binding<NavigationSplitViewVisibility>?
     @State private var ownedColumnVisibility: NavigationSplitViewVisibility
+    @State private var scrollMinimization: GlassScrollMinimization
     private let sidebar: Sidebar
     private let detail: Detail
     private let toolbarContent: ToolbarItems
@@ -45,6 +46,7 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
         self._ownedResources = State(initialValue: resources ?? GlassResourceManager())
         self.externalColumnVisibility = nil
         self._ownedColumnVisibility = State(initialValue: .all)
+        self._scrollMinimization = State(initialValue: GlassScrollMinimization())
         self.sidebar = sidebar()
         self.detail = detail()
         self.toolbarContent = toolbar()
@@ -67,6 +69,7 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
         self._ownedResources = State(initialValue: resources ?? GlassResourceManager())
         self.externalColumnVisibility = columnVisibility
         self._ownedColumnVisibility = State(initialValue: columnVisibility.wrappedValue)
+        self._scrollMinimization = State(initialValue: GlassScrollMinimization())
         self.sidebar = sidebar()
         self.detail = detail()
         self.toolbarContent = toolbar()
@@ -79,7 +82,13 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
     }
 
     public var body: some View {
-        GlassThemeRoot(theme: activeTheme, resources: activeResources) {
+        let detailContent = detail
+            .background {
+                GlassScrollMinimizationProbe(minimization: scrollMinimization)
+                    .allowsHitTesting(false)
+            }
+            .environment(\.glassMinimization, scrollMinimization)
+        return GlassThemeRoot(theme: activeTheme, resources: activeResources) {
             GlassAppShell(
                 title: title,
                 columnVisibility: effectiveColumnVisibility,
@@ -87,7 +96,7 @@ public struct GlassFrameworkApp<Sidebar: View, Detail: View, ToolbarItems: Toolb
                 sidebarWidth: GlassMetrics.navWidth,
                 inspectorWidth: 280,
                 sidebarContent: sidebar,
-                detailContent: detail,
+                detailContent: detailContent,
                 inspectorContent: EmptyView(),
                 toolbarValue: toolbarContent
             )
@@ -111,6 +120,7 @@ public extension GlassFrameworkApp where ToolbarItems == GlassEmptyToolbarConten
         self._ownedResources = State(initialValue: resources ?? GlassResourceManager())
         self.externalColumnVisibility = columnVisibility
         self._ownedColumnVisibility = State(initialValue: columnVisibility?.wrappedValue ?? .all)
+        self._scrollMinimization = State(initialValue: GlassScrollMinimization())
         self.sidebar = sidebar()
         self.detail = detail()
         self.toolbarContent = GlassEmptyToolbarContent()
@@ -120,6 +130,7 @@ public extension GlassFrameworkApp where ToolbarItems == GlassEmptyToolbarConten
 /// Declarative Edge-to-Edge content screen with balanced spacing and optional header.
 public struct GlassScreen<Content: View>: View {
     @Environment(\.glassTheme) private var theme
+    @Environment(\.glassMinimization) private var scrollMinimization
     private let heading: String?
     private let description: String?
     private let content: Content
@@ -156,6 +167,10 @@ public struct GlassScreen<Content: View>: View {
             .padding(GlassSpacing.s7)
             .frame(maxWidth: 880, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
+            .background {
+                GlassScrollMinimizationProbe(minimization: scrollMinimization)
+                    .allowsHitTesting(false)
+            }
         }
         .glassScrollEdgeStyle(.automatic, for: .top)
     }

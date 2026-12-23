@@ -328,6 +328,12 @@ pub fn FrameworkAppDemo(
             })
             >
                 // ================= 材质与光学原语 =================
+                <GlassSettingsGroup
+                    title="全局通透度（按场景分曲线）"
+                    description="一个全局通透度滑块驱动 8 种 GlassSurface 材质各自的分段涂层曲线；默认 0.55，两端仍可满足主文本 WCAG ≥ 4.5:1。"
+                >
+                    <GlassEffectsSetting/>
+                </GlassSettingsGroup>
                 <section id="fw-sec-surfaces" class="l-stack l-stack--4">
                     <GlassSettingsGroup title="SwiftUI 27 双层边缘光学 · GlassSurface 8 种材质" description="全部走 tokens/optics 真实变量（--lg-coating、--glass-blur-k、--lg-vibrancy、--glass-rgb）与超椭圆/纯圆红线；嵌套玻璃自动降级无 backdrop-filter。">
                         <div class="fw-optics-stage" style="min-height: 230px; padding: var(--s-6);">

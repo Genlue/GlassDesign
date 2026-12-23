@@ -63,9 +63,12 @@
       rgb(255 255 255 / calc(0.20 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
       rgb(255 255 255 / 0) 100%
     );
+  --gd-c0: 0.60;
+  --gd-m1: -0.86;
+  --gd-dm: 0.62;
   background-color: color-mix(
     in srgb,
-    var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%),
+    var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.18)) * 100%),
     transparent
   );
   backdrop-filter: blur(calc(var(--m-dock-blur) * var(--glass-blur-k, 1)))
@@ -80,25 +83,21 @@
     0 3px 8px -3px rgb(0 0 0 / calc(0.14 * var(--shadow-k)));
 }
 
-/* 外轮廓细黑线：严格画在停靠栏盒外（inset: -0.6px），从圆角切点渐变到左右两侧 */
+[data-theme="dark"] .c-dock__pill {
+  --gd-c0: 0.64;
+  --gd-m1: -0.88;
+  --gd-dm: 0.64;
+}
+
+/* 两侧本色乘性压暗（替代旧盒外纯黑线） */
 .c-dock__pill::before {
   content: "";
   position: absolute;
-  inset: -0.6px;
+  inset: 0;
   border-radius: inherit;
-  padding: 0.6px;
-  background: linear-gradient(
-    90deg,
-    rgb(0 0 0 / 1) 0px,
-    rgb(0 0 0 / 0) var(--lg-rim-fade, 22px),
-    rgb(0 0 0 / 0) calc(100% - var(--lg-rim-fade, 22px)),
-    rgb(0 0 0 / 1) 100%
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  opacity: var(--lg-dark-alpha, 0.20);
+  background: linear-gradient(90deg, rgb(214 220 232) 0px, rgb(255 255 255) 3.5px, rgb(255 255 255) calc(100% - 3.5px), rgb(214 220 232) 100%);
+  mix-blend-mode: multiply;
+  opacity: 0.65;
   pointer-events: none;
   z-index: 2;
 }

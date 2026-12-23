@@ -68,27 +68,27 @@ public struct GlassSegmented<ID: Hashable & Sendable>: View {
                         .background {
                             if isSelected {
                                 if #available(macOS 26.0, *) {
-                                    Capsule()
+                                    GlassLiquidCapsuleShape()
                                         .fill(colors.accentSoft.opacity(0.45))
-                                        .glassEffect(.regular, in: Capsule())
+                                        .glassEffect(.regular, in: GlassLiquidCapsuleShape())
                                         .glassEffectID(option.id, in: pillNamespace)
                                 } else {
-                                    Capsule()
+                                    GlassLiquidCapsuleShape()
                                         .fill(colors.surfaceControlSolid)
                                         .matchedGeometryEffect(id: option.id, in: pillNamespace)
                                         .shadow(color: Color.black.opacity(colors.isDark ? 0.25 : 0.08), radius: 2, y: 1)
                                 }
                             }
                         }
-                        .contentShape(Capsule())
+                        .contentShape(GlassLiquidCapsuleShape())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(2)
-            .background(colors.surfaceWell, in: Capsule())
-            .overlay(Capsule().strokeBorder(colors.lineSoft, lineWidth: 1))
+            .background(colors.surfaceWell, in: GlassLiquidCapsuleShape())
+            .overlay(GlassLiquidCapsuleShape().strokeBorder(colors.lineSoft, lineWidth: 1))
         }
     }
 }

@@ -52,6 +52,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -1087,6 +1090,8 @@ fun GlassEffectsSetting(
     effectsTier: GlassEffectsTier,
     onEffectsTierChange: (GlassEffectsTier) -> Unit,
     modifier: Modifier = Modifier,
+    transparency: Float? = null,
+    onTransparencyChange: ((Float) -> Unit)? = null,
 ) {
     val strings = GlassTheme.strings
     val options = remember(strings) {
@@ -1096,24 +1101,78 @@ fun GlassEffectsSetting(
             GlassSegmentedOption("solid", strings.raw.glassEffectsSolid),
         )
     }
-    GlassSegmented(
-        options = options,
-        value = when (effectsTier) {
-            GlassEffectsTier.Auto -> "auto"
-            GlassEffectsTier.Blur -> "blur"
-            GlassEffectsTier.Solid -> "solid"
-        },
-        onValueChange = { raw ->
-            onEffectsTierChange(
-                when (raw) {
-                    "blur" -> GlassEffectsTier.Blur
-                    "solid" -> GlassEffectsTier.Solid
-                    else -> GlassEffectsTier.Auto
+    val tierSegmented: @Composable () -> Unit = {
+        GlassSegmented(
+            options = options,
+            value = when (effectsTier) {
+                GlassEffectsTier.Auto -> "auto"
+                GlassEffectsTier.Blur -> "blur"
+                GlassEffectsTier.Solid -> "solid"
+            },
+            onValueChange = { raw ->
+                onEffectsTierChange(
+                    when (raw) {
+                        "blur" -> GlassEffectsTier.Blur
+                        "solid" -> GlassEffectsTier.Solid
+                        else -> GlassEffectsTier.Auto
+                    },
+                )
+            },
+        )
+    }
+    if (transparency == null) {
+        Box(modifier = modifier) { tierSegmented() }
+        return
+    }
+    val colors = GlassTheme.colors
+    val value = if (transparency.isFinite()) transparency.coerceIn(0f, 1f) else 0.55f
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
+    ) {
+        tierSegmented()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("glass-transparency-slider")
+                .semantics {
+                    contentDescription = "通透度"
                 },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "通透度",
+                    color = colors.textPrimary,
+                    fontSize = GlassGeneratedTokens.Typography.fs15,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "${(value * 100f).roundToInt()}%",
+                    color = colors.textSecondary,
+                    fontSize = GlassGeneratedTokens.Typography.fs12,
+                )
+            }
+            GlassSlider(
+                value = value.toDouble(),
+                onValueChange = { next -> onTransparencyChange?.invoke(next.toFloat().coerceIn(0f, 1f)) },
+                min = 0.0,
+                max = 1.0,
+                step = 0.01,
+                label = "通透度",
             )
-        },
-        modifier = modifier,
-    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(text = "完全着色", color = colors.textTertiary, fontSize = GlassGeneratedTokens.Typography.fs12)
+                Text(text = "超通透", color = colors.textTertiary, fontSize = GlassGeneratedTokens.Typography.fs12)
+            }
+        }
+    }
 }
 
 @Composable

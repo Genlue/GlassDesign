@@ -8,7 +8,8 @@
  *   2. wasm-bindgen 到 os.tmpdir() 下的临时静态目录（绝不写 应用/ui/dist）
  *   3. 本地 127.0.0.1 随机端口静态服务器 + 真实 Chrome headless（CDP 驱动）
  *   4. Part A：经典 Gallery + #framework 真渲染、玻璃圆角/模糊/嵌套降级、WCAG 对比度、
- *      布局对齐/横向溢出/标题字重、TabBar/路由栈/命令面板(含 Portal 与重复 id)/滚动边缘与自动收起断言
+ *      水滴统一四弧轮廓/1:1 纯圆几何、上下贯穿无夹心、全局通透度分场景曲线与滑块联动、
+ *      通透度两端 WCAG 对比度、布局对齐/横向溢出/标题字重、TabBar/路由栈/命令面板(含 Portal 与重复 id)/滚动边缘与自动收起断言
  *   5. Part B：注入测试专用 freeze-style 关闭 CSS transition/animation 后截取固定区域，
  *      与 tests/visual-baselines/<platform>/<name>.png 做像素对比
  *
@@ -18,7 +19,7 @@
  * 的像素差异集中在文字与图标字形（背景与玻璃材质区像素一致，热力图仅字形区域有差），同一 CI 环境下两次
  * 独立 run 的 mismatch 像素整数完全相同；跨机器字形渲染/度量存在差异，因此 Windows 像素基线以 CI 产物 actual/
  * 为准刷新（下载 CI 上传的 windows-web-visual-<run_id> 中 actual/*.png 人工核对后提交），本机像素 diff 仅在
- * 与基线相同的字形环境下与 CI 等价；36 项功能/布局/对比度断言跨机器照常全部生效。
+ * 与基线相同的字形环境下与 CI 等价；44 项功能/布局/曲线/对比度断言跨机器照常全部生效。
  * （注：不使用 document.fonts.check 判断系统字体是否安装——按规范无匹配 @font-face 时恒为 true；日志打印 canvas
  * 实测字宽等数值供跨机诊断对比。）
  *
@@ -578,12 +579,19 @@ async function measureContrastForCurrentView(cdp, themeLabel, positionLabel = ''
   const primaryResults = results.filter((r) => r.primary);
   const allMin = results.reduce((m, r) => (r.ratio < m.ratio ? r : m), { ratio: Infinity });
   const primaryMin = primaryResults.reduce((m, r) => (r.ratio < m.ratio ? r : m), { ratio: Infinity });
+  const byKindPrimary = {};
+  for (const r of primaryResults) {
+    if (!byKindPrimary[r.kind] || r.ratio < byKindPrimary[r.kind].ratio) {
+      byKindPrimary[r.kind] = { ratio: r.ratio, text: r.text, color: r.color, bg: r.bg };
+    }
+  }
   return {
     theme: themeLabel,
     position: positionLabel,
     rootPrimaryColor,
     sampledTotal: results.length,
     sampledPrimary: primaryResults.length,
+    byKindPrimary,
     minPrimaryContrast: primaryMin.ratio === Infinity ? null : primaryMin.ratio,
     minPrimaryDetail: primaryMin.ratio === Infinity ? null : {
       text: primaryMin.text, kind: primaryMin.kind, ratio: primaryMin.ratio, color: primaryMin.color, bg: primaryMin.bg,
@@ -638,7 +646,8 @@ async function runLayoutChecks(cdp) {
     const trafficInHeader = (lrect && nrect) ? (lrect.left >= nrect.left - 1 && lrect.top >= nrect.top - 2 && lrect.bottom <= nrect.top + 54) : false;
     const lightBg = firstLight ? (getComputedStyle(firstLight, '::after').backgroundImage || '') : '';
     const lightInset = firstLight ? getComputedStyle(firstLight, '::after').inset : '';
-    const trafficConcaveOk = lightInset === '0px' && lightBg.includes('radial-gradient');
+    const lightsFilter = lightsEl ? getComputedStyle(lightsEl).filter : '';
+    const trafficConcaveOk = lightInset === '0px' && lightBg.includes('radial-gradient') && lightShadow.trim() === 'none' && (lightsFilter === 'none' || lightsFilter === '');
     return {
       ok: true,
       appRect: { left: appRect.left, top: appRect.top, width: appRect.width, height: appRect.height },
@@ -647,6 +656,7 @@ async function runLayoutChecks(cdp) {
       trafficLightCount,
       trafficInHeader,
       trafficShadow: lightShadow,
+      trafficFilter: lightsFilter,
       trafficConcaveOk,
       topbarOffsets,
       innerWidth: window.innerWidth,
@@ -716,6 +726,544 @@ async function runGlassSurfaceChecks(cdp, theme) {
       nestedSampleBf: app.querySelector('.fw-nested-child') ? getComputedStyle(app.querySelector('.fw-nested-child')).backdropFilter : null,
     };
   })(${JSON.stringify(theme)})`);
+}
+
+/* ==========================================================================
+   审美红线断言辅助：水滴曲线 / 纯圆几何 / 上下贯穿 / 通透度曲线与滑块 / 两端 WCAG
+   ========================================================================== */
+async function runDropletOutlineCheck(cdp) {
+  return cdp.evaluate(`(() => {
+    ${JS_HELPERS}
+    const app = Array.from(document.querySelectorAll('.l-glass-app')).find(isVis);
+    if (!app) return { ok: false, reason: '未找到可见 .l-glass-app' };
+    const cornerShapeOf = (cs) => String(cs.cornerShape || cs.getPropertyValue('corner-shape') || '').trim();
+    const isRoundCapsule = (el) => el.classList.contains('c-capsule--round') || el.classList.contains('c-capsule--circle') ||
+      el.classList.contains('g-glass-surface--circle') || el.getAttribute('data-glass-circle') === 'true';
+    const candidates = Array.from(app.querySelectorAll('.c-capsule'))
+      .filter((el) => isVis(el) && !isRoundCapsule(el))
+      .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+      .filter((x) => x.rect.width / Math.max(1, x.rect.height) > 1.15);
+
+    const samples = candidates.map(({ el, rect }) => {
+      const selfCs = getComputedStyle(el);
+      const beforeCs = getComputedStyle(el, '::before');
+      const afterCs = getComputedStyle(el, '::after');
+      const selfClip = selfCs.clipPath || 'none';
+      const beforeClip = beforeCs.clipPath || 'none';
+      const afterClip = afterCs.clipPath || 'none';
+      // .c-capsule 的镜片层在 ::before；若本体 clip-path 非 none 且 ::before 为 none 则取本体
+      const lensClip = beforeClip !== 'none' ? beforeClip : selfClip;
+      const dropletVar = (selfCs.getPropertyValue('--droplet-clip') || selfCs.getPropertyValue('--capsule-droplet-clip') || '').trim();
+      const cornerShape = cornerShapeOf(selfCs);
+      let curveOk = false;
+      if (lensClip !== 'none' && !/^\\s*polygon\\(/i.test(lensClip)) {
+        if (/^\\s*path\\(/i.test(lensClip)) {
+          curveOk = (lensClip.match(/[aA]/g) || []).length >= 4;
+        } else if (/^\\s*shape\\(/i.test(lensClip)) {
+          curveOk = /(arc|curve)/i.test(lensClip);
+        }
+      }
+      const afterOk = afterClip === 'none' || afterClip === lensClip;
+      const csOk = !/superellipse\\s*\\(\\s*(?!1(?:\\.0+)?\\s*\\))/i.test(cornerShape);
+      return {
+        cls: String(el.className).slice(0, 80),
+        width: Math.round(rect.width * 10) / 10,
+        height: Math.round(rect.height * 10) / 10,
+        lensClip,
+        selfClip,
+        beforeClip,
+        afterClip,
+        dropletVar: dropletVar.slice(0, 120),
+        cornerShape,
+        curveOk,
+        afterOk,
+        csOk,
+        ok: curveOk && afterOk && csOk,
+      };
+    });
+
+    const cornerViolations = [];
+    for (const sel of ['.c-capsule', '.g-tabbar__pill', '.g-tabbar__indicator', '[data-glass-kind="capsule"]']) {
+      for (const el of app.querySelectorAll(sel)) {
+        if (!isVis(el)) continue;
+        const csVal = cornerShapeOf(getComputedStyle(el));
+        if (/superellipse\\s*\\(\\s*(?!1(?:\\.0+)?\\s*\\))/i.test(csVal)) {
+          cornerViolations.push({ sel, cls: String(el.className).slice(0, 70), cornerShape: csVal });
+        }
+      }
+    }
+
+    return {
+      ok: samples.length > 0 && samples.every((s) => s.ok) && cornerViolations.length === 0,
+      sampleCount: samples.length,
+      samples: samples.slice(0, 8),
+      failedSamples: samples.filter((s) => !s.ok).slice(0, 8),
+      cornerViolations,
+    };
+  })()`);
+}
+
+async function runPureCircleGeometryCheck(cdp) {
+  return cdp.evaluate(`(() => {
+    const results = [];
+    const mounted = [];
+    const makeFixed = (tag, cls, w, h, left, top, extraCss) => {
+      const el = document.createElement(tag || 'div');
+      if (cls) el.className = cls;
+      el.style.cssText = 'position:fixed;left:' + left + 'px;top:' + top + 'px;width:' + w + 'px;height:' + h + 'px;box-sizing:border-box;' + (extraCss || '');
+      document.body.appendChild(el);
+      mounted.push(el);
+      return el;
+    };
+    const brIsHalf = (br, side) => {
+      const vals = br.split(/\\s+/).filter(Boolean);
+      if (!vals.length) return false;
+      return vals.every((v) => (v.endsWith('%') ? Math.abs(parseFloat(v) - 50) <= 0.5 : Math.abs(parseFloat(v) - side / 2) <= 0.5));
+    };
+    try {
+      const cases = [
+        { name: '.c-capsule.c-capsule--round 64x64', cls: 'c-capsule c-capsule--round', side: 64, left: 180, top: 220 },
+        { name: '.g-glass-surface.g-glass-surface--circle 64x64', cls: 'g-glass-surface g-glass-surface--circle', side: 64, left: 420, top: 220 },
+      ];
+      for (const c of cases) {
+        // 源探针放到屏幕外只取 computed 轮廓，避免与置顶命中探针互相遮挡
+        const src = makeFixed('div', c.cls, c.side, c.side, -10000, -10000, c.cls.includes('g-glass-surface') ? 'aspect-ratio:1/1;' : '');
+        const selfCs = getComputedStyle(src);
+        const beforeCs = getComputedStyle(src, '::before');
+        const selfClip = selfCs.clipPath || 'none';
+        const beforeClip = beforeCs.clipPath || 'none';
+        const useBefore = beforeClip !== 'none';
+        const effClip = useBefore ? beforeClip : selfClip;
+        const srcCornerShape = (useBefore ? (beforeCs.cornerShape || beforeCs.getPropertyValue('corner-shape')) : (selfCs.cornerShape || selfCs.getPropertyValue('corner-shape'))) || selfCs.cornerShape || 'round';
+        const cornerShapeOk = !/superellipse\\s*\\(\\s*(?!1(?:\\.0+)?\\s*\\))/i.test(String(srcCornerShape));
+        const selfBrOk = brIsHalf(selfCs.borderTopLeftRadius, c.side) || brIsHalf(beforeCs.borderTopLeftRadius, c.side);
+        const clipCircleOk = effClip.startsWith('circle(') ||
+          (/^\\s*path\\(/i.test(effClip) && (effClip.match(/[aA]/g) || []).length >= 4 && !/polygon/i.test(effClip));
+        const shapeStyleOk = effClip !== 'none' ? clipCircleOk : selfBrOk;
+
+        // 把实际承担轮廓的 computed clip-path / border-radius / corner-shape 原样应用到纯色不透明置顶探针，做真实命中测试
+        const probeCss = 'background:rgb(255,0,0);background-image:none;box-shadow:none;pointer-events:auto;z-index:2147483647;' +
+          'clip-path:' + (effClip === 'none' ? 'none' : effClip) + ';' +
+          'border-radius:' + (useBefore && beforeCs.borderTopLeftRadius !== '0px' ? beforeCs.borderRadius : selfCs.borderRadius) + ';' +
+          'corner-shape:' + srcCornerShape + ';';
+        const probe = makeFixed('div', '', c.side, c.side, c.left, c.top, probeCss);
+        void probe.offsetWidth;
+        const R = c.side / 2;
+        const hit = (x, y) => {
+          const h = document.elementFromPoint(x, y);
+          return h === probe || !!(h && probe.contains(h));
+        };
+        const cx = c.left + R;
+        const cy = c.top + R;
+        const d = c.side * 0.04; // 距角 0.04*minSide 的 45° 点必须在圆外
+        const cornersOutside = [
+          hit(c.left + d, c.top + d),
+          hit(c.left + c.side - d, c.top + d),
+          hit(c.left + c.side - d, c.top + c.side - d),
+          hit(c.left + d, c.top + c.side - d),
+        ].map((v) => !v);
+        const edgesInside = [
+          hit(cx, c.top + 2),
+          hit(c.left + c.side - 2, cy),
+          hit(cx, c.top + c.side - 2),
+          hit(c.left + 2, cy),
+        ];
+        const rIn = R * 0.96 / Math.SQRT2;
+        const rOut = R * 1.04 / Math.SQRT2;
+        const diagIn = [hit(cx - rIn, cy - rIn), hit(cx + rIn, cy - rIn), hit(cx + rIn, cy + rIn), hit(cx - rIn, cy + rIn)];
+        const diagOut = [hit(cx - rOut, cy - rOut), hit(cx + rOut, cy - rOut), hit(cx + rOut, cy + rOut), hit(cx - rOut, cy + rOut)].map((v) => !v);
+        const geometryOk = cornersOutside.every(Boolean) && edgesInside.every(Boolean) && diagIn.every(Boolean) && diagOut.every(Boolean);
+        const brFourEqual = Math.abs(parseFloat(selfCs.borderTopLeftRadius) - parseFloat(selfCs.borderTopRightRadius)) < 0.5 &&
+          Math.abs(parseFloat(selfCs.borderTopLeftRadius) - parseFloat(selfCs.borderBottomLeftRadius)) < 0.5;
+        results.push({
+          name: c.name,
+          selfClip,
+          beforeClip,
+          effClip,
+          selfBorderRadius: selfCs.borderRadius,
+          beforeBorderRadius: beforeCs.borderRadius,
+          cornerShape: String(srcCornerShape),
+          cornerShapeOk,
+          selfBrOk,
+          clipCircleOk,
+          shapeStyleOk,
+          brFourEqual,
+          cornersOutside,
+          edgesInside,
+          diagIn,
+          diagOut,
+          geometryOk,
+          ok: cornerShapeOk && shapeStyleOk && geometryOk,
+        });
+      }
+    } finally {
+      for (const n of mounted) n.remove();
+    }
+    const clean = mounted.every((n) => !n.isConnected);
+    return { ok: results.length > 0 && results.every((r) => r.ok) && clean, clean, results };
+  })()`);
+}
+
+async function runEdgeToEdgeShellCheck(cdp) {
+  return cdp.evaluate(`(() => {
+    ${JS_HELPERS}
+    const app = Array.from(document.querySelectorAll('.l-glass-app')).find(isVis);
+    if (!app) return { ok: false, reason: '未找到可见 .l-glass-app' };
+    const main = app.querySelector('.l-main');
+    const stage = main ? main.querySelector(':scope > .l-stage') || main.querySelector('.l-stage') : null;
+    const slot = app.querySelector('.g-app-bottom-slot');
+    const topbar = app.querySelector('.c-topbar');
+    if (!main || !stage || !slot || !topbar) {
+      return { ok: false, reason: '缺少壳层必要节点', hasMain: !!main, hasStage: !!stage, hasSlot: !!slot, hasTopbar: !!topbar };
+    }
+    const slotPos = getComputedStyle(slot).position;
+    const topbarPos = getComputedStyle(topbar).position;
+    const mainR = main.getBoundingClientRect();
+    const stageR = stage.getBoundingClientRect();
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:-10000px;top:0;width:0;height:var(--toolbar-h);visibility:hidden;pointer-events:none;';
+    document.body.appendChild(probe);
+    const toolbarH = probe.getBoundingClientRect().height;
+    probe.remove();
+    const stagePadTop = parseFloat(getComputedStyle(stage).paddingTop);
+    const screens = Array.from(stage.querySelectorAll('.l-glass-screen')).filter(isVis).map((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        marginTop: cs.marginTop,
+        inlinePaddingTop: el.style.getPropertyValue('padding-top'),
+        inlineMarginTop: el.style.getPropertyValue('margin-top'),
+        ok: Math.abs(parseFloat(cs.marginTop) || 0) <= 0.5 && !el.style.getPropertyValue('padding-top') && !el.style.getPropertyValue('margin-top'),
+      };
+    });
+    const topDiff = Math.abs(stageR.top - mainR.top);
+    const bottomDiff = Math.abs(stageR.bottom - mainR.bottom);
+    const expectedToolbarH = toolbarH > 0 ? toolbarH : 52;
+    const ok = slotPos === 'absolute' &&
+      (topbarPos === 'absolute' || topbarPos === 'fixed') &&
+      topDiff <= 2 && bottomDiff <= 2 &&
+      Math.abs(stagePadTop - expectedToolbarH) <= 2 &&
+      screens.length > 0 && screens.every((s) => s.ok) &&
+      ['true', 'false'].includes(slot.getAttribute('data-minimized'));
+    return {
+      ok,
+      slotPosition: slotPos,
+      slotDataMinimized: slot.getAttribute('data-minimized'),
+      topbarPosition: topbarPos,
+      stageTopDiff: topDiff,
+      stageBottomDiff: bottomDiff,
+      stagePaddingTop: stagePadTop,
+      expectedToolbarH,
+      screens: screens.slice(0, 4),
+    };
+  })()`);
+}
+
+async function measureTransparencyCurve(cdp, theme) {
+  return cdp.evaluate(`(() => {
+    ${JS_HELPERS}
+    const kinds = ['chrome', 'panel', 'capsule', 'dock', 'menu', 'sheet', 'toast', 'thumb'];
+    const root = document.documentElement;
+    const prevInline = root.style.getPropertyValue('--gd-transparency');
+    const prevPrio = root.style.getPropertyPriority('--gd-transparency');
+    const styleEl = document.createElement('style');
+    styleEl.textContent = '.g-glass-surface, .g-glass-surface::before { transition: none !important; animation: none !important; }';
+    document.head.appendChild(styleEl);
+
+    const isTopLevel = (el) => !el.parentElement?.closest('.g-glass-surface') && el.getAttribute('data-glass-nested') !== 'true';
+    const targets = {};
+    const missingKinds = [];
+    for (const kind of kinds) {
+      const samples = Array.from(document.querySelectorAll('.l-glass-app .g-glass-surface[data-glass-kind="' + kind + '"]'))
+        .filter((el) => isVis(el) && isTopLevel(el));
+      const sample = samples.find((el) => el.classList.contains('fw-kind-sample')) || samples[0] || null;
+      if (!sample) missingKinds.push(kind);
+      else targets[kind] = sample;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext('2d');
+    const colorAlpha = (cssColor) => {
+      if (!cssColor || cssColor === 'transparent' || cssColor === 'rgba(0, 0, 0, 0)') return 0;
+      try {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = 'rgba(0,0,0,0)';
+        ctx.fillStyle = cssColor;
+        ctx.fillRect(0, 0, 1, 1);
+        return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+      } catch {
+        return null;
+      }
+    };
+
+    const raw = {};
+    for (const kind of Object.keys(targets)) raw[kind] = { self: [], before: [], vars: [] };
+    try {
+      for (const t of ['0', '0.5', '1']) {
+        root.style.setProperty('--gd-transparency', t);
+        void root.offsetHeight;
+        for (const kind of Object.keys(targets)) {
+          const el = targets[kind];
+          const selfBg = getComputedStyle(el).backgroundColor;
+          const beforeBg = getComputedStyle(el, '::before').backgroundColor;
+          raw[kind].self.push(colorAlpha(selfBg));
+          raw[kind].before.push(colorAlpha(beforeBg));
+          raw[kind].vars.push(getComputedStyle(el).getPropertyValue('--gd-coating').trim());
+        }
+      }
+    } finally {
+      if (prevInline) root.style.setProperty('--gd-transparency', prevInline, prevPrio);
+      else root.style.removeProperty('--gd-transparency');
+      styleEl.remove();
+      void root.offsetHeight;
+    }
+
+    const curves = {};
+    for (const kind of Object.keys(raw)) {
+      const entry = raw[kind];
+      const layers = [
+        { layer: 'self', vals: entry.self },
+        { layer: '::before', vals: entry.before },
+      ].filter((x) => x.vals.every((v) => typeof v === 'number' && Number.isFinite(v)));
+      layers.sort((a, b) => {
+        const da = (a.vals[0] - a.vals[2]);
+        const db = (b.vals[0] - b.vals[2]);
+        if (Math.abs(db - da) > 1e-4) return db - da;
+        return (b.vals[0] - b.vals[2]) !== 0 || (a.vals[0] - a.vals[2]) !== 0 ? Math.abs(db) - Math.abs(da) : b.vals[0] - a.vals[0];
+      });
+      const chosen = layers[0] || { layer: 'none', vals: [0, 0, 0] };
+      curves[kind] = {
+        layer: chosen.layer,
+        t0: Number(chosen.vals[0].toFixed(4)),
+        t05: Number(chosen.vals[1].toFixed(4)),
+        t1: Number(chosen.vals[2].toFixed(4)),
+      };
+    }
+
+    const monotonicAll = Object.values(curves).every((c) => c.t05 <= c.t0 + 0.005 && c.t1 <= c.t05 + 0.005);
+    const strictKinds = ['capsule', 'panel', 'menu'];
+    const strictOk = strictKinds.every((k) => curves[k] && curves[k].t0 > curves[k].t1 + 0.05);
+    const cap = curves.capsule;
+    const menu = curves.menu;
+    const sheet = curves.sheet;
+    const panel = curves.panel;
+    const capsuleDrop = cap ? cap.t0 - cap.t1 : 0;
+    const menuDrop = menu ? menu.t0 - menu.t1 : 0;
+    const menuFloorDelta = menu && cap ? menu.t1 - cap.t1 : -1;
+    const panelFloorDelta = panel && cap ? panel.t1 - cap.t1 : -1;
+    const sheetFloorDelta = sheet && cap ? sheet.t1 - cap.t1 : -1;
+    const highFloorOk = menuFloorDelta >= 0.12 && Math.max(sheetFloorDelta, panelFloorDelta) >= 0.12;
+    const curveShapeDiffOk = capsuleDrop > menuDrop + 0.005;
+
+    return {
+      theme: ${JSON.stringify(theme)},
+      ok: missingKinds.length === 0 && monotonicAll && strictOk && highFloorOk && curveShapeDiffOk,
+      missingKinds,
+      monotonicAll,
+      strictOk,
+      highFloorOk,
+      curveShapeDiffOk,
+      capsuleDrop: Number(capsuleDrop.toFixed(4)),
+      menuDrop: Number(menuDrop.toFixed(4)),
+      menuFloorDelta: Number(menuFloorDelta.toFixed(4)),
+      panelFloorDelta: Number(panelFloorDelta.toFixed(4)),
+      sheetFloorDelta: Number(sheetFloorDelta.toFixed(4)),
+      curves,
+    };
+  })()`);
+}
+
+async function pressArrowKey(cdp, key) {
+  const map = {
+    ArrowRight: { code: 'ArrowRight', vk: 39 },
+    ArrowLeft: { code: 'ArrowLeft', vk: 37 },
+    ArrowUp: { code: 'ArrowUp', vk: 38 },
+    ArrowDown: { code: 'ArrowDown', vk: 40 },
+  };
+  const info = map[key] || map.ArrowRight;
+  await pressKey(cdp, { key, code: info.code, vk: info.vk });
+}
+
+async function runTransparencySliderCheck(cdp, baseUrl) {
+  const beforeInfo = await cdp.evaluate(`(() => {
+    const root = document.documentElement;
+    const cs = getComputedStyle(root).getPropertyValue('--gd-transparency').trim();
+    return {
+      computed: cs,
+      num: parseFloat(cs),
+      inline: root.style.getPropertyValue('--gd-transparency'),
+      priority: root.style.getPropertyPriority('--gd-transparency'),
+      theme: root.getAttribute('data-theme'),
+      hash: location.hash,
+    };
+  })()`);
+
+  const result = {
+    before: beforeInfo,
+    foundSlider: false,
+    changed: false,
+    syncedInline: false,
+    restoredBySlider: false,
+    afterForward: null,
+    afterRestore: null,
+    navigatedToAppearance: false,
+  };
+  let failedMsg = null;
+  try {
+    let hasVisible = await cdp.evaluate(`(() => { ${JS_HELPERS} return Array.from(document.querySelectorAll('[data-gd-transparency-slider="true"]')).some(isVis); })()`);
+    if (!hasVisible) {
+      result.navigatedToAppearance = true;
+      await cdp.evaluate(`(() => { if (location.hash) location.hash = ''; else window.dispatchEvent(new HashChangeEvent('hashchange')); })()`);
+      await waitForJs(cdp, `firstVis('.l-app:not(.l-glass-app)') && Array.from(document.querySelectorAll('.c-nav__item')).some((el) => isVis(el) && /外观|Appearance/.test(el.textContent || ''))`, 8000, '切回经典 Gallery 侧栏');
+      await clickJs(cdp, `Array.from(document.querySelectorAll('.c-nav__item')).find((el) => isVis(el) && /外观|Appearance/.test(el.textContent || ''))`, '经典侧栏「外观与令牌 / Appearance」');
+      await waitForJs(cdp, `Array.from(document.querySelectorAll('[data-gd-transparency-slider="true"]')).some(isVis)`, 8000, '外观页可见 [data-gd-transparency-slider="true"]');
+      hasVisible = true;
+    }
+
+    const meta = await cdp.evaluate(`(() => {
+      ${JS_HELPERS}
+      const holders = Array.from(document.querySelectorAll('[data-gd-transparency-slider="true"]')).filter(isVis);
+      for (const holder of holders) {
+        const ctrl = holder.matches('input[type="range"], [role="slider"]') ? holder : (holder.querySelector('input[type="range"], [role="slider"]') || holder);
+        ctrl.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+        ctrl.focus();
+        const minAttr = ctrl.getAttribute('aria-valuemin') ?? ctrl.min ?? holder.getAttribute('aria-valuemin');
+        const maxAttr = ctrl.getAttribute('aria-valuemax') ?? ctrl.max ?? holder.getAttribute('aria-valuemax');
+        const nowAttr = ctrl.getAttribute('aria-valuenow') ?? (typeof ctrl.value === 'string' ? ctrl.value : null);
+        const min = minAttr !== null && minAttr !== '' ? Number(minAttr) : 0;
+        const max = maxAttr !== null && maxAttr !== '' ? Number(maxAttr) : 1;
+        const now = nowAttr !== null && nowAttr !== '' ? Number(nowAttr) : NaN;
+        const forwardKey = Number.isFinite(now) && now >= max - 1e-6 ? 'ArrowLeft' : 'ArrowRight';
+        const reverseKey = forwardKey === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+        return {
+          found: true,
+          holderTag: holder.tagName,
+          holderCls: String(holder.className).slice(0, 80),
+          ctrlTag: ctrl.tagName,
+          ctrlRole: ctrl.getAttribute('role'),
+          isRangeInput: ctrl.tagName === 'INPUT' && ctrl.type === 'range',
+          focused: document.activeElement === ctrl || holder.contains(document.activeElement),
+          min,
+          max,
+          now: Number.isFinite(now) ? now : null,
+          forwardKey,
+          reverseKey,
+          inlineBefore: document.documentElement.style.getPropertyValue('--gd-transparency').trim(),
+          computedBefore: getComputedStyle(document.documentElement).getPropertyValue('--gd-transparency').trim(),
+        };
+      }
+      return { found: false };
+    })()`);
+
+    result.meta = meta;
+    result.foundSlider = !!meta.found;
+    if (!meta.found) throw new Error('未找到可聚焦的通透度滑块（[data-gd-transparency-slider="true"] 内应含 input[type=range] 或 [role=slider]）');
+
+    const tBefore = parseFloat(meta.computedBefore);
+    if (!Number.isFinite(tBefore)) throw new Error('根节点计算 --gd-transparency 非数值：' + meta.computedBefore);
+    result.defaultIs055 = Math.abs(tBefore - 0.55) <= 0.02;
+
+    await pressArrowKey(cdp, meta.forwardKey);
+    await waitForJs(cdp, `Math.abs(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gd-transparency')) - ${tBefore}) > 0.0001`, 4000, '滑块真实交互改变 <html> --gd-transparency');
+    const afterForward = await cdp.evaluate(`(() => ({
+      inline: document.documentElement.style.getPropertyValue('--gd-transparency').trim(),
+      computed: getComputedStyle(document.documentElement).getPropertyValue('--gd-transparency').trim(),
+      ariaNow: document.activeElement?.getAttribute?.('aria-valuenow') || document.activeElement?.value || null,
+    }))()`);
+    result.afterForward = afterForward;
+    result.changed = Number.isFinite(parseFloat(afterForward.computed)) && Math.abs(parseFloat(afterForward.computed) - tBefore) > 0.0001;
+    result.syncedInline = Number.isFinite(parseFloat(afterForward.inline)) && Math.abs(parseFloat(afterForward.inline) - parseFloat(afterForward.computed)) < 0.002;
+
+    await pressArrowKey(cdp, meta.reverseKey);
+    await waitForJs(cdp, `Math.abs(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gd-transparency')) - ${tBefore}) < 0.002`, 4000, '反向按键恢复 Theme.transparency 原值');
+    const afterRestore = await cdp.evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--gd-transparency').trim()`);
+    result.afterRestore = afterRestore;
+    result.restoredBySlider = Math.abs(parseFloat(afterRestore) - tBefore) < 0.002;
+  } catch (e) {
+    failedMsg = e.message;
+  } finally {
+    // 确保回到 #framework 且主题/通透度/滚动位置恢复，供后续断言与 Part B 截图使用
+    try {
+      await cdp.send('Page.navigate', { url: `${baseUrl}#framework` });
+      await waitForJs(cdp, `(() => { const app = Array.from(document.querySelectorAll('.l-app.l-glass-app')).find(isVis); const sec = document.getElementById('fw-sec-surfaces'); return location.hash === '#framework' && app && sec && isVis(sec); })()`, 15000, '恢复 #framework 框架页');
+      await setTheme(cdp, beforeInfo.theme === 'dark' ? 'dark' : 'light');
+      await cdp.evaluate(`((inlineVal, prio) => {
+        ${JS_HELPERS}
+        const root = document.documentElement;
+        if (inlineVal) root.style.setProperty('--gd-transparency', inlineVal, prio || '');
+        else root.style.removeProperty('--gd-transparency');
+        const st = activeStage();
+        if (st) { st.scrollTop = 0; st.dispatchEvent(new Event('scroll')); }
+      })(${JSON.stringify(beforeInfo.inline)}, ${JSON.stringify(beforeInfo.priority)})`);
+      await sleep(350);
+    } catch (restoreErr) {
+      failedMsg = (failedMsg ? failedMsg + '；' : '') + '恢复 #framework 状态异常：' + restoreErr.message;
+    }
+  }
+
+  result.error = failedMsg;
+  result.ok = !failedMsg && result.foundSlider && result.defaultIs055 && result.changed && result.syncedInline && result.restoredBySlider;
+  return result;
+}
+
+async function measureTransparencyEndpointWcag(cdp, tValue) {
+  const rootPrev = await cdp.evaluate(`({
+    inline: document.documentElement.style.getPropertyValue('--gd-transparency'),
+    priority: document.documentElement.style.getPropertyPriority('--gd-transparency'),
+  })`);
+  const perTheme = [];
+  try {
+    for (const theme of ['light', 'dark']) {
+      await setTheme(cdp, theme);
+      await cdp.evaluate(`(() => {
+        document.documentElement.style.setProperty('--gd-transparency', ${JSON.stringify(String(tValue))});
+      })()`);
+      await sleep(320);
+
+      const samples = [];
+      for (const p of [{ label: 'surfaces', targetId: 'fw-sec-surfaces' }, { label: 'tabs', targetId: 'fw-sec-tabs' }]) {
+        await cdp.evaluate(`(() => {
+          ${JS_HELPERS}
+          const sec = document.getElementById(${JSON.stringify(p.targetId)});
+          const st = activeStage();
+          if (sec && st) {
+            const sr = sec.getBoundingClientRect();
+            st.scrollTop = Math.max(0, st.scrollTop + (sr.top - 76));
+          }
+        })()`);
+        await sleep(350);
+        samples.push(await measureContrastForCurrentView(cdp, theme, p.label));
+      }
+      const failures = samples.flatMap((s) => s.failuresPrimary.map((f) => ({ ...f, pos: s.position })));
+      const sampledPrimary = samples.reduce((sum, s) => sum + s.sampledPrimary, 0);
+      const readabilityKinds = ['menu', 'sheet', 'panel', 'toast'];
+      const readabilityMin = {};
+      for (const kind of readabilityKinds) {
+        const ratios = samples.map((s) => s.byKindPrimary?.[kind]?.ratio).filter((v) => typeof v === 'number');
+        readabilityMin[kind] = ratios.length ? Math.min(...ratios) : null;
+      }
+      const readabilityOk = readabilityKinds.every((k) => readabilityMin[k] !== null && readabilityMin[k] >= 4.5);
+      perTheme.push({
+        theme,
+        ok: failures.length === 0 && sampledPrimary >= 12 && readabilityOk,
+        sampledPrimary,
+        minPrimaryContrast: samples.map((s) => s.minPrimaryContrast).filter((v) => v !== null).reduce((m, v) => Math.min(m, v), Infinity),
+        readabilityMin,
+        failures: failures.slice(0, 8),
+      });
+    }
+  } finally {
+    await cdp.evaluate(`((prevInline, prio) => {
+      ${JS_HELPERS}
+      const root = document.documentElement;
+      if (prevInline) root.style.setProperty('--gd-transparency', prevInline, prio || '');
+      else root.style.removeProperty('--gd-transparency');
+      const st = activeStage();
+      if (st) { st.scrollTop = 0; st.dispatchEvent(new Event('scroll')); }
+    })(${JSON.stringify(rootPrev.inline)}, ${JSON.stringify(rootPrev.priority)})`);
+  }
+  return { t: tValue, ok: perTheme.length === 2 && perTheme.every((x) => x.ok), perTheme };
 }
 
 /* ==========================================================================
@@ -1152,6 +1700,72 @@ async function main() {
       });
     }
 
+    // ---------- 4B. 审美结构红线与全局通透度分场景曲线断言（共 8 项新增 addCheck，使总数 36 -> 44） ----------
+    // 4B.1 全局通透度分场景曲线：light / dark 各 1 项（每项内部测 8 档在 t=0/0.5/1 的 veil alpha）
+    report.aesthetic = {};
+    for (const theme of ['light', 'dark']) {
+      const curveName = `[${theme}] 全局通透度分场景曲线：8 档单调不增、capsule/menu 严格净降且曲线斜率不同、menu/sheet/panel 高地板`;
+      try {
+        await setTheme(cdp, theme);
+        const curve = await measureTransparencyCurve(cdp, theme);
+        report.aesthetic[`transparencyCurve_${theme}`] = curve;
+        addCheck(curveName, curve.ok, curve);
+      } catch (e) {
+        addCheck(curveName, false, e.message);
+      }
+    }
+
+    // 4B.2-4B.4 水滴统一轮廓、1:1 纯圆几何命中、上下贯穿无夹心（统一 light 下测一次，临时探针当场清理）
+    await setTheme(cdp, 'light');
+    const dropletName = '水滴统一轮廓：非 1:1 胶囊为精确四弧 path（无 polygon）、无双轨 superellipse 且 ::before/::after 同曲线';
+    try {
+      const d = await runDropletOutlineCheck(cdp);
+      report.aesthetic.dropletOutline = d;
+      addCheck(dropletName, d.ok, d);
+    } catch (e) {
+      addCheck(dropletName, false, e.message);
+    }
+
+    const circleName = '1:1 胶囊/圆钮为几何纯圆轮廓（50% 半径/圆形裁剪且探针四角外命中、边中点内命中）';
+    try {
+      const c = await runPureCircleGeometryCheck(cdp);
+      report.aesthetic.pureCircleGeometry = c;
+      addCheck(circleName, c.ok, c);
+    } catch (e) {
+      addCheck(circleName, false, e.message);
+    }
+
+    const edgeName = '上下贯穿与无夹心：底槽与顶栏绝对悬浮、.l-stage 顶底贯穿 .l-main 且无手工重复顶距';
+    try {
+      const e2e = await runEdgeToEdgeShellCheck(cdp);
+      report.aesthetic.edgeToEdgeShell = e2e;
+      addCheck(edgeName, e2e.ok, e2e);
+    } catch (e) {
+      addCheck(edgeName, false, e.message);
+    }
+
+    // 4B.5 通透度滑块真实键盘交互联动 Theme.transparency 与 <html> --gd-transparency（测完回 #framework 并恢复原值）
+    const sliderName = '通透度滑块真实交互联动：data-gd-transparency-slider 键盘调节改变并同步 --gd-transparency（默认 0.55）';
+    try {
+      const s = await runTransparencySliderCheck(cdp, baseUrl);
+      report.aesthetic.transparencySlider = s;
+      addCheck(sliderName, s.ok, s);
+    } catch (e) {
+      addCheck(sliderName, false, e.message);
+    }
+
+    // 4B.6-4B.7 通透度两端 WCAG：t=1（超通透最透端）与 t=0（完全着色最实端）light/dark 主文本 ≥4.5:1
+    for (const tValue of ['1', '0']) {
+      const endName = `[通透度 t=${tValue}] light/dark 玻璃主文本 WCAG ≥4.5:1（重点覆盖 menu/sheet/panel/toast 高地板曲线）`;
+      try {
+        const wcag = await measureTransparencyEndpointWcag(cdp, tValue);
+        report.aesthetic[`transparencyWcag_t${tValue}`] = wcag;
+        addCheck(endName, wcag.ok, wcag);
+      } catch (e) {
+        addCheck(endName, false, e.message);
+      }
+    }
+
     // ---------- 5. #framework 交互断言（在冻结动画前完成） ----------
     await setTheme(cdp, 'light');
     // 先回到顶部
@@ -1226,30 +1840,66 @@ async function main() {
       } catch { /* ignore */ }
     }
 
-    // 5.4 auto_minimize（底部悬浮 TabBar 随内容下滚收起，回顶恢复）与 ScrollEdgeEffect Automatic veil
+    // 5.4 壳内建最小化（bottom_auto_minimize 默认开）+ 兼容 [data-auto-minimize="true"] 选择器；同步校验底槽 data-minimized
+    const minimizeName = '底部 GlassTabBar 内建接管 auto_minimize 随下滚槽位/TabBar data-minimized=true、回顶恢复且兼容属性在位';
     try {
-      const minSel = `.g-app-bottom-slot .g-tabbar[data-auto-minimize="true"]`;
+      const minSel = `.l-glass-app .g-app-bottom-slot .g-tabbar`;
+      const slotSel = `.l-glass-app .g-app-bottom-slot`;
+      const readMinStateExpr = `(() => {
+        ${JS_HELPERS}
+        const tb = Array.from(document.querySelectorAll('${minSel}')).find(isVis) || document.querySelector('${minSel}');
+        const slot = document.querySelector('${slotSel}');
+        return {
+          tabMin: tb ? tb.getAttribute('data-minimized') : null,
+          slotMin: slot ? slot.getAttribute('data-minimized') : null,
+          autoMin: tb ? tb.getAttribute('data-auto-minimize') : null,
+        };
+      })()`;
       await cdp.evaluate(`(() => {
         ${JS_HELPERS}
-        const st = activeStage();
+        const app = Array.from(document.querySelectorAll('.l-glass-app')).find(isVis) || document;
+        const st = Array.from(app.querySelectorAll('.l-main > .l-stage')).find(isVis) || activeStage();
         st.scrollTop = 0;
         st.dispatchEvent(new Event('scroll'));
       })()`);
+      await waitForJs(cdp, `document.querySelector('${minSel}')?.getAttribute('data-minimized') === 'false'`, 3000, '初始回顶 TabBar minimized=false');
       await sleep(150);
-      const minBefore = await cdp.evaluate(`document.querySelector('${minSel}')?.getAttribute('data-minimized')`);
+      const beforeState = await cdp.evaluate(readMinStateExpr);
       await cdp.evaluate(`(() => {
         ${JS_HELPERS}
-        const st = activeStage();
-        const target = Math.min(st.scrollHeight - st.clientHeight - 20, 180);
+        const app = Array.from(document.querySelectorAll('.l-glass-app')).find(isVis) || document;
+        const st = Array.from(app.querySelectorAll('.l-main > .l-stage')).find(isVis) || activeStage();
+        const maxTop = st.scrollHeight - st.clientHeight;
+        const target = Math.max(80, Math.min(maxTop - 20, 180));
         st.scrollTop = target;
         st.dispatchEvent(new Event('scroll'));
       })()`);
-      await waitForJs(cdp, `document.querySelector('${minSel}')?.getAttribute('data-minimized') === 'true'`, 3000, '底部 TabBar 向下滚动后 minimized=true');
+      await waitForJs(cdp, `(() => {
+        ${JS_HELPERS}
+        const tb = Array.from(document.querySelectorAll('${minSel}')).find(isVis) || document.querySelector('${minSel}');
+        const slot = document.querySelector('${slotSel}');
+        return tb?.getAttribute('data-minimized') === 'true' && slot?.getAttribute('data-minimized') === 'true';
+      })()`, 3000, '底部槽位与 TabBar 向下滚动后 data-minimized=true');
+      const downState = await cdp.evaluate(readMinStateExpr);
+      // 先小幅上滚（>24px）验证向上滚动恢复，再回顶保持 false
+      await cdp.evaluate(`(() => {
+        ${JS_HELPERS}
+        const app = Array.from(document.querySelectorAll('.l-glass-app')).find(isVis) || document;
+        const st = Array.from(app.querySelectorAll('.l-main > .l-stage')).find(isVis) || activeStage();
+        st.scrollTop = Math.max(0, st.scrollTop - 80);
+        st.dispatchEvent(new Event('scroll'));
+      })()`);
+      await waitForJs(cdp, `document.querySelector('${minSel}')?.getAttribute('data-minimized') === 'false'`, 3000, '上滚 80px 后 TabBar minimized=false');
+      const upState = await cdp.evaluate(readMinStateExpr);
       await cdp.evaluate(`(() => { ${JS_HELPERS} const st = activeStage(); st.scrollTop = 0; st.dispatchEvent(new Event('scroll')); })()`);
-      await waitForJs(cdp, `document.querySelector('${minSel}')?.getAttribute('data-minimized') === 'false'`, 3000, '回顶后 TabBar minimized=false');
-      addCheck('底部 GlassTabBar auto_minimize 随下滚 data-minimized 切换且回顶恢复', minBefore === 'false', { minBefore });
+      await waitForJs(cdp, `document.querySelector('${minSel}')?.getAttribute('data-minimized') === 'false' && document.querySelector('${slotSel}')?.getAttribute('data-minimized') === 'false'`, 3000, '回顶后 TabBar 与底槽 minimized=false');
+      addCheck(minimizeName,
+        beforeState.tabMin === 'false' && beforeState.slotMin === 'false' &&
+        downState.tabMin === 'true' && downState.slotMin === 'true' &&
+        upState.tabMin === 'false' && beforeState.autoMin === 'true',
+        { beforeState, downState, upState });
     } catch (e) {
-      addCheck('底部 GlassTabBar auto_minimize 随下滚 data-minimized 切换且回顶恢复', false, e.message);
+      addCheck(minimizeName, false, e.message);
     }
 
     try {

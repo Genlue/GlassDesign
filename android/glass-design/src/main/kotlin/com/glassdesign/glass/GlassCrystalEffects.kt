@@ -336,9 +336,10 @@ fun Path.addBottomBarSquircle(
             bottomRightRadius >= maxR - 0.5f &&
             bottomLeftRadius >= maxR - 0.5f
 
-    // 单个圆形（1:1 全圆角）严禁使用超椭圆，必须绘制几何纯圆
-    if (allFullRadius && abs(width - height) <= 0.5f) {
-        addOval(Rect(offsetX, offsetY, offsetX + width, offsetY + height))
+    // Unified full-radius capsule curve: single four-arc internally tangent droplet algorithm for
+    // both 1:1 circles (exact pure circle from four coincident-center quarter arcs) and capsules.
+    if (allFullRadius) {
+        addGlassDroplet(width = width, height = height, offsetX = offsetX, offsetY = offsetY)
         return
     }
 
@@ -508,16 +509,11 @@ class BottomBarSquircleShape(
                 topEnd >= maxR - 0.5f &&
                 bottomEnd >= maxR - 0.5f &&
                 bottomStart >= maxR - 0.5f
-        // 单个 1:1 圆形严禁使用超椭圆，直接输出标准纯圆 Outline.Rounded
-        if (allFullRadius && abs(size.width - size.height) <= 0.5f) {
-            return Outline.Rounded(
-                RoundRect(
-                    left = 0f,
-                    top = 0f,
-                    right = size.width,
-                    bottom = size.height,
-                    cornerRadius = CornerRadius(maxR, maxR),
-                ),
+        // Full-radius capsule branch delegates to the single droplet four-arc algorithm (including
+        // 1:1 exact circles). Partial-radius rounded rectangles keep their squircle corners below.
+        if (allFullRadius) {
+            return Outline.Generic(
+                Path().apply { addGlassDroplet(size.width, size.height) },
             )
         }
         return Outline.Generic(

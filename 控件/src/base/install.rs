@@ -170,6 +170,8 @@ pub fn restore_effects_preference() {
     if let Some(mode) = saved.as_deref().and_then(GlassEffects::from_value) {
         set_effects(mode);
     }
+    // 同步恢复全局通透度（键 glass-design:transparency，默认 0.55）到 <html> 行内变量。
+    crate::base::theme::restore_transparency_root();
 }
 
 fn document_root() -> Option<web_sys::Element> {
