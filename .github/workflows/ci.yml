@@ -424,18 +424,23 @@ jobs:
           ( cd android && chmod +x gradlew && timeout 900 bash ./gradlew :glass-design:connectedDebugAndroidTest --no-daemon --console=plain ) || TEST_RC=$?
           echo "connectedDebugAndroidTest exit=$TEST_RC"
 
+          PULL_FAIL=0
+          EXT_DIR=$("$ADB" -s emulator-5554 shell "ls -d /sdcard/Android/data/com.glassdesign*/files/appleglass-snapshots 2>/dev/null" | head -1 | tr -d '\r\n')
+          echo "External snapshot dir on device: $EXT_DIR"
           for f in android-appleglass-light.png android-appleglass-dark.png android-appleglass-transparency.png android-droplet-shapes.png; do
-            ok=0
             rm -f "$ANDROID_SHOT_DIR/$f"
-            for pkg in com.glassdesign.test com.glassdesign; do
-              "$ADB" -s emulator-5554 exec-out run-as "$pkg" cat "files/appleglass-snapshots/$f" > "$ANDROID_SHOT_DIR/$f" 2>/dev/null || true
-              if [ -s "$ANDROID_SHOT_DIR/$f" ] && [ "$(wc -c < "$ANDROID_SHOT_DIR/$f")" -gt 1000 ]; then
-                ok=1
-                break
-              fi
-            done
-            echo "snapshot $f pulled=$ok bytes=$(wc -c < "$ANDROID_SHOT_DIR/$f" 2>/dev/null || echo 0)"
+            if [ -n "$EXT_DIR" ]; then
+              "$ADB" -s emulator-5554 exec-out cat "$EXT_DIR/$f" > "$ANDROID_SHOT_DIR/$f" 2>/dev/null || true
+            fi
+            sz=$(wc -c < "$ANDROID_SHOT_DIR/$f" 2>/dev/null || echo 0)
+            echo "snapshot $f bytes=$sz"
+            if [ "$sz" -lt 8000 ]; then PULL_FAIL=1; fi
           done
+          if [ "$TEST_RC" -eq 0 ] && [ "$PULL_FAIL" -ne 0 ]; then
+            echo "ERROR: instrumented tests passed but PNG snapshot pull failed"
+            "$ADB" -s emulator-5554 logcat -d -t 2000 > "$ANDROID_SHOT_DIR/logcat.txt" 2>/dev/null || true
+            TEST_RC=1
+          fi
           if [ "$TEST_RC" -ne 0 ]; then
             "$ADB" -s emulator-5554 logcat -d -t 3000 > "$ANDROID_SHOT_DIR/logcat.txt" 2>/dev/null || true
           fi

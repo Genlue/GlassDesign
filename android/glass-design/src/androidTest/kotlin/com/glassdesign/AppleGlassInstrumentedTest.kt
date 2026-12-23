@@ -378,6 +378,18 @@ class AppleGlassInstrumentedTest {
             "Snapshot ${outFile.absolutePath} too small (${outFile.length()} bytes <= 8192)",
             outFile.length() > 8192L,
         )
+        // 同时写一份到外部应用专属目录，便于 CI 无需 run-as 直接 adb exec-out cat 拉取。
+        context.getExternalFilesDir(null)?.let { extRoot ->
+            val extDir = File(extRoot, SNAPSHOT_DIR).apply {
+                check(mkdirs() || isDirectory) { "Unable to create external snapshot dir ${absolutePath}" }
+            }
+            val extFile = File(extDir, fileName)
+            FileOutputStream(extFile).use { stream ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "External Bitmap.compress failed for $fileName" }
+                stream.flush()
+            }
+            check(extFile.length() > 8192L) { "External snapshot too small: ${extFile.absolutePath}" }
+        }
         Log.i(
             TAG,
             "APPLEGLASS_SNAPSHOT name=${outFile.name} path=${outFile.absolutePath} " +
