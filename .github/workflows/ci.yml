@@ -421,11 +421,12 @@ jobs:
           "$ADB" -s emulator-5554 shell settings put global animator_duration_scale 0 || true
 
           TEST_RC=0
-          ( cd android && timeout 900 ./gradlew :glass-design:connectedDebugAndroidTest --no-daemon --console=plain ) || TEST_RC=$?
+          ( cd android && chmod +x gradlew && timeout 900 bash ./gradlew :glass-design:connectedDebugAndroidTest --no-daemon --console=plain ) || TEST_RC=$?
           echo "connectedDebugAndroidTest exit=$TEST_RC"
 
           for f in android-appleglass-light.png android-appleglass-dark.png android-appleglass-transparency.png android-droplet-shapes.png; do
             ok=0
+            rm -f "$ANDROID_SHOT_DIR/$f"
             for pkg in com.glassdesign.test com.glassdesign; do
               "$ADB" -s emulator-5554 exec-out run-as "$pkg" cat "files/appleglass-snapshots/$f" > "$ANDROID_SHOT_DIR/$f" 2>/dev/null || true
               if [ -s "$ANDROID_SHOT_DIR/$f" ] && [ "$(wc -c < "$ANDROID_SHOT_DIR/$f")" -gt 1000 ]; then
