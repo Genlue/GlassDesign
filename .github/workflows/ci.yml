@@ -425,15 +425,10 @@ jobs:
           echo "connectedDebugAndroidTest exit=$TEST_RC"
 
           PULL_FAIL=0
-          RAW_DIRS=$("$ADB" -s emulator-5554 shell "ls -d /sdcard/Android/data/com.glassdesign*/files/appleglass-snapshots 2>/dev/null" || true)
-          IFS=$'\n' read -r EXT_DIR _ <<< "$RAW_DIRS"
-          EXT_DIR=$(printf '%s' "$EXT_DIR" | tr -d '\r')
-          echo "External snapshot dir on device: $EXT_DIR"
+          "$ADB" -s emulator-5554 logcat -d -t 5000 2>/dev/null | grep -iE "AppleGlass|RuntimeShader" | tail -n 25 || true
           for f in android-appleglass-light.png android-appleglass-dark.png android-appleglass-transparency.png android-droplet-shapes.png; do
             rm -f "$ANDROID_SHOT_DIR/$f"
-            if [ -n "$EXT_DIR" ]; then
-              "$ADB" -s emulator-5554 exec-out cat "$EXT_DIR/$f" > "$ANDROID_SHOT_DIR/$f" 2>/dev/null || true
-            fi
+            "$ADB" -s emulator-5554 exec-out run-as com.glassdesign.test cat "/data/user/0/com.glassdesign.test/files/appleglass-snapshots/$f" > "$ANDROID_SHOT_DIR/$f" 2>/dev/null || true
             sz=$(wc -c < "$ANDROID_SHOT_DIR/$f" 2>/dev/null || echo 0)
             echo "snapshot $f bytes=$sz"
             if [ "$sz" -lt 8000 ]; then PULL_FAIL=1; fi
