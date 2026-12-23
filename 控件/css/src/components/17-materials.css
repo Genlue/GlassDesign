@@ -35,19 +35,15 @@
   --glass-blur-k: 1;
   --glass-blur-base: var(--m-panel-blur);
   position: relative;
-  background-image:
-    /* 顶部贴边晶莹折射高光 */
-    radial-gradient(
-      140% 52% at 50% -18%,
-      rgb(255 255 255 / calc(0.28 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w))) 0%,
-      rgb(255 255 255 / 0) 68%
-    ),
-    /* 底部镜像折返亮带 */
-    radial-gradient(
-      140% 52% at 50% 118%,
-      rgb(255 255 255 / calc(0.24 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--glass-w) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 68%
-    );
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.20) 0%,
+    rgb(255 255 255 / 0.10) 2px,
+    transparent 11px,
+    transparent calc(100% - 11px),
+    rgb(255 255 255 / 0.09) calc(100% - 2px),
+    rgb(255 255 255 / 0.16) 100%
+  );
   /* 涂层 = 按场景曲线计算的 --gd-veil-a（未设曲线时回落 --lg-coating），拆出 background-color 保证 color-mix 有效 */
   background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.2)) * 100%), transparent);
   backdrop-filter: blur(calc(var(--glass-blur-base) * var(--glass-blur-k)))

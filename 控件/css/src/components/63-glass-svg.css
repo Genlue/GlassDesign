@@ -1,6 +1,7 @@
 /* 由 scripts/build-glass.mjs 生成，请勿手改。
-   静态 SVG filter：DeskCanvas 双透镜折射 + 8DIP 并行 fill + 面部分级 + 两侧乘性压暗；
-   胶囊轮廓与统一 CSS 高光共享 --droplet-clip，运行时无 JS 绘制。 */
+   DeskCanvas 完整镜片光学：四弧水滴 SDF 内透镜折射 + 并行 fill 雾化 + 两侧法线角乘暗 +
+   casdfHighlightCoverage 顶底高光 + VibrantMatrix + rim 镜面白核。
+   覆盖全部 8 档 GlassSurface、Auto/固定尺寸 .c-capsule 与固定尺寸面板档位；blur/solid 模式走 CSS 线性高光兜底。 */
 .c-capsule--round {
   width: 34px;
   height: 34px;
@@ -101,64 +102,183 @@
   flex: none;
 }
 
-@supports (backdrop-filter: url(#gd-glass-capsule-34)) {
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::before {
-    backdrop-filter: url(#gd-glass-capsule-34) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-capsule-34) saturate(calc(var(--lg-vibrancy) * 100%));
+@supports (backdrop-filter: url(#gd-kind-capsule)) {
+  /* 1) Auto 与通用 .c-capsule：共用 capsule 水滴镜片滤镜 */
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-capsule) .c-capsule:not([data-gd-solid], [data-gd-solid] *) {
+    --gd-css-hl-op: 0;
+  }
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-capsule) .c-capsule:not([data-gd-solid], [data-gd-solid] *)::before {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
+    background-image: none;
+    box-shadow: none;
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::before {
-    backdrop-filter: url(#gd-glass-capsule-112) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-capsule-112) saturate(calc(var(--lg-vibrancy) * 100%));
+  /* 2) 固定尺寸胶囊未挂观察器时回落精确静态档滤镜，挂载后同走精确盒尺寸 --gd-lens-filter */
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *) {
+    --gd-css-hl-op: 0;
+  }
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::before {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-glass-gd-glass-capsule-34));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-glass-gd-glass-capsule-34));
+    background-image: none;
+    box-shadow: none;
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::before {
-    backdrop-filter: url(#gd-glass-capsule-180) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-capsule-180) saturate(calc(var(--lg-vibrancy) * 100%));
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *) {
+    --gd-css-hl-op: 0;
+  }
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::before {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-glass-gd-glass-capsule-112));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-glass-gd-glass-capsule-112));
+    background-image: none;
+    box-shadow: none;
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-thumb) .c-slider__thumb:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: url(#gd-glass-thumb) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-thumb) saturate(calc(var(--lg-vibrancy) * 100%));
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *) {
+    --gd-css-hl-op: 0;
+  }
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::before {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-glass-gd-glass-capsule-180));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-glass-gd-glass-capsule-180));
+    background-image: none;
+    box-shadow: none;
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-rthumb) .c-rangeslider__thumb:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: url(#gd-glass-rthumb) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-rthumb) saturate(calc(var(--lg-vibrancy) * 100%));
+  /* 3) 1:1 纯圆胶囊使用精确圆 SDF 的 gd-kind-circle / 实时精确圆 filter（覆盖通用/尺寸档） */
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-circle) :is(.c-capsule--round, .c-capsule--circle, .c-collapsible-capsule[data-expanded="0"]):not([data-gd-solid], [data-gd-solid] *) {
+    --gd-css-hl-op: 0;
+  }
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-circle) :is(.c-capsule--round, .c-capsule--circle, .c-collapsible-capsule[data-expanded="0"]):not([data-gd-solid], [data-gd-solid] *)::before {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: url(#gd-glass-panel-320x220) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-panel-320x220) saturate(calc(var(--lg-vibrancy) * 100%));
+  /* 4) 其余固定尺寸材质档：滤镜内承担高光与两侧压暗，去掉 CSS 渐变高光与内描边 */
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-thumb) .c-slider__thumb:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: url(#gd-glass-gd-glass-thumb);
+    -webkit-backdrop-filter: url(#gd-glass-gd-glass-thumb);
+    background-image: none;
+    box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: url(#gd-glass-panel-480x320) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-panel-480x320) saturate(calc(var(--lg-vibrancy) * 100%));
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-rthumb) .c-rangeslider__thumb:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: url(#gd-glass-gd-glass-rthumb);
+    -webkit-backdrop-filter: url(#gd-glass-gd-glass-rthumb);
+    background-image: none;
+    box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: url(#gd-glass-panel-640x420) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-panel-640x420) saturate(calc(var(--lg-vibrancy) * 100%));
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-panel-320x220) .c-glass-panel[data-glass="panel-320x220"]:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: url(#gd-glass-gd-glass-panel-320x220);
+    -webkit-backdrop-filter: url(#gd-glass-gd-glass-panel-320x220);
+    background-image: none;
+    box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: url(#gd-glass-menu-240x200) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-menu-240x200) saturate(calc(var(--lg-vibrancy) * 100%));
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-panel-480x320) .c-glass-panel[data-glass="panel-480x320"]:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: url(#gd-glass-gd-glass-panel-480x320);
+    -webkit-backdrop-filter: url(#gd-glass-gd-glass-panel-480x320);
+    background-image: none;
+    box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: url(#gd-glass-menu-240x280) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-menu-240x280) saturate(calc(var(--lg-vibrancy) * 100%));
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-panel-640x420) .c-glass-panel[data-glass="panel-640x420"]:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: url(#gd-glass-gd-glass-panel-640x420);
+    -webkit-backdrop-filter: url(#gd-glass-gd-glass-panel-640x420);
+    background-image: none;
+    box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: url(#gd-glass-sheet-520x360) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-sheet-520x360) saturate(calc(var(--lg-vibrancy) * 100%));
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-menu-240x200) .c-menu[data-glass="menu-240x200"]:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: url(#gd-glass-gd-glass-menu-240x200);
+    -webkit-backdrop-filter: url(#gd-glass-gd-glass-menu-240x200);
+    background-image: none;
+    box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
   }
 
-  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *) {
-    backdrop-filter: url(#gd-glass-toast-320x34) saturate(calc(var(--lg-vibrancy) * 100%));
-    -webkit-backdrop-filter: url(#gd-glass-toast-320x34) saturate(calc(var(--lg-vibrancy) * 100%));
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-menu-240x280) .c-menu[data-glass="menu-240x280"]:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: url(#gd-glass-gd-glass-menu-240x280);
+    -webkit-backdrop-filter: url(#gd-glass-gd-glass-menu-240x280);
+    background-image: none;
+    box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
+  }
+
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-sheet-520x360) .c-sheet[data-glass="sheet-520x360"]:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: url(#gd-glass-gd-glass-sheet-520x360);
+    -webkit-backdrop-filter: url(#gd-glass-gd-glass-sheet-520x360);
+    background-image: none;
+    box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
+  }
+
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-toast-320x34) .c-toast[data-glass="toast-320x34"]:not([data-gd-solid], [data-gd-solid] *) {
+    backdrop-filter: url(#gd-glass-gd-glass-toast-320x34);
+    -webkit-backdrop-filter: url(#gd-glass-gd-glass-toast-320x34);
+    background-image: none;
+    box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
+  }
+
+  /* 5) 全部 8 档动态 GlassSurface：各自 DeskCanvas 参数化镜片滤镜（非嵌套、非 solid） */
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-capsule) .g-glass-surface[data-glass-kind="capsule"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
+    background-image: none;
+    box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  }
+
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-dock) .g-glass-surface[data-glass-kind="dock"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-dock));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-dock));
+    background-image: none;
+    box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  }
+
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-toast) .g-glass-surface[data-glass-kind="toast"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-toast));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-toast));
+    background-image: none;
+    box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  }
+
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-thumb) .g-glass-surface[data-glass-kind="thumb"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-thumb));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-thumb));
+    background-image: none;
+    box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  }
+
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-chrome) .g-glass-surface[data-glass-kind="chrome"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-chrome));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-chrome));
+    background-image: none;
+    box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  }
+
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-panel) .g-glass-surface[data-glass-kind="panel"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-panel));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-panel));
+    background-image: none;
+    box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  }
+
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-menu) .g-glass-surface[data-glass-kind="menu"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-menu));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-menu));
+    background-image: none;
+    box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  }
+
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-sheet) .g-glass-surface[data-glass-kind="sheet"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-sheet));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-sheet));
+    background-image: none;
+    box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  }
+
+  /* 6) circle=true 的 GlassSurface 用精确圆滤镜（放在 kind 规则之后覆盖） */
+  :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-circle) :is(.g-glass-surface[data-glass-circle="true"], .g-glass-surface.g-glass-surface--circle):not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
+    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
+    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
+    background-image: none;
   }
 }

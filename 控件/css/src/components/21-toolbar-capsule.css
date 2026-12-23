@@ -144,31 +144,18 @@
   z-index: -1;
   border-radius: inherit;
   clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
-  background-image:
-    radial-gradient(
-      135% 52% at 50% -18%,
-      rgb(255 255 255 / 0.14) 0%,
-      rgb(255 255 255 / 0) 68%
-    ),
-    radial-gradient(
-      135% 52% at 50% 118%,
-      rgb(255 255 255 / 0.10) 0%,
-      rgb(255 255 255 / 0) 68%
-    );
+  background-image: none;
   background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.14)) * 100%), transparent);
   backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
-  /* 两侧本色/色调柔暗，替代旧纯黑外环 */
-  box-shadow:
-    inset 1.6px 0 2.4px -1.4px rgb(62 74 98 / 0.24),
-    inset -1.6px 0 2.4px -1.4px rgb(62 74 98 / 0.24);
+  box-shadow: none;
   pointer-events: none;
 }
 
-/* 唯一高光真相源（::after）：DeskCanvas 顶/底对称高光带（highlightScale 0.3、rimScale 1.2 比例），
-   与镜片层共享同一个 --droplet-clip 四弧裁切，不再有 Q 曲线与 polygon 错位。 */
+/* CSS fallback 高光层（仅非 SVG 模式显示；SVG 模式下 --gd-css-hl-op=0 整层关闭，单一高光在 DeskCanvas 滤镜内）。
+   贯通长边的 y 向线性上下高光带，不用中央椭圆 radial-gradient；与 ::before 共享同一 --droplet-clip。 */
 .c-capsule::after {
   content: "";
   position: absolute;
@@ -176,13 +163,21 @@
   z-index: 2;
   border-radius: inherit;
   clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
-  background-image:
-    radial-gradient(135% 52% at 50% -18%, rgb(255 255 255 / 0.38) 0%, rgb(255 255 255 / 0.10) 38%, rgb(255 255 255 / 0) 72%),
-    radial-gradient(135% 52% at 50% 118%, rgb(255 255 255 / 0.30) 0%, rgb(255 255 255 / 0.08) 38%, rgb(255 255 255 / 0) 72%);
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.30) 0%,
+    rgb(255 255 255 / 0.15) 2px,
+    rgb(255 255 255 / 0.04) 9px,
+    transparent 12px,
+    transparent calc(100% - 12px),
+    rgb(255 255 255 / 0.03) calc(100% - 9px),
+    rgb(255 255 255 / 0.11) calc(100% - 2px),
+    rgb(255 255 255 / 0.23) 100%
+  );
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.42),
-    inset 0 -1px 0 rgb(255 255 255 / 0.28);
-  opacity: 0.85;
+    inset 1px 0 0 rgb(62 74 98 / 0.16),
+    inset -1px 0 0 rgb(62 74 98 / 0.16);
+  opacity: var(--gd-css-hl-op, 1);
   pointer-events: none;
 }
 

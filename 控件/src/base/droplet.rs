@@ -6,12 +6,97 @@
 //! 与 `.g-glass-surface` 镜片统一消费同一个变量，彻底消除多边形折线与高光曲线错位。
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use leptos::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
 
 thread_local! {
     static SHARED_RO: RefCell<Option<js_sys::Object>> = const { RefCell::new(None) };
+    static LENS_CACHE: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+}
+
+const LENS_KINDS: [&str; 9] = [
+    "capsule", "circle", "dock", "toast", "thumb", "chrome", "panel", "menu", "sheet",
+];
+
+fn lens_kind_for(el: &web_sys::Element, w: f64, h: f64) -> &'static str {
+    let square = (w - h).abs() <= 1.0;
+    if let Some(k) = el.get_attribute("data-glass-kind") {
+        if k == "capsule"
+            && (square || el.get_attribute("data-glass-circle").as_deref() == Some("true"))
+        {
+            return "circle";
+        }
+        return LENS_KINDS.iter().copied().find(|known| *known == k).unwrap_or("panel");
+    }
+    if square {
+        "circle"
+    } else {
+        "capsule"
+    }
+}
+
+fn live_lens_defs(doc: &web_sys::Document) -> Option<web_sys::Element> {
+    if let Some(existing) = doc.get_element_by_id("gd-live-lens-defs") {
+        return existing.query_selector("defs").ok().flatten();
+    }
+    let svg_ns = "http://www.w3.org/2000/svg";
+    let svg = doc.create_element_ns(Some(svg_ns), "svg").ok()?;
+    let _ = svg.set_attribute("id", "gd-live-lens-defs");
+    let _ = svg.set_attribute("width", "0");
+    let _ = svg.set_attribute("height", "0");
+    let _ = svg.set_attribute("aria-hidden", "true");
+    let _ = svg.set_attribute(
+        "style",
+        "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none",
+    );
+    let defs = doc.create_element_ns(Some(svg_ns), "defs").ok()?;
+    let _ = svg.append_child(&defs);
+    let parent = doc.body().map(Into::into).or_else(|| doc.document_element())?;
+    let _ = parent.append_child(&svg);
+    Some(defs)
+}
+
+/// Chrome 159 在 `backdrop-filter` 的 `userSpaceOnUse` 中把 `feImage` 百分比宽高解析到 0×0 的
+/// SVG sprite viewport（而非元素盒），故不能直接用 `width="100%"` 静态贴图缩放。
+/// 这里从构建期生成的 `gd-kind-<kind>` 模板克隆一份精确像素尺寸的 `<filter>`（所有 feImage
+/// width/height 设为元素实际像素宽高，filter region 为 0..1 objectBoundingBox 对齐元素盒），
+/// 按偶数像素尺寸缓存共享，写入宿主行内 CSS 变量 `--gd-lens-filter` 供镜片伪元素/本体消费。
+fn ensure_live_lens_filter(kind: &str, w: f64, h: f64) -> Option<String> {
+    let qw = (((w.round() as i32).max(4) + 1) / 2) * 2;
+    let qh = (((h.round() as i32).max(4) + 1) / 2) * 2;
+    let key = format!("{kind}:{qw}x{qh}");
+    if let Some(cached) = LENS_CACHE.with(|c| c.borrow().get(&key).cloned()) {
+        return Some(cached);
+    }
+
+    let doc = web_sys::window()?.document()?;
+    let template = doc.get_element_by_id(&format!("gd-kind-{kind}"))?;
+    let cloned_node = template.clone_node_with_deep(true).ok()?;
+    let cloned = cloned_node.dyn_into::<web_sys::Element>().ok()?;
+    let id = format!("gd-live-{kind}-{qw}x{qh}");
+    let _ = cloned.set_attribute("id", &id);
+    if let Ok(images) = cloned.query_selector_all("feImage") {
+        for i in 0..images.length() {
+            if let Some(node) = images.item(i) {
+                if let Ok(img) = node.dyn_into::<web_sys::Element>() {
+                    let _ = img.set_attribute("width", &qw.to_string());
+                    let _ = img.set_attribute("height", &qh.to_string());
+                }
+            }
+        }
+    }
+    let defs = live_lens_defs(&doc)?;
+    let _ = defs.append_child(&cloned);
+    LENS_CACHE.with(|c| {
+        let mut map = c.borrow_mut();
+        if map.len() > 180 {
+            map.clear();
+        }
+        map.insert(key, id.clone());
+    });
+    Some(id)
 }
 
 struct DropletObservation {
@@ -123,7 +208,12 @@ fn apply_to_element(el: &web_sys::Element) {
         return;
     }
     if let Some(html) = el.dyn_ref::<web_sys::HtmlElement>() {
-        let _ = html.style().set_property("--droplet-clip", &droplet_clip_value(w, h));
+        let style = html.style();
+        let _ = style.set_property("--droplet-clip", &droplet_clip_value(w, h));
+        let kind = lens_kind_for(el, w, h);
+        if let Some(fid) = ensure_live_lens_filter(kind, w, h) {
+            let _ = style.set_property("--gd-lens-filter", &format!("url(#{fid})"));
+        }
     }
 }
 

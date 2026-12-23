@@ -236,24 +236,33 @@ function dcHighlightBias(coverage, bias) {
   return coverage / Math.max(1 + bias * (1 - coverage), 0.000001);
 }
 
+function highlightStripProfile(depth, height, curvature, aa) {
+  const u = optClamp01(depth / Math.max(height, 1e-6));
+  const profile = (1 - curvature) + curvature * (1 - u) * (1 - u);
+  return profile * optClamp01(depth / aa + 0.5) * optClamp01((height - depth) / aa + 0.5);
+}
+
 export function deskCanvasLensMaps(shape, mw, mh, cfg = {}) {
   const base = resolveGlassShape(shape);
   const droplet = cfg.droplet === true;
   const lensHeight = Number.isFinite(cfg.lensHeight) ? cfg.lensHeight : 1;
   const refraction = Number.isFinite(cfg.refraction) ? cfg.refraction : 1;
+  const hlHeightScale = Number.isFinite(cfg.hlHeightScale) ? cfg.hlHeightScale : 1;
+  const sideStrength = Number.isFinite(cfg.sideStrength) ? cfg.sideStrength : 0.36;
+  const highlightScale = 0.3;
+  const rimScale = 1.2;
+  const spread = Math.cos((80 * Math.PI) / 180);
+  const diffuseSpread = Math.cos((52 * Math.PI) / 180);
   const innerH = 12.5 * lensHeight;
   const innerA = -25 * refraction;
   const maxInner = Math.max(0.01, -innerA);
-  const outerH = 16 * lensHeight;
-  const outerA = Math.min(2.2, 16 * refraction * 0.14);
   const scaleIn = 2 * maxInner;
-  const scaleOut = 2 * outerA;
 
   const dmapIn = new Uint8ClampedArray(mw * mh * 4);
-  const dmapOut = new Uint8ClampedArray(mw * mh * 4);
-  const outerMask = new Uint8ClampedArray(mw * mh * 4);
   const sideFactor = new Uint8ClampedArray(mw * mh * 4);
+  const hlMap = new Uint8ClampedArray(mw * mh * 4);
   const keyThreshold = Math.cos((106 * Math.PI) / 180); // -0.275637
+  const keyHeight = 0.5333333333 * (cfg.sideStrokeDensity ?? 3.0);
 
   for (let y = 0; y < mh; y++) {
     for (let x = 0; x < mw; x++) {
@@ -287,34 +296,40 @@ export function deskCanvasLensMaps(shape, mw, mh, cfg = {}) {
       dmapIn[i + 2] = 255;
       dmapIn[i + 3] = 255;
 
-      const uo = optClamp01(depth / outerH);
-      const outerDisp = outerA * (1 - Math.sqrt(Math.max(0, uo * (2 - uo))));
-      const outOx = nx * outerDisp;
-      const outOy = ny * outerDisp;
-      dmapOut[i] = Math.round(127.5 * (1 + outOx / Math.max(outerA, 0.01)));
-      dmapOut[i + 1] = Math.round(127.5 * (1 + outOy / Math.max(outerA, 0.01)));
-      dmapOut[i + 2] = 255;
-      dmapOut[i + 3] = 255;
-
-      const wOut = 0.6 * optClamp01(1 - depth);
-      outerMask[i] = 255;
-      outerMask[i + 1] = 255;
-      outerMask[i + 2] = 255;
-      outerMask[i + 3] = Math.round(wOut * 255);
-
       const aa = Math.max(Math.abs(nx) + Math.abs(ny), 0.0001);
       const coverage = optClamp01(0.5 - depth / aa);
-      const strip = (1 - coverage) * optClamp01((0.8533333 - depth) / aa + 0.5);
+      const strip = (1 - coverage) * optClamp01((keyHeight - depth) / aa + 0.5);
       const keyL = dcHighlightBias(strip * sstep(keyThreshold, 1, nx), 0.5);
       const keyR = dcHighlightBias(strip * sstep(keyThreshold, 1, -nx), 0.5);
-      const key = depth > -0.4 ? Math.min(1.2, keyL + keyR) : 0;
-      const factor = Math.round((1 - 0.22 * key) * 255);
+      const key = depth > -0.4 ? Math.min(1.0, keyL + keyR) : 0;
+      // 灰度乘性系数（RGB 等比缩放保持本色色相，不画黑线）
+      const factor = Math.round((1 - sideStrength * key) * 255);
       sideFactor[i] = factor;
       sideFactor[i + 1] = factor;
       sideFactor[i + 2] = factor;
       sideFactor[i + 3] = 255;
+
+      // DeskCanvas casdfHighlightCoverage：顶/底对称 angle=0（alignment = -ny），直接带 H=2、curvature=0.75
+      // + 漫射晕带 H=12、curvature=1，spread=cos80°、diffuseSpread=cos52°，mask 上限 1.7*highlightScale=0.51。
+      const alignment = -ny;
+      const direct = highlightStripProfile(depth, 2 * hlHeightScale, 0.75, aa);
+      const diffuse = highlightStripProfile(depth, 12 * hlHeightScale, 1.0, aa);
+      const keyTop = direct * sstep(spread, 1, alignment);
+      const fillBot = direct * sstep(spread, 1, -alignment);
+      const diffuseKey = diffuse * sstep(diffuseSpread, 1, alignment);
+      const diffuseFill = diffuse * sstep(diffuseSpread, 1, -alignment);
+      const spec = Math.max(0, Math.min(1.7 * highlightScale,
+        keyTop + fillBot + dcHighlightBias(diffuseKey, 11.3333333333) + dcHighlightBias(diffuseFill, 11.3333333333)
+      )) * 1.0; // topHighlightStrength = 1
+      const capped = Math.min(spec, 1);
+      const rim = (capped * capped * 0.55 + Math.pow(capped, 4) * 0.2) * rimScale;
+      // hlMap：RGB 存 rim 灰度（供 screen 叠加），alpha 存 vibrantMatrix 混合权重 maskAlpha
+      hlMap[i] = Math.round(optClamp01(rim) * 255);
+      hlMap[i + 1] = hlMap[i];
+      hlMap[i + 2] = hlMap[i];
+      hlMap[i + 3] = Math.round(optClamp01(capped) * 255);
     }
   }
 
-  return { dmapIn, dmapOut, outerMask, sideFactor, scaleIn, scaleOut };
+  return { dmapIn, sideFactor, hlMap, scaleIn };
 }

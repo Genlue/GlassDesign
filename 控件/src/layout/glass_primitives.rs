@@ -175,10 +175,10 @@ pub fn GlassSurface(
         s
     };
 
-    // 胶囊类 kind 与 circle=true 统一走同一套水滴曲线（1:1 由曲线自然得精确圆），不再分圆/非圆两套公式。
-    if circle || matches!(kind, GlassSurfaceKind::Capsule | GlassSurfaceKind::Dock | GlassSurfaceKind::Toast | GlassSurfaceKind::Thumb) {
-        crate::base::droplet::use_droplet_clip(surface_ref);
-    }
+    // 全部 8 个 kind 都接入共享 ResizeObserver：胶囊/圆类设置精确水滴 --droplet-clip，
+    // 所有 kind 都按精确元素像素盒尺寸配置 --gd-lens-filter（DeskCanvas 镜片 SVG filter）。
+    // 矩形 kind 的 CSS 不消费 --droplet-clip，仍保留各自 border-radius 圆角。
+    crate::base::droplet::use_droplet_clip(surface_ref);
 
     view! {
         <div

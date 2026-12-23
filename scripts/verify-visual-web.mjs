@@ -1778,8 +1778,22 @@ async function main() {
         const sel = document.querySelector('#fw-main-tabbar [role="tab"][aria-selected="true"]');
         return sel ? sel.getAttribute('data-tab-id') : null;
       })()`);
-      await clickJs(cdp, `document.querySelector('#fw-main-tabbar [role="tab"][data-tab-id="music"]')`, 'TabBar 音乐 tab');
-      await waitForJs(cdp, `document.querySelector('#fw-main-tabbar [role="tab"][data-tab-id="music"]')?.getAttribute('aria-selected') === 'true'`, 3000, '点击后 music aria-selected=true');
+      // 等最小化/主题/布局过渡完全静止后再做真实鼠标点击，避免 CI 负载下按压与抬起落在不同帧位置
+      await cdp.evaluate(`(() => { ${JS_HELPERS} const st = activeStage(); if (st) { st.scrollTop = 0; st.dispatchEvent(new Event('scroll')); } })()`);
+      await sleep(600);
+      let clickOk = false;
+      let lastClickErr = null;
+      for (let attempt = 0; attempt < 3 && !clickOk; attempt++) {
+        try {
+          await cdp.evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 120))))`, true);
+          await clickJs(cdp, `document.querySelector('#fw-main-tabbar [role="tab"][data-tab-id="music"]')`, 'TabBar 音乐 tab');
+          await waitForJs(cdp, `document.querySelector('#fw-main-tabbar [role="tab"][data-tab-id="music"]')?.getAttribute('aria-selected') === 'true'`, 2500, '点击后 music aria-selected=true');
+          clickOk = true;
+        } catch (err) {
+          lastClickErr = String(err && err.message ? err.message : err);
+        }
+      }
+      if (!clickOk) throw new Error(lastClickErr || '点击未切换选中态');
       // 聚焦后再发 ArrowRight
       await cdp.evaluate(`document.querySelector('#fw-main-tabbar [role="tab"][data-tab-id="music"]')?.focus()`);
       await pressKey(cdp, { key: 'ArrowRight', code: 'ArrowRight', vk: 39 });

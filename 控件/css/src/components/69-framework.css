@@ -46,19 +46,19 @@
   align-items: center;
   box-sizing: border-box;
   color: var(--text-primary);
-  background-image:
-    radial-gradient(
-      135% 56% at 50% -18%,
-      rgb(255 255 255 / 0.30) 0%,
-      rgb(255 255 255 / 0.08) 38%,
-      transparent 70%
-    ),
-    radial-gradient(
-      135% 56% at 50% 118%,
-      rgb(255 255 255 / 0.22) 0%,
-      rgb(255 255 255 / 0.06) 38%,
-      transparent 70%
-    );
+  /* CSS fallback 高光（blur / 不支持 SVG url 时生效）：贯通长边的 y 向线性上下高光带，严禁中央椭圆光斑。
+     正常 SVG 镜片模式下由 63-glass-svg.css 覆盖为 background-image: none（高光唯一来源在 filter 内）。 */
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.14) 2px,
+    rgb(255 255 255 / 0.04) 9px,
+    transparent 12px,
+    transparent calc(100% - 12px),
+    rgb(255 255 255 / 0.03) calc(100% - 9px),
+    rgb(255 255 255 / 0.11) calc(100% - 2px),
+    rgb(255 255 255 / 0.22) 100%
+  );
   background-color: color-mix(
     in srgb,
     color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) 88%, var(--gd-glass-tint, rgb(var(--glass-rgb))))
@@ -71,11 +71,8 @@
     saturate(calc(var(--lg-vibrancy, 1.85) * 100%));
   border: none;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.42),
-    inset 0 -1px 0 rgb(255 255 255 / 0.24),
-    inset 1.5px 0 2.5px -1.5px rgb(62 74 98 / 0.22),
-    inset -1.5px 0 2.5px -1.5px rgb(62 74 98 / 0.22),
-    0 8px 22px -10px rgb(0 0 0 / calc(0.20 * var(--shadow-k, 1)));
+    inset 0 0.5px 0 rgb(255 255 255 / 0.12),
+    0 8px 22px -12px rgb(0 0 0 / calc(0.20 * var(--shadow-k, 1)));
   transition: transform var(--dur-2, 200ms) var(--ease-out), background-color var(--dur-2, 200ms) ease,
     box-shadow var(--dur-2, 200ms) ease;
 }
@@ -130,12 +127,7 @@
   --gd-blur: var(--m-sheet-blur);
   border-radius: var(--gd-surface-r, var(--r-xl));
   corner-shape: var(--corner-shape, superellipse(1.15));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.42),
-    inset 0 -1px 0 rgb(255 255 255 / 0.24),
-    inset 1.5px 0 2.5px -1.5px rgb(62 74 98 / 0.22),
-    inset -1.5px 0 2.5px -1.5px rgb(62 74 98 / 0.22),
-    var(--shadow-popover);
+  box-shadow: var(--shadow-popover);
 }
 .g-glass-surface[data-glass-kind="toast"] {
   --gd-c0: 0.78;
@@ -166,14 +158,9 @@
 [data-theme="dark"] .g-glass-surface[data-glass-kind="toast"] { --gd-c0: 0.80; --gd-m1: -0.80; --gd-dm: 0.52; }
 [data-theme="dark"] .g-glass-surface[data-glass-kind="thumb"] { --gd-c0: 0.54; --gd-m1: -0.72; --gd-dm: 0.46; }
 
-/* 深色模式高光收边更轻一点，无黑外环 */
+/* 深色模式外投影略重（不打内圈假灰蓝侧暗，两侧压暗归 DeskCanvas 滤镜） */
 [data-theme="dark"] .g-glass-surface {
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    inset 0 -1px 0 rgb(255 255 255 / 0.16),
-    inset 1.5px 0 2.5px -1.5px rgb(12 16 26 / 0.34),
-    inset -1.5px 0 2.5px -1.5px rgb(12 16 26 / 0.34),
-    0 8px 22px -10px rgb(0 0 0 / calc(0.40 * var(--shadow-k, 1)));
+  box-shadow: 0 8px 22px -10px rgb(0 0 0 / calc(0.40 * var(--shadow-k, 1)));
 }
 
 /* 材质展示台：彩色壁纸背景让真实模糊/涂层/双层高光可一眼分辨（非灰底白卡） */
@@ -337,7 +324,8 @@
     saturate(var(--m-chrome-sat, 180%));
   -webkit-backdrop-filter: blur(calc(var(--m-panel-blur) * 0.85 * var(--glass-blur-k, 1)))
     saturate(var(--m-chrome-sat, 180%));
-  transition: opacity var(--dur-2, 200ms) var(--ease-out);
+  /* 滚动边缘分离纱立即随属性切换：大量 SVG 镜片滤镜在软件光栅下首帧延迟时，200ms 透明度过渡会被首帧推迟卡成 0 */
+  transition: none;
 }
 .g-scroll-edge__veil--top {
   top: 0;

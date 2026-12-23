@@ -143,6 +143,7 @@ jobs:
 
   macos-swift:
     name: macOS · SwiftPM & UniFFI
+    timeout-minutes: 35
     # macOS 26.7.3 x64 + 默认 Xcode 26.6（macOS 26.5 SDK），与 macos-latest 工具链一致；
     # arm64 公共池排队超 15 分钟会被平台取消，故走有容量的 macos-26-intel 池（build 脚本支持 x86_64 --host-only）
     runs-on: macos-26-intel
@@ -284,7 +285,9 @@ jobs:
   android-glass-emulator:
     name: Android · AppleGlass 模拟器 AGSL 与渲染门禁
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
+    env:
+      ANDROID_SHOT_DIR: ${{ github.workspace }}/android-snapshots
 
     steps:
       - uses: actions/checkout@v6
@@ -309,24 +312,98 @@ jobs:
         shell: bash
         run: bash scripts/build-android-emulator-ffi.sh --debug
 
-      - name: 在 API 34 KVM 模拟器上运行 AppleGlass AGSL 编译与截图测试
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_SHOT_DIR: ${{ github.workspace }}/android-snapshots
-        with:
-          api-level: 34
-          target: default
-          arch: x86_64
-          profile: pixel_6
-          script: |
-            mkdir -p "$ANDROID_SHOT_DIR"
-            cd android
-            ./gradlew :glass-design:connectedDebugAndroidTest --no-daemon --console=plain
-            cd ..
-            for f in android-appleglass-light.png android-appleglass-dark.png android-appleglass-transparency.png android-droplet-shapes.png; do
-              adb exec-out run-as com.glassdesign.test cat "files/appleglass-snapshots/$f" > "$ANDROID_SHOT_DIR/$f"
+      - name: 安装 Android 模拟器与 API 34 x86_64 系统镜像并创建 AVD
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          AVDM="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;default;x86_64"
+          yes | "$AVDM" create avd -n glass_agsl -k "system-images;android-34;default;x86_64" --device "pixel_6" --force
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null || true
+            sudo udevadm control --reload-rules || true
+            sudo chmod 666 /dev/kvm || true
+            ls -la /dev/kvm || true
+          fi
+
+      - name: 启动模拟器（优先 KVM，失败自动回退 TCG 软加速）并运行 AGSL 测试与拉取截图
+        shell: bash
+        run: |
+          set -u
+          mkdir -p "$ANDROID_SHOT_DIR"
+          EMU_BIN="$ANDROID_HOME/emulator/emulator"
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          EMU_PID=""
+
+          kill_emu() {
+            "$ADB" -s emulator-5554 emu kill >/dev/null 2>&1 || true
+            if [ -n "$EMU_PID" ]; then kill "$EMU_PID" >/dev/null 2>&1 || true; fi
+            sleep 3
+          }
+
+          boot_emu() {
+            local mode="$1" limit="$2"
+            kill_emu
+            if [ "$mode" = "kvm" ]; then
+              echo "Launching emulator with KVM acceleration..."
+              nohup "$EMU_BIN" -avd glass_agsl -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel kvm -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            else
+              echo "Launching emulator with TCG software CPU acceleration..."
+              ANDROID_I_WANT_MY_TCG=yes nohup "$EMU_BIN" -avd glass_agsl -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel tcg -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            fi
+            EMU_PID=$!
+            local waited=0
+            while [ "$waited" -lt "$limit" ]; do
+              if ! kill -0 "$EMU_PID" 2>/dev/null; then
+                echo "Emulator process exited early ($mode) after ${waited}s"
+                tail -n 40 "$RUNNER_TEMP/emulator.log" || true
+                return 1
+              fi
+              local booted
+              booted=$("$ADB" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)
+              if [ "$booted" = "1" ]; then
+                echo "Emulator booted in ${waited}s ($mode)"
+                return 0
+              fi
+              sleep 5
+              waited=$((waited + 5))
             done
-            ls -la "$ANDROID_SHOT_DIR"
+            echo "Boot timeout ($mode) after ${limit}s"
+            tail -n 40 "$RUNNER_TEMP/emulator.log" || true
+            return 1
+          }
+
+          if ! boot_emu kvm 180; then
+            boot_emu tcg 900 || { echo "Emulator failed to boot in both KVM and TCG modes"; kill_emu; exit 1; }
+          fi
+
+          "$ADB" -s emulator-5554 shell input keyevent 82 || true
+          "$ADB" -s emulator-5554 shell settings put global window_animation_scale 0 || true
+          "$ADB" -s emulator-5554 shell settings put global transition_animation_scale 0 || true
+          "$ADB" -s emulator-5554 shell settings put global animator_duration_scale 0 || true
+
+          TEST_RC=0
+          ( cd android && timeout 900 ./gradlew :glass-design:connectedDebugAndroidTest --no-daemon --console=plain ) || TEST_RC=$?
+          echo "connectedDebugAndroidTest exit=$TEST_RC"
+
+          for f in android-appleglass-light.png android-appleglass-dark.png android-appleglass-transparency.png android-droplet-shapes.png; do
+            ok=0
+            for pkg in com.glassdesign.test com.glassdesign; do
+              "$ADB" -s emulator-5554 exec-out run-as "$pkg" cat "files/appleglass-snapshots/$f" > "$ANDROID_SHOT_DIR/$f" 2>/dev/null || true
+              if [ -s "$ANDROID_SHOT_DIR/$f" ] && [ "$(wc -c < "$ANDROID_SHOT_DIR/$f")" -gt 1000 ]; then
+                ok=1
+                break
+              fi
+            done
+            echo "snapshot $f pulled=$ok bytes=$(wc -c < "$ANDROID_SHOT_DIR/$f" 2>/dev/null || echo 0)"
+          done
+          if [ "$TEST_RC" -ne 0 ]; then
+            "$ADB" -s emulator-5554 logcat -d -t 3000 > "$ANDROID_SHOT_DIR/logcat.txt" 2>/dev/null || true
+          fi
+          kill_emu
+          exit "$TEST_RC"
 
       - name: 上传 Android 模拟器真实渲染截图
         if: always()
