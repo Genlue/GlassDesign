@@ -14,11 +14,13 @@
  *
  * 基线环境锚定说明：tests/visual-baselines/windows/ 的入库基线生成自 GitHub `windows-latest`
  *（Windows Server）规范环境（已验证跨独立 CI run 像素级 0 抖动），并使用 --disable-gpu /
- * --disable-lcd-text / --force-color-profile=srgb 固定光栅化路径。字体栈含 "Segoe UI Variable Text"
- * / "Segoe UI Variable Display"：Windows 11 桌面版自带该字体，而 Windows Server 回退到普通 Segoe UI，
- * 字形宽度/笔画会不同（本机日志会打印 [ENV] Segoe UI Variable Text 可用=true/false）。因此 Windows 像素基线
- * 以 CI 产物 actual/ 为准刷新（下载 CI 上传的 windows-web-visual-<run_id> 中 actual/*.png 人工核对后提交）；
- * 本机跑出的 36 项功能/布局/对比度断言与基线平台无关，全部照常生效。
+ * --disable-lcd-text / --force-color-profile=srgb 固定光栅化路径。实测本机（Windows 11 桌面）与 CI runner
+ * 的像素差异集中在文字与图标字形（背景与玻璃材质区像素一致，热力图仅字形区域有差），同一 CI 环境下两次
+ * 独立 run 的 mismatch 像素整数完全相同；跨机器字形渲染/度量存在差异，因此 Windows 像素基线以 CI 产物 actual/
+ * 为准刷新（下载 CI 上传的 windows-web-visual-<run_id> 中 actual/*.png 人工核对后提交），本机像素 diff 仅在
+ * 与基线相同的字形环境下与 CI 等价；36 项功能/布局/对比度断言跨机器照常全部生效。
+ * （注：不使用 document.fonts.check 判断系统字体是否安装——按规范无匹配 @font-face 时恒为 true；日志打印 canvas
+ * 实测字宽等数值供跨机诊断对比。）
  *
  * 用法：
  *   node scripts/verify-visual-web.mjs
@@ -1349,12 +1351,21 @@ async function main() {
     })()`);
     await sleep(300);
 
-    const fontEnv = await cdp.evaluate(`({
-      segoeVariable: !!(document.fonts && document.fonts.check('12px "Segoe UI Variable Text"')),
-      userAgent: navigator.userAgent,
-    })`);
+    const fontEnv = await cdp.evaluate(`(() => {
+      const c = document.createElement('canvas');
+      const ctx = c.getContext('2d');
+      const probe = 'mmmmmmmmmmlliWW@#0123456789';
+      const w = (fam) => { ctx.font = '32px ' + fam; return Math.round(ctx.measureText(probe).width * 100) / 100; };
+      return {
+        segoeVarTextW: w('"Segoe UI Variable Text"'),
+        segoeTextW: w('"Segoe UI"'),
+        monoW: w('monospace'),
+        serifW: w('serif'),
+        userAgent: navigator.userAgent,
+      };
+    })()`);
     report.fontEnv = fontEnv;
-    console.log(`[ENV] Segoe UI Variable Text 可用=${fontEnv.segoeVariable} UA=${fontEnv.userAgent}`);
+    console.log(`[ENV] 字宽采样(32px) SegoeUIVariable=${fontEnv.segoeVarTextW} SegoeUI=${fontEnv.segoeTextW} mono=${fontEnv.monoW} serif=${fontEnv.serifW}（供跨机字宽数值对比） UA=${fontEnv.userAgent}`);
 
     // 6.2 抓取 framework light 基线（顶部固定区域、材质区、底部胶囊栏）
     const shotSpecsLight = [
