@@ -154,6 +154,13 @@ class CrystalLayerBackdrop internal constructor(
     internal var layerCoordinates: LayoutCoordinates? by mutableStateOf(null)
     internal var isRecording: Boolean = false
 
+    /** Software bitmap snapshot of the backdrop content for Paint+BitmapShader AppleGlass glass. */
+    internal var bitmapSnapshot: android.graphics.Bitmap? = null
+    internal var bitmapOriginInRoot: Offset = Offset.Zero
+    internal var lastBitmapCaptureNs: Long = 0L
+    internal var bitmapRequested: Boolean by mutableStateOf(false)
+    internal var bitmapCaptureVersion: Int by mutableStateOf(0)
+
     override fun DrawScope.drawSourceAt(dstCoords: LayoutCoordinates, paddingPx: Float) {
         if (isRecording) return
         val srcCoords = layerCoordinates ?: return
@@ -235,6 +242,7 @@ fun Modifier.crystalBackdropSource(
                         }
                     }
                     drawLayer(backdrop.graphicsLayer)
+                    captureCrystalBitmapSnapshot(backdrop, intSize)
                 }
         }
     } else {
@@ -265,8 +273,60 @@ fun Modifier.crystalBackdropSource(
                     backdrop.isRecording = false
                 }
                 drawLayer(backdrop.graphicsLayer)
+                captureCrystalBitmapSnapshot(backdrop, intSize)
             }
     }
+
+/**
+ * Synchronously renders the live backdrop subtree into a reusable software Bitmap while on the
+ * draw pass (swapping only `drawContext.canvas`, which `ContentDrawScope.drawContent` reads live).
+ * Used by AppleGlass Paint+RuntimeShader path (no RenderEffect layer required). Throttled to ~30Hz.
+ */
+private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.captureCrystalBitmapSnapshot(
+    backdrop: CrystalLayerBackdrop,
+    intSize: IntSize,
+) {
+    if (!backdrop.bitmapRequested) return
+    val now = System.nanoTime()
+    val existing = backdrop.bitmapSnapshot
+    if (existing != null && existing.width == intSize.width && existing.height == intSize.height &&
+        now - backdrop.lastBitmapCaptureNs < 50_000_000L
+    ) {
+        return
+    }
+    val bmp = if (existing != null && existing.width == intSize.width && existing.height == intSize.height) {
+        existing
+    } else {
+        android.graphics.Bitmap.createBitmap(
+            intSize.width,
+            intSize.height,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        ).also { backdrop.bitmapSnapshot = it }
+    }
+    val origin = backdrop.layerCoordinates?.positionInRoot() ?: Offset.Zero
+    runCatching {
+        val nativeCanvas = android.graphics.Canvas(bmp)
+        nativeCanvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+        val composeCanvas = androidx.compose.ui.graphics.Canvas(nativeCanvas)
+        val prevCanvas = drawContext.canvas
+        val prevSize = drawContext.size
+        val prevDensity = drawContext.density
+        drawContext.canvas = composeCanvas
+        drawContext.size = Size(intSize.width.toFloat(), intSize.height.toFloat())
+        try {
+            drawContent()
+        } finally {
+            drawContext.canvas = prevCanvas
+            drawContext.size = prevSize
+            drawContext.density = prevDensity
+        }
+        backdrop.bitmapOriginInRoot = origin
+        backdrop.lastBitmapCaptureNs = now
+        backdrop.bitmapCaptureVersion = backdrop.bitmapCaptureVersion + 1
+    }.onFailure { err ->
+        android.util.Log.w("CrystalBackdrop", "Bitmap snapshot capture failed: ${err.stackTraceToString()}")
+    }
+}
 
 /**
  * Records this subtree into [backdrop] without drawing it directly on screen.

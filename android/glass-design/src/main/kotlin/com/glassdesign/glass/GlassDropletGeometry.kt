@@ -358,6 +358,18 @@ fun computeAppleGlassFieldSpec(
 fun appleGlassLocalPoint(fragCoordX: Float, fragCoordY: Float, originPxX: Float, originPxY: Float): FloatArray =
     floatArrayOf(fragCoordX - originPxX, fragCoordY - originPxY)
 
+/**
+ * Computes `uBgOffsetPx` (px) for `Paint` + `BitmapShader` AppleGlass rendering:
+ * `fragCoord` is component-local px, so bitmap sample coord is `fragCoord + uBgOffsetPx`.
+ * `componentRoot` and `bitmapOriginRoot` are both in root px.
+ */
+fun computeAppleGlassBgOffsetPx(
+    componentRootX: Float,
+    componentRootY: Float,
+    bitmapOriginRootX: Float,
+    bitmapOriginRootY: Float,
+): FloatArray = floatArrayOf(componentRootX - bitmapOriginRootX, componentRootY - bitmapOriginRootY)
+
 /** Appends the unified four-arc droplet curve to this Compose [Path]. */
 fun Path.addGlassDroplet(
     width: Float,

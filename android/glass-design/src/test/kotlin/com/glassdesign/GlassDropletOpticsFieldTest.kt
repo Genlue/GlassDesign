@@ -2,6 +2,7 @@ package com.glassdesign
 
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.appleGlassLocalPoint
+import com.glassdesign.glass.computeAppleGlassBgOffsetPx
 import com.glassdesign.glass.computeAppleGlassFieldSpec
 import com.glassdesign.glass.arcCircleUniforms
 import com.glassdesign.glass.arcEndpointUniforms
@@ -248,5 +249,35 @@ class GlassDropletOpticsFieldTest {
         assertEquals(0f, rectSpec.dropletMode, 1e-6f)
         assertEquals(42f, rectSpec.cornerRadiusPx, 1e-4f)
         assertEquals(300f * density, rectSpec.widthPx, 1e-3f)
+    }
+
+    @Test
+    fun bgOffsetUniformMapsComponentLocalFragCoordToExactBitmapPixels() {
+        // Shader declares `uniform shader content;` which matches setInputShader("content", ...).
+        assertTrue(APPLE_GLASS_AGSL.contains("uniform shader content;"))
+        assertTrue(APPLE_GLASS_AGSL.contains("uBgOffsetPx"))
+
+        val bitmapW = 1080f
+        val bitmapH = 2400f
+        val bitmapOriginRootX = 0f
+        val bitmapOriginRootY = 0f
+        // Component top-left in root px (density 2.625: x=300px, y=600px, size 315x89.25px).
+        val compRootX = 300f
+        val compRootY = 600f
+        val bgOff = computeAppleGlassBgOffsetPx(compRootX, compRootY, bitmapOriginRootX, bitmapOriginRootY)
+        assertEquals(300f, bgOff[0], 1e-5f)
+        assertEquals(600f, bgOff[1], 1e-5f)
+
+        // fragCoord = local center (157.5, 44.625) -> bitmap sample coord = bgOffset + fragCoord.
+        val sampleX = bgOff[0] + 157.5f
+        val sampleY = bgOff[1] + 44.625f
+        assertEquals(457.5f, sampleX, 1e-4f)
+        assertEquals(644.625f, sampleY, 1e-4f)
+        assertTrue(sampleX in 0f..bitmapW && sampleY in 0f..bitmapH)
+
+        // Non-zero bitmap origin (e.g. scrolled backdrop origin at root y=-120px) shifts offset 1:1.
+        val shifted = computeAppleGlassBgOffsetPx(compRootX, compRootY, 10f, -120f)
+        assertEquals(290f, shifted[0], 1e-4f)
+        assertEquals(720f, shifted[1], 1e-4f)
     }
 }
