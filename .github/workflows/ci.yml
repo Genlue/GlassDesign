@@ -421,14 +421,39 @@ jobs:
           "$ADB" -s emulator-5554 shell settings put global animator_duration_scale 0 || true
 
           TEST_RC=0
-          ( cd android && chmod +x gradlew && timeout 900 bash ./gradlew :glass-design:connectedDebugAndroidTest --no-daemon --console=plain ) || TEST_RC=$?
-          echo "connectedDebugAndroidTest exit=$TEST_RC"
+          ( cd android && chmod +x gradlew && timeout 900 bash ./gradlew :glass-design:assembleDebug :glass-design:assembleDebugAndroidTest --no-daemon --console=plain ) || TEST_RC=$?
+          echo "assemble APK exit=$TEST_RC"
+          MAIN_APK="android/glass-design/build/outputs/apk/debug/glass-design-debug.apk"
+          TEST_APK="android/glass-design/build/outputs/apk/androidTest/debug/glass-design-debug-androidTest.apk"
+          if [ "$TEST_RC" -eq 0 ] && [ -f "$MAIN_APK" ]; then
+            "$ADB" -s emulator-5554 install -r "$MAIN_APK" || TEST_RC=$?
+          fi
+          if [ "$TEST_RC" -eq 0 ]; then
+            "$ADB" -s emulator-5554 install -r "$TEST_APK" || TEST_RC=$?
+          fi
+          if [ "$TEST_RC" -eq 0 ]; then
+            INSTR_LINE=$("$ADB" -s emulator-5554 shell pm list instrumentation || true)
+            echo "Instrumentation list: $INSTR_LINE"
+            IFS=$'\n' read -r FIRST_INSTR _ <<< "$INSTR_LINE"
+            COMP=$(printf '%s' "$FIRST_INSTR" | tr -d '\r' | sed -n 's/^instrumentation:\(.*\) (target=.*/\1/p')
+            echo "Running $COMP via am instrument..."
+            "$ADB" -s emulator-5554 shell am instrument -w -r -e class com.glassdesign.AppleGlassInstrumentedTest "$COMP" > "$RUNNER_TEMP/am-instrument.log" 2>&1 || true
+            cat "$RUNNER_TEMP/am-instrument.log"
+            if ! grep -q "OK (" "$RUNNER_TEMP/am-instrument.log" || grep -q "FAILURES!!!" "$RUNNER_TEMP/am-instrument.log"; then
+              TEST_RC=1
+            fi
+          fi
+          echo "instrumented test effective exit=$TEST_RC"
 
           PULL_FAIL=0
           "$ADB" -s emulator-5554 logcat -d -t 5000 2>/dev/null | grep -iE "AppleGlass|RuntimeShader" | tail -n 25 || true
           for f in android-appleglass-light.png android-appleglass-dark.png android-appleglass-transparency.png android-droplet-shapes.png; do
             rm -f "$ANDROID_SHOT_DIR/$f"
-            "$ADB" -s emulator-5554 exec-out run-as com.glassdesign.test cat "/data/user/0/com.glassdesign.test/files/appleglass-snapshots/$f" > "$ANDROID_SHOT_DIR/$f" 2>/dev/null || true
+            for pkg in com.glassdesign.test com.glassdesign; do
+              "$ADB" -s emulator-5554 exec-out run-as "$pkg" cat "/data/user/0/$pkg/files/appleglass-snapshots/$f" > "$ANDROID_SHOT_DIR/$f" 2>/dev/null || true
+              sz=$(wc -c < "$ANDROID_SHOT_DIR/$f" 2>/dev/null || echo 0)
+              if [ "$sz" -ge 8000 ]; then break; fi
+            done
             sz=$(wc -c < "$ANDROID_SHOT_DIR/$f" 2>/dev/null || echo 0)
             echo "snapshot $f bytes=$sz"
             if [ "$sz" -lt 8000 ]; then PULL_FAIL=1; fi
