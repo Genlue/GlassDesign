@@ -2060,7 +2060,7 @@ async function main() {
     const shotSpecsLight = [
       { name: 'framework-top-light.png', fixedRect: { x: 10, y: 10, width: 1260, height: 210, stageScrollTop: 0 } },
       { name: 'framework-optics-light.png', selector: '.fw-optics-stage', scrollIntoCenter: false, topOffset: 76, pad: 6 },
-      { name: 'framework-bottombar-light.png', fixedRect: { x: 560, y: 796, width: 384, height: 90, stageScrollTop: 0 } },
+      { name: 'framework-bottombar-light.png', fixedRect: { x: 512, y: 792, width: 480, height: 96, stageScrollTop: 0 } },
     ];
     for (const spec of shotSpecsLight) {
       const s = await captureElementShot(cdp, path.join(actualDir, spec.name), spec);

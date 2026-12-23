@@ -151,8 +151,8 @@ final class GlassNativeRenderTests: XCTestCase {
     // native macOS 26 `.glassEffect` / `.glass` button styles / sidebar NSVisualEffectView materials:
     // those render as black boxes, uninitialized shader noise, or opaque white. The snapshot stage uses
     // explicit sidebar colors, soft low-saturation wallpaper, and vector-translucent `GlassLiquidCapsuleShape`
-    // layers; standard library components use `accessibilityReduceTransparency` so `.glassSurface`/`GlassButton`
-    // take their crisp non-material rendering path (still the real public modifiers and shape).
+    // layers; control capsules and tabs are drawn directly with `GlassLiquidCapsuleShape` so no native
+    // `.glassEffect` / `.glassSurface` material path runs during offscreen capture (non-material cards stay).
     private static let sidebarEntries: [(String, String, Bool)] = [
         ("Overview", "square.grid.2x2", true),
         ("Capsules", "circle.hexagongrid", false),
@@ -317,6 +317,32 @@ final class GlassNativeRenderTests: XCTestCase {
         }
         .padding(3)
         .background(GlassLiquidCapsuleShape().fill(colors.surfaceWell.opacity(0.85)))
+    }
+
+    private static func capsuleButtonPreview(
+        _ title: String,
+        icon: String,
+        prominent: Bool,
+        colors: GlassResolvedColors
+    ) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.callout.weight(.semibold))
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .semibold))
+        }
+        .foregroundStyle(prominent ? colors.textOnAccent : colors.textPrimary)
+        .padding(.horizontal, 18)
+        .frame(height: 36)
+        .background {
+            GlassLiquidCapsuleShape()
+                .fill(prominent ? colors.accent : colors.surfaceElevated)
+        }
+        .overlay {
+            GlassLiquidCapsuleShape()
+                .strokeBorder(prominent ? Color.clear : colors.line, lineWidth: 1)
+        }
+        .shadow(color: colors.accent.opacity(prominent ? 0.22 : 0), radius: 6, y: 2)
     }
 
     private static func glassPillSample(
@@ -484,8 +510,8 @@ final class GlassNativeRenderTests: XCTestCase {
                     }
 
                     HStack(spacing: 16) {
-                        GlassButton("Primary Action", variant: .primary) {}
-                        GlassButton("Secondary", variant: .tonal) {}
+                        Self.capsuleButtonPreview("Primary Action", icon: "arrow.right", prominent: true, colors: colors)
+                        Self.capsuleButtonPreview("Secondary", icon: "slider.horizontal.3", prominent: false, colors: colors)
                         Self.segmentedPreview(colors: colors)
                         Spacer(minLength: 0)
                     }
@@ -519,7 +545,6 @@ final class GlassNativeRenderTests: XCTestCase {
             .frame(width: 1080, height: 720)
             .background(sidebarBackground)
         }
-        .environment(\.accessibilityReduceTransparency, true)
         .preferredColorScheme(dark ? .dark : .light)
     }
 
@@ -572,10 +597,7 @@ final class GlassNativeRenderTests: XCTestCase {
                 }
 
                 HStack(spacing: 24) {
-                    GlassCapsule(tint: Self.srgb(0.28, 0.56, 0.95), interactive: false) {
-                        Label("GlassCapsule", systemImage: "sparkles")
-                            .font(.callout.weight(.medium))
-                    }
+                    Self.glassPillSample("Capsule Glass Preview", "sparkles", tint: Self.srgb(0.28, 0.56, 0.95), colors: colors)
                     Self.glassPillSample("Translucent GlassLiquidCapsuleShape", "drop", tint: Self.srgb(0.22, 0.56, 0.95), colors: colors)
                 }
 
@@ -585,7 +607,6 @@ final class GlassNativeRenderTests: XCTestCase {
             .frame(width: 820, height: 560, alignment: .topLeading)
             .background(Self.softWallpaper(dark: false))
         }
-        .environment(\.accessibilityReduceTransparency, true)
         .preferredColorScheme(.light)
     }
 

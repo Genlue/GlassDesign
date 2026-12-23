@@ -320,7 +320,7 @@ jobs:
           AVDM="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;default;x86_64"
-          (yes 2>/dev/null | "$AVDM" create avd -n glass_agsl -k "system-images;android-34;default;x86_64" --device "pixel_6" --force) || true
+          echo "no" | "$AVDM" create avd -n glass_agsl -k "system-images;android-34;default;x86_64" --device "pixel_6" --force
           test -f "$HOME/.android/avd/glass_agsl.avd/config.ini"
           ls -la "$ANDROID_HOME/emulator/emulator"
           if [ -e /dev/kvm ]; then

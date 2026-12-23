@@ -195,7 +195,7 @@ node scripts/build-optics.mjs
 node scripts/build-glass.mjs
 node scripts/build-css.mjs
 
-# 画廊 WASM 与无头 Chrome 视觉/交互/对比度门禁（36 项断言；产物写系统临时目录，5 张基线在 tests/visual-baselines/windows/，锚定 CI windows-latest）
+# 画廊 WASM 与无头 Chrome 视觉/交互/对比度门禁（45 项断言；产物写系统临时目录，5 张基线在 tests/visual-baselines/windows/，锚定 CI windows-latest）
 node scripts/verify-visual-web.mjs
 # 需要有意更新 Windows Chrome 基线时：node scripts/verify-visual-web.mjs --update-baseline
 
@@ -361,4 +361,4 @@ pub fn start() {
 | 玻璃体系 | 8 个统一光学表面 / 4 个材质层级；Windows 端 **12 个**预烘 SVG `<filter>` 固定尺寸贴图 + `Auto`/`GlassSurface` CSS 光学涂层 |
 | 矢量图标 | 97 个基础图标 + 11 个媒体图标（24×24 视框，由 `glass-core` 单源分发至三端），支持资源包自定义 SVG 图标覆盖 |
 | UniFFI 导出 | 16 Enum / 41 Record / 3 Mutex Object（`FfiVarHeights`、`FfiOverlayStack`、`FfiResourceManager`）/ 88 自由函数 + 49 对象方法（`uniffi 0.28.3`） |
-| CI 门禁 | Rust 单测与 WASM/`no-default-features` check、生成物与 UniFFI 绑定零 diff、资源包 `--check`、macOS Swift 测试与 `GlassDesign` 编译、Android JVM 真 FFI 单测与 Debug/Release 构建、Windows `verify-visual-web.mjs` 36 项断言 + 5 张像素基线 |
+| CI 门禁 | Rust 单测与 WASM/`no-default-features` check、生成物与 UniFFI 绑定零 diff、资源包 `--check`、macOS Swift 测试与 `GlassDesign` 编译、Android JVM 真 FFI 单测与 Debug/Release 构建、Windows `verify-visual-web.mjs` 45 项断言 + 5 张像素基线 |
