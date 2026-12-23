@@ -119,8 +119,8 @@ final class GlassNativeRenderTests: XCTestCase {
     // MARK: - Real NSWindow rendering + PNG artifacts
 
     func testNativeWindowFrameworkLightAndDarkRenderingAndSnapshots() throws {
-        let light = try renderNativeWindow(frameworkShowcase(dark: false), width: 1080, height: 720, dark: false)
-        let dark = try renderNativeWindow(frameworkShowcase(dark: true), width: 1080, height: 720, dark: true)
+        let light = try renderNativeWindow(Self.frameworkShowcase(dark: false), width: 1080, height: 720, dark: false)
+        let dark = try renderNativeWindow(Self.frameworkShowcase(dark: true), width: 1080, height: 720, dark: true)
 
         for (label, output) in [("light", light), ("dark", dark)] {
             XCTAssertGreaterThan(output.metrics.pixelsWide, 0, "\(label) pixelsWide")
@@ -138,160 +138,463 @@ final class GlassNativeRenderTests: XCTestCase {
     }
 
     func testDropletCapsuleSpecimenNativeRenderingAndSnapshot() throws {
-        let output = try renderNativeWindow(dropletSpecimen(), width: 820, height: 560, dark: false)
+        let output = try renderNativeWindow(Self.dropletSpecimen(), width: 820, height: 560, dark: false)
         XCTAssertGreaterThan(output.metrics.pixelsWide, 0)
         XCTAssertGreaterThan(output.metrics.pixelsHigh, 0)
         XCTAssertGreaterThan(output.metrics.luminanceStddev, 8, "Droplet specimen render must contain shapes/text")
         try exportPNG(output.rep, named: "macos-droplet-shapes-light.png")
     }
 
-    // MARK: - Showcase views
+    // MARK: - Showcase views (deterministic offscreen stage)
 
-    private func frameworkShowcase(dark: Bool) -> some View {
+    // Offscreen `cacheDisplay` / `ImageRenderer` cannot sample WindowServer backdrop buffers used by
+    // native macOS 26 `.glassEffect` / `.glass` button styles / sidebar NSVisualEffectView materials:
+    // those render as black boxes, uninitialized shader noise, or opaque white. The snapshot stage uses
+    // explicit sidebar colors, soft low-saturation wallpaper, and vector-translucent `GlassLiquidCapsuleShape`
+    // layers; standard library components use `accessibilityReduceTransparency` so `.glassSurface`/`GlassButton`
+    // take their crisp non-material rendering path (still the real public modifiers and shape).
+    private static let sidebarEntries: [(String, String, Bool)] = [
+        ("Overview", "square.grid.2x2", true),
+        ("Capsules", "circle.hexagongrid", false),
+        ("Materials", "paintbrush", false),
+        ("Components", "square.stack.3d.up", false),
+        ("Settings", "slider.horizontal.3", false)
+    ]
+
+    private static let dropletSizes: [(String, CGFloat)] = [
+        ("1:1 circle 34×34", 34),
+        ("Subtle pill 56×34", 56),
+        ("Pill 112×34", 112),
+        ("Long capsule 180×34", 180)
+    ]
+
+    private static func srgb(_ r: Double, _ g: Double, _ b: Double, opacity: Double = 1) -> Color {
+        Color(.sRGB, red: r, green: g, blue: b, opacity: opacity)
+    }
+
+    private static func softWallpaper(dark: Bool) -> some View {
+        let stops: [Color] = dark
+            ? [
+                Self.srgb(0.10, 0.16, 0.25),
+                Self.srgb(0.16, 0.13, 0.25),
+                Self.srgb(0.09, 0.24, 0.27)
+            ]
+            : [
+                Self.srgb(0.80, 0.88, 0.97),
+                Self.srgb(0.88, 0.85, 0.96),
+                Self.srgb(0.80, 0.94, 0.92)
+            ]
+        let blobA: Color = dark ? Self.srgb(0.28, 0.48, 0.86, opacity: 0.30) : Self.srgb(0.36, 0.62, 0.96, opacity: 0.22)
+        let blobB: Color = dark ? Self.srgb(0.58, 0.34, 0.82, opacity: 0.26) : Self.srgb(0.62, 0.44, 0.90, opacity: 0.18)
+        let gridColor: Color = dark ? Color.white.opacity(0.055) : Self.srgb(0.24, 0.40, 0.62, opacity: 0.11)
+
+        return ZStack {
+            LinearGradient(colors: stops, startPoint: .topLeading, endPoint: .bottomTrailing)
+            GeometryReader { proxy in
+                ZStack {
+                    Circle()
+                        .fill(blobA)
+                        .frame(width: proxy.size.width * 0.65, height: proxy.size.width * 0.65)
+                        .blur(radius: 36)
+                        .offset(x: -proxy.size.width * 0.2, y: -proxy.size.height * 0.18)
+                    Circle()
+                        .fill(blobB)
+                        .frame(width: proxy.size.width * 0.52, height: proxy.size.width * 0.52)
+                        .blur(radius: 42)
+                        .offset(x: proxy.size.width * 0.28, y: proxy.size.height * 0.24)
+                    Canvas { context, size in
+                        var lines = Path()
+                        for x in stride(from: CGFloat(0), through: size.width, by: 28) {
+                            lines.move(to: CGPoint(x: x, y: 0))
+                            lines.addLine(to: CGPoint(x: x, y: size.height))
+                        }
+                        for y in stride(from: CGFloat(0), through: size.height, by: 28) {
+                            lines.move(to: CGPoint(x: 0, y: y))
+                            lines.addLine(to: CGPoint(x: size.width, y: y))
+                        }
+                        context.stroke(lines, with: .color(gridColor), lineWidth: 0.6)
+                    }
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+            }
+        }
+    }
+
+    private static func sidebarRow(title: String, icon: String, selected: Bool, colors: GlassResolvedColors) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 18)
+            Text(title)
+                .font(.callout.weight(selected ? .semibold : .regular))
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(selected ? colors.accent : colors.textPrimary)
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(selected ? colors.accentSoft : Color.clear)
+        )
+    }
+
+    private static func tabPreview(colors: GlassResolvedColors) -> some View {
+        let tabs: [(String, String, Bool)] = [
+            ("Home", "house", true),
+            ("Search", "magnifyingglass", false),
+            ("Library", "folder", false)
+        ]
+        return HStack(spacing: 16) {
+            HStack(spacing: 4) {
+                ForEach(tabs, id: \.0) { title, icon, selected in
+                    HStack(spacing: 7) {
+                        Image(systemName: icon)
+                            .font(.system(size: 13, weight: .medium))
+                        Text(title)
+                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                    }
+                    .foregroundStyle(selected ? colors.accent : colors.textSecondary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
+                    .background {
+                        if selected {
+                            GlassLiquidCapsuleShape()
+                                .fill(colors.accentSoft)
+                                .overlay(
+                                    GlassLiquidCapsuleShape()
+                                        .strokeBorder(colors.accent.opacity(0.28), lineWidth: 1)
+                                )
+                        }
+                    }
+                }
+            }
+            .padding(4)
+            .background(
+                GlassLiquidCapsuleShape()
+                    .fill(colors.glassBase.opacity(colors.isDark ? 0.34 : 0.55))
+                    .overlay(
+                        GlassLiquidCapsuleShape()
+                            .strokeBorder(Color.white.opacity(colors.isDark ? 0.16 : 0.55), lineWidth: 1)
+                    )
+            )
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 6) {
+                Image(systemName: "plus")
+                    .font(.system(size: 14, weight: .semibold))
+                Text("Create")
+                    .font(.callout.weight(.semibold))
+            }
+            .foregroundStyle(colors.textOnAccent)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(GlassLiquidCapsuleShape().fill(colors.accent))
+        }
+    }
+
+    private static func segmentedPreview(colors: GlassResolvedColors) -> some View {
+        HStack(spacing: 2) {
+            ForEach(["All", "Glass", "Shapes"], id: \.self) { item in
+                let selected = item == "Glass"
+                Text(item)
+                    .font(.caption.weight(selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? colors.textPrimary : colors.textSecondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background {
+                        if selected {
+                            GlassLiquidCapsuleShape()
+                                .fill(colors.surfaceElevated)
+                                .overlay(
+                                    GlassLiquidCapsuleShape()
+                                        .strokeBorder(colors.lineSoft, lineWidth: 1)
+                                )
+                        }
+                    }
+            }
+        }
+        .padding(3)
+        .background(GlassLiquidCapsuleShape().fill(colors.surfaceWell.opacity(0.85)))
+    }
+
+    private static func glassPillSample(
+        _ title: String,
+        _ icon: String,
+        tint: Color,
+        colors: GlassResolvedColors
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+            Text(title)
+                .font(.callout.weight(.semibold))
+        }
+        .foregroundStyle(colors.textPrimary)
+        .padding(.horizontal, 18)
+        .frame(height: 38)
+        .background {
+            GlassLiquidCapsuleShape()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            tint.opacity(colors.isDark ? 0.34 : 0.32),
+                            Color.white.opacity(colors.isDark ? 0.14 : 0.42)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        }
+        .overlay {
+            GlassLiquidCapsuleShape()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(colors.isDark ? 0.48 : 0.85),
+                            tint.opacity(0.28)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1.2
+                )
+        }
+        .shadow(color: tint.opacity(0.20), radius: 8, y: 3)
+    }
+
+    private static func frameworkShowcase(dark: Bool) -> some View {
         let mode: FfiThemeMode = dark ? .dark : .light
         let theme = GlassTheme(themeMode: mode, locale: .en)
         let resources = GlassResourceManager(persistenceKey: nil)
-        let tabItems = [
-            GlassTabBarItem(id: "home", label: "Home", systemImage: "house"),
-            GlassTabBarItem(id: "search", label: "Search", systemImage: "magnifyingglass"),
-            GlassTabBarItem(id: "library", label: "Library", systemImage: "folder")
-        ]
+        let colors = theme.colors
+        let sidebarBackground = dark
+            ? Self.srgb(0.12, 0.14, 0.19)
+            : Self.srgb(0.93, 0.95, 0.98)
+        let dividerColor = dark ? Color.white.opacity(0.09) : Self.srgb(0.72, 0.77, 0.86)
 
         return GlassThemeRoot(theme: theme, resources: resources) {
-            GlassFrameworkApp(
-                title: dark ? "Dark Studio" : "Light Studio",
-                theme: theme,
-                resources: resources,
-                sidebar: {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Workspace")
-                            .font(.headline)
-                            .padding(.bottom, 4)
-                        GlassNavItem("Overview", systemImage: "square.grid.2x2", isSelected: true)
-                        GlassNavItem("Components", systemImage: "square.stack.3d.up", isSelected: false)
-                        GlassNavItem("Materials", systemImage: "paintbrush", isSelected: false)
-                        Spacer()
-                    }
-                    .padding()
-                },
-                detail: {
-                    GlassScreen(heading: "Liquid Glass Components", description: "Unified four-arc droplet capsules & native scroll minimization") {
-                        GlassTabBar(
-                            items: tabItems,
-                            selectedID: .constant("home"),
-                            prominentSystemImage: "plus",
-                            prominentLabel: "Create",
-                            onProminentClick: {}
-                        )
-                        GlassSegmented(
-                            options: [
-                                GlassSegmentedOption(id: "all", label: "All"),
-                                GlassSegmentedOption(id: "glass", label: "Glass"),
-                                GlassSegmentedOption(id: "shapes", label: "Shapes")
-                            ],
-                            selection: .constant("glass")
-                        )
-                        HStack(spacing: 14) {
-                            GlassButton("Primary Action", variant: .primary) {}
-                            GlassButton("Glass", variant: .glass) {}
-                            GlassCapsule(tint: .accentColor, interactive: true) {
-                                Text("Floating Capsule")
-                                    .font(.callout.weight(.medium))
-                            }
-                        }
-                        GlassSettingsGroup(title: "Optical Surface", description: "Native glass materials with shared curvature") {
-                            HStack {
-                                Text("Translucency")
-                                Slider(value: .constant(0.68), in: 0...1)
-                                Text("68%").monospacedDigit()
-                            }
-                            HStack(spacing: 16) {
-                                Circle().fill(theme.colors.accent).frame(width: 28, height: 28)
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(theme.colors.accentSoft)
-                                    .frame(width: 90, height: 32)
-                                Spacer()
-                                Text("G1 tangent four arcs").foregroundStyle(theme.colors.textSecondary)
-                            }
-                        }
-                        ForEach(0..<8, id: \.self) { index in
-                            Text("Scrollable specimen row \(index + 1)")
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
-                                .background(theme.colors.surfaceCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [colors.accent, Self.srgb(0.34, 0.68, 0.92)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 36, height: 36)
+                            .overlay(
+                                Image(systemName: "drop.fill")
+                                    .foregroundStyle(Color.white)
+                            )
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Glass Studio")
+                                .font(.headline)
+                                .foregroundStyle(colors.textPrimary)
+                            Text("macOS Framework")
+                                .font(.caption)
+                                .foregroundStyle(colors.textSecondary)
                         }
                     }
+                    .padding(.bottom, 16)
+
+                    Text("WORKSPACE")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(colors.textTertiary)
+                        .padding(.leading, 10)
+                        .padding(.bottom, 2)
+
+                    ForEach(Self.sidebarEntries, id: \.0) { title, icon, selected in
+                        Self.sidebarRow(title: title, icon: icon, selected: selected, colors: colors)
+                    }
+
+                    Spacer(minLength: 16)
+
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(LinearGradient(colors: [colors.accent, Self.srgb(0.45, 0.78, 0.82)], startPoint: .top, endPoint: .bottom))
+                            .frame(width: 26, height: 26)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Design Tokens")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(colors.textPrimary)
+                            Text(dark ? "Dark appearance" : "Light appearance")
+                                .font(.caption2)
+                                .foregroundStyle(colors.textSecondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(colors.surfaceCard.opacity(dark ? 0.65 : 0.85))
+                    )
                 }
-            )
-            .background(theme.colors.surfaceWindow)
-            .preferredColorScheme(dark ? .dark : .light)
+                .padding(16)
+                .frame(width: 238, height: 720, alignment: .topLeading)
+                .background(sidebarBackground)
+
+                Rectangle()
+                    .fill(dividerColor)
+                    .frame(width: 1, height: 720)
+
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Liquid Glass Components")
+                                .font(.title2.weight(.semibold))
+                                .foregroundStyle(colors.textPrimary)
+                            Text("Unified four-arc droplet curvature over soft simulated wallpaper")
+                                .font(.callout)
+                                .foregroundStyle(colors.textSecondary)
+                        }
+                        Spacer()
+                        Text("Four-arc tangent G1")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(colors.accent)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(GlassLiquidCapsuleShape().fill(colors.accentSoft))
+                    }
+
+                    Self.tabPreview(colors: colors)
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Droplet Glass Capsules")
+                            .font(.headline)
+                            .foregroundStyle(colors.textPrimary)
+                        HStack(spacing: 18) {
+                            Self.glassPillSample("Explore", "safari", tint: Self.srgb(0.22, 0.56, 0.95), colors: colors)
+                            Self.glassPillSample("Capture", "camera", tint: Self.srgb(0.20, 0.74, 0.68), colors: colors)
+                            Self.glassPillSample("Effects", "sparkles", tint: Self.srgb(0.62, 0.42, 0.90), colors: colors)
+                        }
+                        .padding(20)
+                        .background {
+                            Self.softWallpaper(dark: dark)
+                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(Color.white.opacity(dark ? 0.14 : 0.55), lineWidth: 1)
+                        }
+                    }
+
+                    HStack(spacing: 16) {
+                        GlassButton("Primary Action", variant: .primary) {}
+                        GlassButton("Secondary", variant: .tonal) {}
+                        Self.segmentedPreview(colors: colors)
+                        Spacer(minLength: 0)
+                    }
+
+                    GlassSettingsGroup(title: "Unified Capsule Surface", description: "Consistent pill geometry across controls and floating chrome") {
+                        HStack(spacing: 24) {
+                            HStack(spacing: 10) {
+                                Circle().fill(colors.accent).frame(width: 14, height: 14)
+                                Text("Exact 1:1 circle")
+                            }
+                            HStack(spacing: 10) {
+                                GlassLiquidCapsuleShape()
+                                    .fill(colors.accentSoft)
+                                    .frame(width: 52, height: 22)
+                                Text("Droplet capsule")
+                            }
+                            Spacer()
+                            Text("G1 continuous joins")
+                                .foregroundStyle(colors.textSecondary)
+                        }
+                        .font(.callout)
+                        .foregroundStyle(colors.textPrimary)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Self.softWallpaper(dark: dark))
+            }
+            .frame(width: 1080, height: 720)
+            .background(sidebarBackground)
         }
+        .environment(\.accessibilityReduceTransparency, true)
+        .preferredColorScheme(dark ? .dark : .light)
     }
 
-    private func dropletSpecimen() -> some View {
+    private static func dropletSpecimen() -> some View {
         let theme = GlassTheme(themeMode: .light, locale: .en)
         let resources = GlassResourceManager(persistenceKey: nil)
-        let horizontalSizes: [(String, CGFloat)] = [
-            ("1:1 circle 34×34", 34),
-            ("Subtle pill 56×34", 56),
-            ("Pill 112×34", 112),
-            ("Long capsule 180×34", 180)
-        ]
+        let colors = theme.colors
 
         return GlassThemeRoot(theme: theme, resources: resources) {
-            HStack(alignment: .center, spacing: 36) {
-                VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Unified Droplet Capsule Specimen")
                         .font(.title2.weight(.semibold))
-                    Text("Exact circle at 1:1 · four internally tangent arcs · arched side walls")
-                        .foregroundStyle(theme.colors.textSecondary)
-                    ForEach(horizontalSizes, id: \.0) { label, width in
-                        HStack(spacing: 20) {
-                            Text(label)
-                                .frame(width: 165, alignment: .leading)
-                                .font(.callout)
-                            self.dropletSwatch(width: width, height: 34, colors: theme.colors)
-                            GlassLiquidCapsuleShape()
-                                .fill(.clear)
-                                .glassSurface(.capsule, in: GlassLiquidCapsuleShape(), interactive: false)
-                                .frame(width: width, height: 34)
-                        }
-                    }
-                    HStack(spacing: 24) {
-                        GlassCapsule(interactive: true) {
-                            Text("GlassCapsule")
-                                .font(.callout.weight(.medium))
-                        }
-                        GlassSegmented(
-                            options: [
-                                GlassSegmentedOption(id: "a", label: "First"),
-                                GlassSegmentedOption(id: "b", label: "Second")
-                            ],
-                            selection: .constant("a")
-                        )
-                    }
-                    .padding(.top, 8)
+                        .foregroundStyle(colors.textPrimary)
+                    Text("Exact circle at 1:1 · four internally tangent arcs · gentle side-wall arch · one shape per specimen")
+                        .font(.callout)
+                        .foregroundStyle(colors.textSecondary)
                 }
 
-                VStack(spacing: 12) {
-                    Text("Vertical 34×80")
-                        .font(.callout.weight(.medium))
-                    self.dropletSwatch(width: 34, height: 80, colors: theme.colors)
+                HStack(alignment: .center, spacing: 44) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ForEach(Self.dropletSizes, id: \.0) { label, width in
+                            HStack(spacing: 20) {
+                                Text(label)
+                                    .font(.callout)
+                                    .foregroundStyle(colors.textPrimary)
+                                    .frame(width: 170, alignment: .leading)
+                                Self.dropletSwatch(width: width, height: 34, colors: colors)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(width: 420, alignment: .leading)
+                        }
+                    }
+
+                    VStack(spacing: 12) {
+                        Text("Vertical 34×80")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(colors.textPrimary)
+                        Self.dropletSwatch(width: 34, height: 80, colors: colors)
+                    }
+                    .padding(20)
+                    .background {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(Color.white.opacity(0.45))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.8), lineWidth: 1)
+                    }
                 }
-                .padding(.horizontal, 8)
+
+                HStack(spacing: 24) {
+                    GlassCapsule(tint: Self.srgb(0.28, 0.56, 0.95), interactive: false) {
+                        Label("GlassCapsule", systemImage: "sparkles")
+                            .font(.callout.weight(.medium))
+                    }
+                    Self.glassPillSample("Translucent GlassLiquidCapsuleShape", "drop", tint: Self.srgb(0.22, 0.56, 0.95), colors: colors)
+                }
+
+                Spacer(minLength: 0)
             }
             .padding(30)
-            .frame(width: 820, height: 560)
-            .background(theme.colors.surfaceWindow)
+            .frame(width: 820, height: 560, alignment: .topLeading)
+            .background(Self.softWallpaper(dark: false))
         }
+        .environment(\.accessibilityReduceTransparency, true)
+        .preferredColorScheme(.light)
     }
 
-    private func dropletSwatch(width: CGFloat, height: CGFloat, colors: GlassResolvedColors) -> some View {
+    private static func dropletSwatch(width: CGFloat, height: CGFloat, colors: GlassResolvedColors) -> some View {
         GlassLiquidCapsuleShape()
-            .fill(colors.accent.opacity(0.22))
+            .fill(colors.accent.opacity(0.20))
             .overlay(
                 GlassLiquidCapsuleShape()
-                    .strokeBorder(colors.accent, lineWidth: 1.5)
+                    .strokeBorder(colors.accent, lineWidth: 1.6)
             )
             .frame(width: width, height: height)
     }
@@ -315,10 +618,11 @@ final class GlassNativeRenderTests: XCTestCase {
             defer: false
         )
         window.isReleasedWhenClosed = false
+        window.hasShadow = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.backgroundColor = dark
-            ? NSColor(calibratedRed: 0.12, green: 0.12, blue: 0.13, alpha: 1)
-            : NSColor(calibratedRed: 0.97, green: 0.97, blue: 0.98, alpha: 1)
+            ? NSColor(calibratedRed: 0.11, green: 0.14, blue: 0.21, alpha: 1)
+            : NSColor(calibratedRed: 0.86, green: 0.90, blue: 0.96, alpha: 1)
         window.contentView = hosting
         Self.retainedWindows.append(window)
 

@@ -183,6 +183,111 @@ fun computeGlassDropletGeometry(
     )
 }
 
+/**
+ * Packs the four arc circles for AGSL `uDropletCircle0..3` as `(cx, cy, radius, cosHalfSweep)` (16
+ * floats total, local px relative to `[0, width] x [0, height]`) — exact same values used by
+ * [Path.addGlassDroplet] / `GlassDropletCapsuleShape`.
+ */
+fun GlassDropletGeometry.arcCircleUniforms(): FloatArray {
+    val out = FloatArray(16)
+    for (i in 0 until 4) {
+        val arc = arcs.getOrNull(i)
+        out[i * 4] = arc?.centerX ?: (width * 0.5f)
+        out[i * 4 + 1] = arc?.centerY ?: (height * 0.5f)
+        out[i * 4 + 2] = arc?.radius ?: (min(width, height) * 0.5f)
+        val halfRad = (arc?.sweepAngleDeg ?: 90f) * (PI / 360.0)
+        out[i * 4 + 3] = cos(halfRad).toFloat()
+    }
+    return out
+}
+
+/** Packs `(startX, startY, endX, endY)` per arc for AGSL `uDropletEnds0..3` (16 floats total). */
+fun GlassDropletGeometry.arcEndpointUniforms(): FloatArray {
+    val out = FloatArray(16)
+    for (i in 0 until 4) {
+        val arc = arcs.getOrNull(i)
+        out[i * 4] = arc?.startX ?: (width * 0.5f)
+        out[i * 4 + 1] = arc?.startY ?: (height * 0.5f)
+        out[i * 4 + 2] = arc?.endX ?: (width * 0.5f)
+        out[i * 4 + 3] = arc?.endY ?: (height * 0.5f)
+    }
+    return out
+}
+
+/**
+ * Pure Kotlin mirror of AGSL `nativeGlassDropletField` (negative inside, positive outside, px) using
+ * exact arc-segment distance (radial projection inside angular span, nearest endpoint otherwise).
+ * Returns `FloatArray(3)` = `[signedDistance, normalX, normalY]` with outward unit normal.
+ */
+fun dropletArcSignedDistance(
+    localX: Float,
+    localY: Float,
+    circleUniforms: FloatArray,
+    endpointUniforms: FloatArray,
+): FloatArray {
+    var bestDist = Float.MAX_VALUE
+    var bestSd = 0f
+    var bestNx = 0f
+    var bestNy = -1f
+    for (i in 0 until 4) {
+        val cx = circleUniforms[i * 4]
+        val cy = circleUniforms[i * 4 + 1]
+        val r = circleUniforms[i * 4 + 2].coerceAtLeast(0.0001f)
+        val cosHalf = circleUniforms[i * 4 + 3]
+        val sx = endpointUniforms[i * 4]
+        val sy = endpointUniforms[i * 4 + 1]
+        val ex = endpointUniforms[i * 4 + 2]
+        val ey = endpointUniforms[i * 4 + 3]
+
+        val u0x = (sx - cx) / r
+        val u0y = (sy - cy) / r
+        val u1x = (ex - cx) / r
+        val u1y = (ey - cy) / r
+        var bx = u0x + u1x
+        var by = u0y + u1y
+        val bLen = sqrt(bx * bx + by * by).coerceAtLeast(1e-6f)
+        bx /= bLen
+        by /= bLen
+
+        val vx = localX - cx
+        val vy = localY - cy
+        val lenV = sqrt(vx * vx + vy * vy)
+        val ux = if (lenV > 1e-6f) vx / lenV else bx
+        val uy = if (lenV > 1e-6f) vy / lenV else by
+
+        val qx: Float
+        val qy: Float
+        if (ux * bx + uy * by >= cosHalf) {
+            qx = cx + ux * r
+            qy = cy + uy * r
+        } else {
+            val dsx = localX - sx
+            val dsy = localY - sy
+            val dex = localX - ex
+            val dey = localY - ey
+            if (dsx * dsx + dsy * dsy <= dex * dex + dey * dey) {
+                qx = sx
+                qy = sy
+            } else {
+                qx = ex
+                qy = ey
+            }
+        }
+        val nx = (qx - cx) / r
+        val ny = (qy - cy) / r
+        val dx = localX - qx
+        val dy = localY - qy
+        val dist = sqrt(dx * dx + dy * dy)
+        if (dist < bestDist) {
+            bestDist = dist
+            bestSd = if (dx * nx + dy * ny >= 0f) dist else -dist
+            bestNx = nx
+            bestNy = ny
+        }
+    }
+    return floatArrayOf(bestSd, bestNx, bestNy)
+}
+
 /** Appends the unified four-arc droplet curve to this Compose [Path]. */
 fun Path.addGlassDroplet(
     width: Float,

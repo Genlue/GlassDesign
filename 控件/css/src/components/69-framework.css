@@ -50,14 +50,12 @@
      正常 SVG 镜片模式下由 63-glass-svg.css 覆盖为 background-image: none（高光唯一来源在 filter 内）。 */
   background-image: linear-gradient(
     180deg,
-    rgb(255 255 255 / 0.28) 0%,
-    rgb(255 255 255 / 0.14) 2px,
-    rgb(255 255 255 / 0.04) 9px,
-    transparent 12px,
-    transparent calc(100% - 12px),
-    rgb(255 255 255 / 0.03) calc(100% - 9px),
-    rgb(255 255 255 / 0.11) calc(100% - 2px),
-    rgb(255 255 255 / 0.22) 100%
+    rgb(255 255 255 / 0.30) 0%,
+    rgb(255 255 255 / 0.16) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.13) calc(100% - 1px),
+    rgb(255 255 255 / 0.24) 100%
   );
   background-color: color-mix(
     in srgb,
@@ -84,7 +82,7 @@
   --gd-dm: 0.60;
   --gd-blur: var(--m-chrome-blur);
   border-radius: var(--gd-surface-r, var(--r-md));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-glass-surface[data-glass-kind="panel"] {
   --gd-c0: 0.80;
@@ -92,7 +90,7 @@
   --gd-dm: 0.52;
   --gd-blur: var(--m-panel-blur);
   border-radius: var(--gd-surface-r, var(--r-lg));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-glass-surface[data-glass-kind="capsule"] {
   --gd-c0: 0.52;
@@ -118,7 +116,7 @@
   --gd-dm: 0.32;
   --gd-blur: var(--m-popover-blur);
   border-radius: var(--gd-surface-r, var(--r-md));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-glass-surface[data-glass-kind="sheet"] {
   --gd-c0: 0.90;
@@ -126,7 +124,7 @@
   --gd-dm: 0.24;
   --gd-blur: var(--m-sheet-blur);
   border-radius: var(--gd-surface-r, var(--r-xl));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
   box-shadow: var(--shadow-popover);
 }
 .g-glass-surface[data-glass-kind="toast"] {
@@ -271,12 +269,12 @@
   position: relative;
   border-radius: var(--gd-outer-r, var(--r-xl));
   padding: var(--gd-concentric-inset, 6px);
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-concentric
   > *:not(:where(.g-circle, .c-circle, .c-capsule, .c-iconbtn--circle, [data-glass-circle="true"], [data-glass-kind="capsule"], [data-glass-kind="dock"], [data-glass-kind="toast"], [data-glass-kind="thumb"])) {
   border-radius: var(--gd-concentric-r, var(--r-md));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-concentric[data-concentric-circle="true"] {
   border-radius: 50%;
@@ -1035,7 +1033,7 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--r-xl);
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-cmd-input-row {
   display: flex;

@@ -1,0 +1,182 @@
+package com.glassdesign
+
+import com.glassdesign.glass.SurfaceKind
+import com.glassdesign.glass.arcCircleUniforms
+import com.glassdesign.glass.arcEndpointUniforms
+import com.glassdesign.glass.computeGlassDropletGeometry
+import com.glassdesign.glass.dropletArcSignedDistance
+import com.glassdesign.glass.apple.APPLE_GLASS_AGSL
+import com.glassdesign.glass.apple.AppleGlassOpticalTuning
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+class GlassDropletOpticsFieldTest {
+
+    @Test
+    fun dropletCircleUniformsMatchGeometryArcs() {
+        for ((w, h) in listOf(64f to 64f, 300f to 80f, 80f to 300f, 112f to 34f)) {
+            val g = computeGlassDropletGeometry(w, h)
+            val circles = g.arcCircleUniforms()
+            val ends = g.arcEndpointUniforms()
+            assertEquals(16, circles.size)
+            assertEquals(16, ends.size)
+            for (i in 0 until 4) {
+                val arc = g.arcs[i]
+                assertEquals(arc.centerX, circles[i * 4], 1e-4f)
+                assertEquals(arc.centerY, circles[i * 4 + 1], 1e-4f)
+                assertEquals(arc.radius, circles[i * 4 + 2], 1e-4f)
+                assertEquals(arc.startX, ends[i * 4], 1e-4f)
+                assertEquals(arc.startY, ends[i * 4 + 1], 1e-4f)
+                assertEquals(arc.endX, ends[i * 4 + 2], 1e-4f)
+                assertEquals(arc.endY, ends[i * 4 + 3], 1e-4f)
+            }
+        }
+    }
+
+    @Test
+    fun dropletSdfIsExactOnOneToOneCircle() {
+        val side = 100f
+        val g = computeGlassDropletGeometry(side, side)
+        val c = g.arcCircleUniforms()
+        val e = g.arcEndpointUniforms()
+        for (deg in 0 until 360 step 5) {
+            val rad = deg * PI / 180.0
+            val x = 50f + 50f * cos(rad).toFloat()
+            val y = 50f + 50f * sin(rad).toFloat()
+            val sd = dropletArcSignedDistance(x, y, c, e)
+            assertEquals("circle boundary sd at deg=$deg", 0f, sd[0], 1e-3f)
+            // Outward normal aligns with radial direction.
+            assertEquals(cos(rad).toFloat(), sd[1], 1e-3f)
+            assertEquals(sin(rad).toFloat(), sd[2], 1e-3f)
+            // A point pushed 4px outward has sd = +4.
+            val outSd = dropletArcSignedDistance(
+                50f + 54f * cos(rad).toFloat(),
+                50f + 54f * sin(rad).toFloat(),
+                c,
+                e,
+            )
+            assertEquals(4f, outSd[0], 1e-3f)
+        }
+        assertEquals(-50f, dropletArcSignedDistance(50f, 50f, c, e)[0], 1e-3f)
+        assertEquals(50f, dropletArcSignedDistance(150f, 50f, c, e)[0], 1e-3f)
+    }
+
+    @Test
+    fun dropletSdfZeroOnAllFourArcsAndContinuousAtTangentJunctions() {
+        val sizes = listOf(300f to 80f, 112f to 34f, 56f to 34f, 80f to 300f, 48f to 240f, 120f to 118f)
+        for ((w, h) in sizes) {
+            val g = computeGlassDropletGeometry(w, h)
+            val c = g.arcCircleUniforms()
+            val e = g.arcEndpointUniforms()
+            for (arc in g.arcs) {
+                for (step in 0..20) {
+                    val t = step / 20.0
+                    val angleDeg = arc.startAngleDeg + arc.sweepAngleDeg * t
+                    val rad = angleDeg * PI / 180.0
+                    val px = (arc.centerX + arc.radius * cos(rad)).toFloat()
+                    val py = (arc.centerY + arc.radius * sin(rad)).toFloat()
+                    val field = dropletArcSignedDistance(px, py, c, e)
+                    assertEquals("on-arc sd ($w x $h, angle=$angleDeg)", 0f, field[0], 0.02f)
+                    assertTrue("finite normal", field[1].isFinite() && field[2].isFinite())
+                    assertEquals(1f, sqrt(field[1] * field[1] + field[2] * field[2]), 1e-3f)
+                    // Normal points away from this arc's circle center.
+                    val expectedNx = (px - arc.centerX) / arc.radius
+                    val expectedNy = (py - arc.centerY) / arc.radius
+                    assertEquals(expectedNx, field[1], 2e-3f)
+                    assertEquals(expectedNy, field[2], 2e-3f)
+                }
+                // Junction shared with next arc: endpoints coincide and normals match (G1 tangent).
+                val next = g.arcs[(g.arcs.indexOf(arc) + 1) % 4]
+                val endField = dropletArcSignedDistance(arc.endX, arc.endY, c, e)
+                assertEquals(0f, endField[0], 0.02f)
+                val nextExpectedNx = (arc.endX - next.centerX) / next.radius
+                val nextExpectedNy = (arc.endY - next.centerY) / next.radius
+                assertEquals(nextExpectedNx, endField[1], 2e-3f)
+                assertEquals(nextExpectedNy, endField[2], 2e-3f)
+            }
+            val centerField = dropletArcSignedDistance(w * 0.5f, h * 0.5f, c, e)
+            assertTrue("center must be inside (negative sd)", centerField[0] < -minOf(w, h) * 0.3f)
+        }
+    }
+
+    @Test
+    fun dropletSdfDiffersFromRoundedRectCornerCircleOnCapsuleShoulder() {
+        // Elongated 300x80 capsule has gently arched top arc (huge radius R) while a rounded rect
+        // with cornerRadius = b uses a circular cap + flat straight segment.
+        val w = 300f
+        val h = 80f
+        val g = computeGlassDropletGeometry(w, h)
+        val c = g.arcCircleUniforms()
+        val e = g.arcEndpointUniforms()
+        val rRect = h * 0.5f
+        fun roundedRectSd(x: Float, y: Float): Float {
+            val qx = kotlin.math.abs(x - w * 0.5f) - (w * 0.5f - rRect)
+            val qy = kotlin.math.abs(y - h * 0.5f) - (h * 0.5f - rRect)
+            return sqrt(maxOf(qx, 0f) * maxOf(qx, 0f) + maxOf(qy, 0f) * maxOf(qy, 0f)) +
+                minOf(maxOf(qx, qy), 0f) - rRect
+        }
+        // SDF fields of droplet vs rounded-rect differ substantially near shoulders/caps.
+        var maxAbsDiff = 0f
+        for (x in 2..298 step 4) {
+            for (y in -4..84 step 4) {
+                val dSd = dropletArcSignedDistance(x.toFloat(), y.toFloat(), c, e)[0]
+                val rSd = roundedRectSd(x.toFloat(), y.toFloat())
+                maxAbsDiff = maxOf(maxAbsDiff, kotlin.math.abs(dSd - rSd))
+            }
+        }
+        assertTrue(
+            "Expected droplet SDF to differ from rounded-rect SDF (maxDiff=$maxAbsDiff)",
+            maxAbsDiff > 1.5f,
+        )
+    }
+
+    @Test
+    fun agslUsesDropletUniformModeAndDecoupledNarrowHighlightProfiles() {
+        val agsl = APPLE_GLASS_AGSL
+        assertTrue(agsl.contains("uniform float uDropletMode;"))
+        assertTrue(agsl.contains("nativeGlassDropletField"))
+        assertTrue(agsl.contains("uDropletMode > 0.5"))
+        for (i in 0..3) {
+            assertTrue(agsl.contains("uDropletCircle$i"))
+            assertTrue(agsl.contains("uDropletEnds$i"))
+        }
+        assertFalse("Legacy wide 12dp diffuse highlight multiplier removed", agsl.contains("height * 12.0"))
+        assertFalse("Legacy G2 rounded field must no longer drive droplet highlight", agsl.contains("nativeGlassRoundedField"))
+
+        assertEquals(12.5f, AppleGlassOpticalTuning.refractionLensHeightDp, 1e-5f)
+        assertEquals(2.0f, AppleGlassOpticalTuning.highlightBandDp, 1e-5f)
+        assertEquals(4.0f, AppleGlassOpticalTuning.highlightHaloDp, 1e-5f)
+        assertEquals(1.6f, AppleGlassOpticalTuning.rimWidthDp, 1e-5f)
+        assertEquals(2.5f, AppleGlassOpticalTuning.sideDarkenDepthDp, 1e-5f)
+        assertTrue(AppleGlassOpticalTuning.colorBias in -0.24f..-0.20f)
+        assertTrue("Refraction band stays wider than highlight band", AppleGlassOpticalTuning.refractionLensHeightDp > AppleGlassOpticalTuning.highlightBandDp)
+        assertTrue(AppleGlassOpticalTuning.rimWidthDp <= 1.6f)
+
+        // Capsule-family surfaces map to droplet mode 1; rect-family surfaces map to mode 0.
+        for (kind in listOf(SurfaceKind.Capsule, SurfaceKind.Dock, SurfaceKind.Toast, SurfaceKind.Thumb)) {
+            assertTrue(kind.defaultUsesCapsule())
+        }
+        for (kind in listOf(SurfaceKind.Panel, SurfaceKind.Menu, SurfaceKind.Sheet, SurfaceKind.Chrome)) {
+            assertFalse(kind.defaultUsesCapsule())
+        }
+    }
+
+    @Test
+    fun agslUniformNamesBoundInShaderAreAllPresentInSourceAndNoRemovedUniformsBound() {
+        val agsl = APPLE_GLASS_AGSL
+        assertFalse(agsl.contains("vec2"))
+        assertFalse(agsl.contains("vec3"))
+        assertFalse(agsl.contains("vec4"))
+        // Uniforms that were removed from binding must also be absent or unreferenced so
+        // RuntimeShader never fails on SkSL dead-code-stripped uniforms.
+        assertFalse(agsl.contains("nativeArcSpread"))
+        assertFalse(agsl.contains("nativeKeyThreshold"))
+        assertFalse(agsl.contains("nativeGlassStrokeKeyFill"))
+    }
+}

@@ -4246,13 +4246,11 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   background-image: linear-gradient(
     180deg,
     rgb(255 255 255 / 0.30) 0%,
-    rgb(255 255 255 / 0.15) 2px,
-    rgb(255 255 255 / 0.04) 9px,
-    transparent 12px,
-    transparent calc(100% - 12px),
-    rgb(255 255 255 / 0.03) calc(100% - 9px),
-    rgb(255 255 255 / 0.11) calc(100% - 2px),
-    rgb(255 255 255 / 0.23) 100%
+    rgb(255 255 255 / 0.16) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.13) calc(100% - 1px),
+    rgb(255 255 255 / 0.24) 100%
   );
   box-shadow:
     inset 1px 0 0 rgb(62 74 98 / 0.16),
@@ -12388,7 +12386,7 @@ html[data-resizing] {
   height: 220px;
   box-sizing: border-box;
   border-radius: 26px;
-  corner-shape: superellipse(1.15);
+  corner-shape: round;
   flex: none;
 }
 
@@ -12397,7 +12395,7 @@ html[data-resizing] {
   height: 320px;
   box-sizing: border-box;
   border-radius: 26px;
-  corner-shape: superellipse(1.15);
+  corner-shape: round;
   flex: none;
 }
 
@@ -12406,7 +12404,7 @@ html[data-resizing] {
   height: 420px;
   box-sizing: border-box;
   border-radius: 26px;
-  corner-shape: superellipse(1.15);
+  corner-shape: round;
   flex: none;
 }
 
@@ -12415,7 +12413,7 @@ html[data-resizing] {
   height: 200px;
   box-sizing: border-box;
   border-radius: 17px;
-  corner-shape: superellipse(1.15);
+  corner-shape: round;
   flex: none;
 }
 
@@ -12424,7 +12422,7 @@ html[data-resizing] {
   height: 280px;
   box-sizing: border-box;
   border-radius: 17px;
-  corner-shape: superellipse(1.15);
+  corner-shape: round;
   flex: none;
 }
 
@@ -12433,7 +12431,7 @@ html[data-resizing] {
   height: 360px;
   box-sizing: border-box;
   border-radius: 22px;
-  corner-shape: superellipse(1.15);
+  corner-shape: round;
   flex: none;
   max-width: none;
   max-height: none;
@@ -12449,20 +12447,20 @@ html[data-resizing] {
 }
 
 @supports (backdrop-filter: url(#gd-kind-capsule)) {
-  /* 1) Auto 与通用 .c-capsule：共用 capsule 水滴镜片滤镜 */
+  /* 1) Auto 与通用 .c-capsule：实时逐像素现算贴图 filter（首帧未就绪时走 CSS 模糊+3px 细高光兜底） */
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-capsule) .c-capsule:not([data-gd-solid], [data-gd-solid] *) {
-    --gd-css-hl-op: 0;
+    --gd-css-hl-op: calc(1 - var(--gd-lens-on, 0));
   }
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-capsule) .c-capsule:not([data-gd-solid], [data-gd-solid] *)::before {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: none;
   }
 
-  /* 2) 固定尺寸胶囊未挂观察器时回落精确静态档滤镜，挂载后同走精确盒尺寸 --gd-lens-filter */
+  /* 2) 固定尺寸胶囊同样优先实时 --gd-lens-filter，未就绪时可回落精确静态档滤镜（尺寸 1:1 无拉伸） */
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *) {
-    --gd-css-hl-op: 0;
+    --gd-css-hl-op: calc(1 - var(--gd-lens-on, 0));
   }
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-34) .c-capsule--round:not([data-gd-solid], [data-gd-solid] *)::before {
     backdrop-filter: var(--gd-lens-filter, url(#gd-glass-gd-glass-capsule-34));
@@ -12472,7 +12470,7 @@ html[data-resizing] {
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *) {
-    --gd-css-hl-op: 0;
+    --gd-css-hl-op: calc(1 - var(--gd-lens-on, 0));
   }
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-112) .c-capsule[data-size="112"]:not([data-gd-solid], [data-gd-solid] *)::before {
     backdrop-filter: var(--gd-lens-filter, url(#gd-glass-gd-glass-capsule-112));
@@ -12482,7 +12480,7 @@ html[data-resizing] {
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *) {
-    --gd-css-hl-op: 0;
+    --gd-css-hl-op: calc(1 - var(--gd-lens-on, 0));
   }
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-capsule-180) .c-capsule[data-size="180"]:not([data-gd-solid], [data-gd-solid] *)::before {
     backdrop-filter: var(--gd-lens-filter, url(#gd-glass-gd-glass-capsule-180));
@@ -12491,16 +12489,16 @@ html[data-resizing] {
     box-shadow: none;
   }
 
-  /* 3) 1:1 纯圆胶囊使用精确圆 SDF 的 gd-kind-circle / 实时精确圆 filter（覆盖通用/尺寸档） */
+  /* 3) 1:1 纯圆胶囊实时 circle filter（精确圆 SDF，非椭圆拉伸） */
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-circle) :is(.c-capsule--round, .c-capsule--circle, .c-collapsible-capsule[data-expanded="0"]):not([data-gd-solid], [data-gd-solid] *) {
-    --gd-css-hl-op: 0;
+    --gd-css-hl-op: calc(1 - var(--gd-lens-on, 0));
   }
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-circle) :is(.c-capsule--round, .c-capsule--circle, .c-collapsible-capsule[data-expanded="0"]):not([data-gd-solid], [data-gd-solid] *)::before {
     backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
     -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
   }
 
-  /* 4) 其余固定尺寸材质档：滤镜内承担高光与两侧压暗，去掉 CSS 渐变高光与内描边 */
+  /* 4) 其余固定尺寸材质档：1:1 精确静态像素 filter（滤镜内窄高光 + 柔侧弧） */
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-glass-gd-glass-thumb) .c-slider__thumb:not([data-gd-solid], [data-gd-solid] *) {
     backdrop-filter: url(#gd-glass-gd-glass-thumb);
     -webkit-backdrop-filter: url(#gd-glass-gd-glass-thumb);
@@ -12564,67 +12562,67 @@ html[data-resizing] {
     box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
   }
 
-  /* 5) 全部 8 档动态 GlassSurface：各自 DeskCanvas 参数化镜片滤镜（非嵌套、非 solid） */
+  /* 5) 全部 8 档动态 GlassSurface：优先实时 --gd-lens-filter（非嵌套、非 solid） */
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-capsule) .g-glass-surface[data-glass-kind="capsule"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-dock) .g-glass-surface[data-glass-kind="dock"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-dock));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-dock));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-toast) .g-glass-surface[data-glass-kind="toast"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-toast));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-toast));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-thumb) .g-glass-surface[data-glass-kind="thumb"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-thumb));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-thumb));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-chrome) .g-glass-surface[data-glass-kind="chrome"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-chrome));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-chrome));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-panel) .g-glass-surface[data-glass-kind="panel"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-panel));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-panel));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-menu) .g-glass-surface[data-glass-kind="menu"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-menu));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-menu));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
   }
 
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-sheet) .g-glass-surface[data-glass-kind="sheet"]:not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-sheet));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-sheet));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
   }
 
-  /* 6) circle=true 的 GlassSurface 用精确圆滤镜（放在 kind 规则之后覆盖） */
+  /* 6) circle=true 的 GlassSurface 用实时精确圆 filter（放在 kind 规则之后覆盖） */
   :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):has(#gd-kind-circle) :is(.g-glass-surface[data-glass-circle="true"], .g-glass-surface.g-glass-surface--circle):not([data-gd-solid], [data-gd-solid] *):not(.g-glass-surface .g-glass-surface) {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))));
     background-image: none;
   }
 }
@@ -14202,14 +14200,12 @@ html[data-resizing] {
      正常 SVG 镜片模式下由 63-glass-svg.css 覆盖为 background-image: none（高光唯一来源在 filter 内）。 */
   background-image: linear-gradient(
     180deg,
-    rgb(255 255 255 / 0.28) 0%,
-    rgb(255 255 255 / 0.14) 2px,
-    rgb(255 255 255 / 0.04) 9px,
-    transparent 12px,
-    transparent calc(100% - 12px),
-    rgb(255 255 255 / 0.03) calc(100% - 9px),
-    rgb(255 255 255 / 0.11) calc(100% - 2px),
-    rgb(255 255 255 / 0.22) 100%
+    rgb(255 255 255 / 0.30) 0%,
+    rgb(255 255 255 / 0.16) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.13) calc(100% - 1px),
+    rgb(255 255 255 / 0.24) 100%
   );
   background-color: color-mix(
     in srgb,
@@ -14236,7 +14232,7 @@ html[data-resizing] {
   --gd-dm: 0.60;
   --gd-blur: var(--m-chrome-blur);
   border-radius: var(--gd-surface-r, var(--r-md));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-glass-surface[data-glass-kind="panel"] {
   --gd-c0: 0.80;
@@ -14244,7 +14240,7 @@ html[data-resizing] {
   --gd-dm: 0.52;
   --gd-blur: var(--m-panel-blur);
   border-radius: var(--gd-surface-r, var(--r-lg));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-glass-surface[data-glass-kind="capsule"] {
   --gd-c0: 0.52;
@@ -14270,7 +14266,7 @@ html[data-resizing] {
   --gd-dm: 0.32;
   --gd-blur: var(--m-popover-blur);
   border-radius: var(--gd-surface-r, var(--r-md));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-glass-surface[data-glass-kind="sheet"] {
   --gd-c0: 0.90;
@@ -14278,7 +14274,7 @@ html[data-resizing] {
   --gd-dm: 0.24;
   --gd-blur: var(--m-sheet-blur);
   border-radius: var(--gd-surface-r, var(--r-xl));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
   box-shadow: var(--shadow-popover);
 }
 .g-glass-surface[data-glass-kind="toast"] {
@@ -14423,12 +14419,12 @@ html[data-resizing] {
   position: relative;
   border-radius: var(--gd-outer-r, var(--r-xl));
   padding: var(--gd-concentric-inset, 6px);
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-concentric
   > *:not(:where(.g-circle, .c-circle, .c-capsule, .c-iconbtn--circle, [data-glass-circle="true"], [data-glass-kind="capsule"], [data-glass-kind="dock"], [data-glass-kind="toast"], [data-glass-kind="thumb"])) {
   border-radius: var(--gd-concentric-r, var(--r-md));
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-concentric[data-concentric-circle="true"] {
   border-radius: 50%;
@@ -15187,7 +15183,7 @@ html[data-resizing] {
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--r-xl);
-  corner-shape: var(--corner-shape, superellipse(1.15));
+  corner-shape: round;
 }
 .g-cmd-input-row {
   display: flex;

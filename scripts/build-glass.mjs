@@ -88,11 +88,11 @@ const KIND_SPECS = {
   circle: { w: 34, h: 34, droplet: true, r: 17, cornerK: 1, refraction: 0.9, lensHeight: 1.0, hlHeightScale: 1.0, dispersion: 0 },
   dock: { w: 160, h: 34, droplet: true, r: 17, cornerK: 1, refraction: 0.95, lensHeight: 1.0, hlHeightScale: 1.0, dispersion: 0 },
   toast: { w: 160, h: 34, droplet: true, r: 17, cornerK: 1, refraction: 0.88, lensHeight: 1.0, hlHeightScale: 1.0, dispersion: 0 },
-  thumb: { w: 72, h: 32, droplet: true, r: 16, cornerK: 1, refraction: 0.6, lensHeight: 0.7, hlHeightScale: 0.85, dispersion: 0 },
-  chrome: { w: 160, h: 44, droplet: false, r: 17, cornerK: 1.15, refraction: 0.9, lensHeight: 1.0, hlHeightScale: 1.0, dispersion: 0 },
-  panel: { w: 160, h: 88, droplet: false, r: 22, cornerK: 1.15, refraction: 0.95, lensHeight: 1.05, hlHeightScale: 1.0, dispersion: 0 },
-  menu: { w: 160, h: 120, droplet: false, r: 17, cornerK: 1.15, refraction: 0.9, lensHeight: 1.0, hlHeightScale: 1.0, dispersion: 0 },
-  sheet: { w: 180, h: 140, droplet: false, r: 26, cornerK: 1.15, refraction: 1.0, lensHeight: 1.1, hlHeightScale: 1.0, dispersion: 0 },
+  thumb: { w: 72, h: 32, droplet: true, r: 16, cornerK: 1, refraction: 0.55, lensHeight: 0.55, hlHeightScale: 1.0, dispersion: 0 },
+  chrome: { w: 160, h: 44, droplet: false, r: 17, cornerK: 1.0, refraction: 0.85, lensHeight: 0.95, hlHeightScale: 1.0, dispersion: 0 },
+  panel: { w: 160, h: 88, droplet: false, r: 22, cornerK: 1.0, refraction: 0.9, lensHeight: 1.0, hlHeightScale: 1.0, dispersion: 0 },
+  menu: { w: 160, h: 120, droplet: false, r: 17, cornerK: 1.0, refraction: 0.85, lensHeight: 1.0, hlHeightScale: 1.0, dispersion: 0 },
+  sheet: { w: 180, h: 140, droplet: false, r: 26, cornerK: 1.0, refraction: 0.95, lensHeight: 1.05, hlHeightScale: 1.0, dispersion: 0 },
 };
 
 // DeskCanvas HyperGlassRecipe Light 分级 + fill 权重（主光线保持锐利：fillMix 0.28，minW 0.22）
@@ -124,20 +124,19 @@ const vibrantMatrixValues = [
 ].join('  ');
 
 function buildFilter(id, spec, dynamicMap) {
+  void dynamicMap;
   const shape = shapeMod.resolveGlassShape({ w: spec.w, h: spec.h, radius: spec.r, cornerK: spec.cornerK });
-  const mw = Math.max(32, Math.min(384, Math.round(spec.w * 2)));
-  const mh = Math.max(24, Math.min(256, Math.round(spec.h * 2)));
+  // 静态固定尺寸档贴图按 1:1 像素尺寸生成（与窄至 1.8px 的高光带逐像素对齐，无二次采样展宽）
+  const mw = Math.max(8, Math.round(spec.w));
+  const mh = Math.max(8, Math.round(spec.h));
   const maps = optics.deskCanvasLensMaps(shape, mw, mh, {
     droplet: spec.droplet,
     refraction: spec.refraction,
     lensHeight: spec.lensHeight,
-    hlHeightScale: spec.hlHeightScale,
   });
 
   const pngUri = (buf) => `data:image/png;base64,${encodePng(mw, mh, buf).toString('base64')}`;
-  const imgSize = dynamicMap
-    ? 'x="0" y="0" width="100%" height="100%"'
-    : `x="0" y="0" width="${spec.w}" height="${spec.h}"`;
+  const imgSize = `x="0" y="0" width="${mw}" height="${mh}"`;
   const feImg = (uri, name) => `  <feImage href="${uri}" ${imgSize} preserveAspectRatio="none" result="${name}"/>`;
 
   const f = (spec.dispersion || 0) * 0.14;
@@ -163,10 +162,11 @@ function buildFilter(id, spec, dynamicMap) {
   // 2) 两侧 strokeKeyFill 法线角分布灰度乘暗（保持本色色相，不打黑线）
   // 3) VibrantMatrix 提亮 + maskAlpha over 混合（shader: light + completed*(1-light.a)）
   // 4) rim=(min(spec,1)^2*0.55+min(spec,1)^4*0.20)*rimScale 按 DeskCanvas 原公式加性叠入白核
-  const filter = `<filter id="${id}" x="0" y="0" width="1" height="1" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+  const filter = `<filter id="${id}" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
 ${feImg(pngUri(maps.dmapIn), 'dIn')}
 ${feImg(pngUri(maps.sideFactor), 'sideFactor')}
 ${feImg(pngUri(maps.hlMap), 'hlMap')}
+${feImg(pngUri(maps.rimMap), 'rimMap')}
   <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="fill"/>
 ${innerPrims}
   <feBlend in="innerLens" in2="fill" mode="darken" result="lensMin"/>
@@ -177,8 +177,8 @@ ${innerPrims}
   <feColorMatrix in="sideDark" type="matrix" values="${vibrantMatrixValues}" result="vibrant"/>
   <feComposite in="vibrant" in2="hlMap" operator="in" result="vibIn"/>
   <feComposite in="vibIn" in2="sideDark" operator="over" result="vibMix"/>
-  <feColorMatrix in="hlMap" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1 0 0 0 0" result="rimWhite"/>
-  <feComposite in="vibMix" in2="rimWhite" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/>
+  <feComposite in="rimMap" in2="vibMix" operator="over" result="rimmed"/>
+  <feComposite in="rimmed" in2="SourceGraphic" operator="in"/>
 </filter>`;
 
   return { id, filter, mw, mh, scale: maps.scaleIn };
@@ -192,7 +192,7 @@ const fixedBuilt = SHAPES.map((s) => {
     `gd-glass-${s.id}`,
     {
       ...baseOpt, droplet,
-      ...(s.surface === 'thumb' ? { refraction: 0.3, lensHeight: 0.42, hlHeightScale: 0.5 } : {}),
+      ...(s.surface === 'thumb' ? { refraction: 0.3, lensHeight: 0.42 } : {}),
       w: s.w, h: s.h, r: s.r, cornerK,
     },
     false
@@ -223,7 +223,8 @@ const NO_NESTED = ':not(.g-glass-surface .g-glass-surface)';
 const supportOpen = `@supports (backdrop-filter: url(#gd-kind-capsule)) {`;
 
 const sizingCss = SHAPES.map((s) => {
-  const cornerCss = (s.cornerK ?? 1.15) === 1 ? 'round' : `superellipse(${s.cornerK ?? 1.15})`;
+  // 所有面板/菜单/sheet/胶囊统一 corner-shape: round，保证 CSS 圆角与解析圆角矩形/水滴 SDF 严格重合
+  const cornerCss = 'round';
   const sizing = s.tier
     ? `  box-sizing: border-box;
   border-radius: ${s.r}px;
@@ -246,20 +247,20 @@ const css = `/* 由 scripts/build-glass.mjs 生成，请勿手改。
 ${sizingCss}
 
 ${supportOpen}
-  /* 1) Auto 与通用 .c-capsule：共用 capsule 水滴镜片滤镜 */
+  /* 1) Auto 与通用 .c-capsule：实时逐像素现算贴图 filter（首帧未就绪时走 CSS 模糊+3px 细高光兜底） */
   ${NOSVG}:has(#gd-kind-capsule) .c-capsule${SOLID} {
-    --gd-css-hl-op: 0;
+    --gd-css-hl-op: calc(1 - var(--gd-lens-on, 0));
   }
   ${NOSVG}:has(#gd-kind-capsule) .c-capsule${SOLID}::before {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-capsule));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: none;
   }
 
-  /* 2) 固定尺寸胶囊未挂观察器时回落精确静态档滤镜，挂载后同走精确盒尺寸 --gd-lens-filter */
+  /* 2) 固定尺寸胶囊同样优先实时 --gd-lens-filter，未就绪时可回落精确静态档滤镜（尺寸 1:1 无拉伸） */
 ${fixedBuilt.filter((b) => b.surface === 'capsule').map((b) => `  ${NOSVG}:has(#gd-glass-${b.id}) ${b.css}${SOLID} {
-    --gd-css-hl-op: 0;
+    --gd-css-hl-op: calc(1 - var(--gd-lens-on, 0));
   }
   ${NOSVG}:has(#gd-glass-${b.id}) ${b.css}${SOLID}::before {
     backdrop-filter: var(--gd-lens-filter, url(#gd-glass-${b.id}));
@@ -268,16 +269,16 @@ ${fixedBuilt.filter((b) => b.surface === 'capsule').map((b) => `  ${NOSVG}:has(#
     box-shadow: none;
   }`).join('\n\n')}
 
-  /* 3) 1:1 纯圆胶囊使用精确圆 SDF 的 gd-kind-circle / 实时精确圆 filter（覆盖通用/尺寸档） */
+  /* 3) 1:1 纯圆胶囊实时 circle filter（精确圆 SDF，非椭圆拉伸） */
   ${NOSVG}:has(#gd-kind-circle) :is(.c-capsule--round, .c-capsule--circle, .c-collapsible-capsule[data-expanded="0"])${SOLID} {
-    --gd-css-hl-op: 0;
+    --gd-css-hl-op: calc(1 - var(--gd-lens-on, 0));
   }
   ${NOSVG}:has(#gd-kind-circle) :is(.c-capsule--round, .c-capsule--circle, .c-collapsible-capsule[data-expanded="0"])${SOLID}::before {
     backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
     -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
   }
 
-  /* 4) 其余固定尺寸材质档：滤镜内承担高光与两侧压暗，去掉 CSS 渐变高光与内描边 */
+  /* 4) 其余固定尺寸材质档：1:1 精确静态像素 filter（滤镜内窄高光 + 柔侧弧） */
 ${fixedBuilt.filter((b) => b.surface !== 'capsule').map((b) => `  ${NOSVG}:has(#gd-glass-${b.id}) ${b.css}${SOLID} {
     backdrop-filter: url(#gd-glass-${b.id});
     -webkit-backdrop-filter: url(#gd-glass-${b.id});
@@ -285,18 +286,18 @@ ${fixedBuilt.filter((b) => b.surface !== 'capsule').map((b) => `  ${NOSVG}:has(#
     box-shadow: 0 6px 20px -10px rgb(0 0 0 / calc(0.18 * var(--shadow-k, 1)));
   }`).join('\n\n')}
 
-  /* 5) 全部 8 档动态 GlassSurface：各自 DeskCanvas 参数化镜片滤镜（非嵌套、非 solid） */
+  /* 5) 全部 8 档动态 GlassSurface：优先实时 --gd-lens-filter（非嵌套、非 solid） */
 ${kindBuilt.filter((b) => b.kind !== 'circle').map((b) => `  ${NOSVG}:has(#gd-kind-${b.kind}) .g-glass-surface[data-glass-kind="${b.kind}"]${SOLID}${NO_NESTED} {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-${b.kind}));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-${b.kind}));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))) saturate(calc(var(--lg-vibrancy, 1.85) * 100%)));
     background-image: none;
     box-shadow: 0 8px 22px -12px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
   }`).join('\n\n')}
 
-  /* 6) circle=true 的 GlassSurface 用精确圆滤镜（放在 kind 规则之后覆盖） */
+  /* 6) circle=true 的 GlassSurface 用实时精确圆 filter（放在 kind 规则之后覆盖） */
   ${NOSVG}:has(#gd-kind-circle) :is(.g-glass-surface[data-glass-circle="true"], .g-glass-surface.g-glass-surface--circle)${SOLID}${NO_NESTED} {
-    backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
-    -webkit-backdrop-filter: var(--gd-lens-filter, url(#gd-kind-circle));
+    backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))));
+    -webkit-backdrop-filter: var(--gd-lens-filter, blur(calc(var(--gd-blur) * var(--glass-blur-k, 1))));
     background-image: none;
   }
 }
