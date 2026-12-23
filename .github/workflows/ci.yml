@@ -320,9 +320,43 @@ jobs:
           AVDM="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;default;x86_64"
-          echo "no" | "$AVDM" create avd -n glass_agsl -k "system-images;android-34;default;x86_64" --device "pixel_6" --force
-          test -f "$HOME/.android/avd/glass_agsl.avd/config.ini"
+          ls -la "$ANDROID_HOME/system-images/android-34/default/x86_64/system.img"
           ls -la "$ANDROID_HOME/emulator/emulator"
+          set +e
+          echo "no" | "$AVDM" create avd -n glass_agsl -k "system-images;android-34;default;x86_64" --device "pixel_6" --force > "$RUNNER_TEMP/avdm.log" 2>&1
+          AVDM_RC=$?
+          set -e
+          echo "avdmanager exit=$AVDM_RC"
+          cat "$RUNNER_TEMP/avdm.log"
+          if [ "$AVDM_RC" -ne 0 ] || [ ! -f "$HOME/.android/avd/glass_agsl.avd/config.ini" ]; then
+            echo "Fallback: writing AVD ini and config.ini directly"
+            mkdir -p "$HOME/.android/avd/glass_agsl.avd"
+            cat > "$HOME/.android/avd/glass_agsl.ini" <<EOF
+          avd.ini.encoding=UTF-8
+          path=$HOME/.android/avd/glass_agsl.avd
+          path.rel=avd/glass_agsl.avd
+          target=android-34
+          EOF
+            cat > "$HOME/.android/avd/glass_agsl.avd/config.ini" <<EOF
+          avd.ini.encoding=UTF-8
+          AvdId=glass_agsl
+          PlayStore.enabled=false
+          abi.type=x86_64
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=2
+          hw.ramSize=3072
+          hw.lcd.density=420
+          hw.lcd.height=2400
+          hw.lcd.width=1080
+          hw.device.name=pixel_6
+          image.sysdir.1=system-images/android-34/default/x86_64/
+          target=android-34
+          tag.id=default
+          tag.display=Default Android System Image
+          EOF
+          fi
+          test -f "$HOME/.android/avd/glass_agsl.avd/config.ini"
+          cat "$HOME/.android/avd/glass_agsl.avd/config.ini"
           if [ -e /dev/kvm ]; then
             echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null || true
             sudo udevadm control --reload-rules || true
