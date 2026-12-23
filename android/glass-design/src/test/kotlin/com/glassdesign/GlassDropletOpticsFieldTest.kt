@@ -1,6 +1,8 @@
 package com.glassdesign
 
 import com.glassdesign.glass.SurfaceKind
+import com.glassdesign.glass.appleGlassLocalPoint
+import com.glassdesign.glass.computeAppleGlassFieldSpec
 import com.glassdesign.glass.arcCircleUniforms
 import com.glassdesign.glass.arcEndpointUniforms
 import com.glassdesign.glass.computeGlassDropletGeometry
@@ -178,5 +180,73 @@ class GlassDropletOpticsFieldTest {
         assertFalse(agsl.contains("nativeArcSpread"))
         assertFalse(agsl.contains("nativeKeyThreshold"))
         assertFalse(agsl.contains("nativeGlassStrokeKeyFill"))
+        // Fragment shader must stay lean: straight-line evals, no nested eval loops (<=12 eval sites).
+        val evalSites = Regex("content\\.eval\\(").findAll(agsl).count()
+        assertTrue("Too many content.eval call sites ($evalSites)", evalSites in 1..12)
+        assertFalse("No loops allowed around content.eval in lean AGSL", agsl.contains("for ("))
+    }
+
+    @Test
+    fun fieldSpecUniformsAreInPxWithConsistentOriginAtFractionalDensity() {
+        val density = 2.625f
+        val widthPx = 120f * density  // 315px (must be px, NOT 120dp!)
+        val heightPx = 34f * density  // 89.25px
+        val padPx = 28f * density     // 73.5px
+        val spec = computeAppleGlassFieldSpec(
+            widthPx = widthPx,
+            heightPx = heightPx,
+            paddingPx = padPx,
+            cornerRadiusPx = heightPx * 0.5f,
+            dropletMode = true,
+        )
+        assertEquals(315f, spec.widthPx, 1e-3f)
+        assertEquals(heightPx, spec.heightPx, 1e-3f)
+        assertEquals(padPx, spec.originPxX, 1e-5f)
+        assertEquals(padPx, spec.originPxY, 1e-5f)
+        assertEquals(1f, spec.dropletMode, 1e-6f)
+
+        for (i in 0 until 4) {
+            val cx = spec.dropletCircles[i * 4]
+            val cy = spec.dropletCircles[i * 4 + 1]
+            val r = spec.dropletCircles[i * 4 + 2]
+            assertTrue("circle $i cx finite", cx.isFinite() && cy.isFinite())
+            assertTrue("circle radius must be px, not dp-scaled wrongly", r > heightPx * 0.3f)
+            // Arc boundary endpoints must be in local component px bounds [0, widthPx]x[0, heightPx].
+            val sx = spec.dropletEnds[i * 4]
+            val sy = spec.dropletEnds[i * 4 + 1]
+            assertTrue("arc start ($sx, $sy) must be in local component px bounds", sx in -0.1f..(widthPx + 0.1f) && sy in -0.1f..(heightPx + 0.1f))
+        }
+
+        // Shader main: p = coordinate(fragCoord) - contentOffset(originPx).
+        // A point at component center maps from padded fragCoord -> local center -> negative sd -> coverage 1.
+        val centerFrag = appleGlassLocalPoint(
+            spec.originPxX + spec.widthPx * 0.5f,
+            spec.originPxY + spec.heightPx * 0.5f,
+            spec.originPxX,
+            spec.originPxY,
+        )
+        assertEquals(widthPx * 0.5f, centerFrag[0], 1e-4f)
+        assertEquals(heightPx * 0.5f, centerFrag[1], 1e-4f)
+        val sdCenter = dropletArcSignedDistance(centerFrag[0], centerFrag[1], spec.dropletCircles, spec.dropletEnds)[0]
+        assertTrue("Component center must be inside (negative sd): $sdCenter", sdCenter < -20f)
+        val coverageCenter = (0.5f - sdCenter).coerceIn(0f, 1f)
+        assertEquals(1f, coverageCenter, 1e-5f)
+
+        // Points in the outer padding ring (outside component) must have positive sd (outside).
+        val padLocal = appleGlassLocalPoint(1f, 1f, spec.originPxX, spec.originPxY)
+        val sdPad = dropletArcSignedDistance(padLocal[0], padLocal[1], spec.dropletCircles, spec.dropletEnds)[0]
+        assertTrue("Outer padding ring must be outside droplet: sd=$sdPad", sdPad > 20f)
+
+        // Rounded-rect mode passes actual corner radius in px.
+        val rectSpec = computeAppleGlassFieldSpec(
+            widthPx = 300f * density,
+            heightPx = 172f * density,
+            paddingPx = padPx,
+            cornerRadiusPx = 16f * density,
+            dropletMode = false,
+        )
+        assertEquals(0f, rectSpec.dropletMode, 1e-6f)
+        assertEquals(42f, rectSpec.cornerRadiusPx, 1e-4f)
+        assertEquals(300f * density, rectSpec.widthPx, 1e-3f)
     }
 }

@@ -22,18 +22,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,6 +56,8 @@ import com.glassdesign.theme.GlassTheme
 import com.glassdesign.theme.ThemeMode
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -92,6 +101,11 @@ class AppleGlassInstrumentedTest {
             since.drawErrors,
             AppleGlassDiagnostics.drawErrorCount,
         )
+        assertEquals(
+            "Unexpected AppleGlass runtime error: ${AppleGlassDiagnostics.lastErrorMessage}",
+            null,
+            AppleGlassDiagnostics.lastErrorMessage,
+        )
         assertTrue(
             "AppleGlass shader layer never participated in drawWithContent! " +
                 "renderedCount=${AppleGlassDiagnostics.renderedWithAppleGlassCount} (was ${since.renderedCount}), " +
@@ -103,7 +117,8 @@ class AppleGlassInstrumentedTest {
         Log.i(
             TAG,
             "AppleGlass verified: compiled=${AppleGlassDiagnostics.isRuntimeShaderCompiled}, " +
-                "drawnDelta=${AppleGlassDiagnostics.renderedWithAppleGlassCount - since.renderedCount}",
+                "drawnDelta=${AppleGlassDiagnostics.renderedWithAppleGlassCount - since.renderedCount}, " +
+                "frameDebug=${AppleGlassDiagnostics.lastFrameDebugInfo}",
         )
     }
 
@@ -118,38 +133,230 @@ class AppleGlassInstrumentedTest {
     fun appleGlassRuntimeShaderCompilesAndRendersFullRefraction() {
         assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val before = baseline()
+        // Hard pixel-level gate: for every glass target, render identical wallpaper without glass
+        // then with glass, and compare pixels at identical (x,y) coordinates.
+        assertGlassMatchesBackdropPixelDiff(darkTheme = false)
+        assertAppleGlassActive(before)
+    }
+
+    @Test
+    fun appleGlassDarkPixelDiffRendersVisibleGlass() {
+        assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        val before = baseline()
+        assertGlassMatchesBackdropPixelDiff(darkTheme = true)
+        assertAppleGlassActive(before)
+    }
+
+    private data class GlassTargetSpec(
+        val key: String,
+        val width: Dp,
+        val height: Dp,
+        val surface: SurfaceKind,
+        val shape: Shape? = null,
+    )
+
+    private val pixelDiffTargets: List<GlassTargetSpec> = listOf(
+        GlassTargetSpec("capsule", 236.dp, 56.dp, SurfaceKind.Capsule),
+        GlassTargetSpec("panel", 272.dp, 88.dp, SurfaceKind.Panel),
+        GlassTargetSpec("menu", 216.dp, 72.dp, SurfaceKind.Menu),
+        GlassTargetSpec("toast", 196.dp, 44.dp, SurfaceKind.Toast),
+        GlassTargetSpec("thumb", 56.dp, 56.dp, SurfaceKind.Thumb),
+        GlassTargetSpec("circle", 64.dp, 64.dp, SurfaceKind.Capsule, CircleShape),
+        GlassTargetSpec("droplet112", 112.dp, 34.dp, SurfaceKind.Capsule),
+        GlassTargetSpec("droplet180", 180.dp, 34.dp, SurfaceKind.Capsule),
+    )
+
+    /**
+     * Compares exact same (x,y) root coordinates with glass off vs glass on. If the glass shader
+     * outputs alpha=0 / fails GPU program build / draws offscreen, interior diff stays ~0 and fails.
+     */
+    private fun assertGlassMatchesBackdropPixelDiff(darkTheme: Boolean) {
+        val glassOn = mutableStateOf(false)
+        val boundsMap = mutableStateMapOf<String, Rect>()
+
         composeRule.setContent {
-            GlassTheme(themeMode = ThemeMode.Light, effectsTier = GlassEffectsTier.Auto, reduceTransparency = false) {
+            GlassTheme(
+                themeMode = if (darkTheme) ThemeMode.Dark else ThemeMode.Light,
+                effectsTier = GlassEffectsTier.Auto,
+                reduceTransparency = false,
+            ) {
                 GlassBackdropStage(
                     showAmbientOrbs = false,
-                    backgroundContent = { SpecimenBackdrop() },
+                    backgroundContent = { SpecimenBackdrop(darkTheme = darkTheme, highContrastGrid = true) },
                     overlayContent = {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 280.dp, height = 96.dp)
-                                    .glassSurface(
-                                        surface = SurfaceKind.Capsule,
-                                        effectsTierOverride = GlassEffectsTier.Auto,
-                                    ),
-                                contentAlignment = Alignment.Center,
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(13.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Text(
-                                    "AppleGlass AGSL",
-                                    color = GlassTheme.colors.textPrimary,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                pixelDiffTargets.forEach { target ->
+                                    val enabled = glassOn.value
+                                    Box(
+                                        modifier = Modifier
+                                            .size(target.width, target.height)
+                                            .then(
+                                                if (enabled) {
+                                                    Modifier.glassSurface(
+                                                        surface = target.surface,
+                                                        shape = target.shape,
+                                                        elevationShadow = false,
+                                                        effectsTierOverride = GlassEffectsTier.Auto,
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .onGloballyPositioned { coords ->
+                                                boundsMap[target.key] = coords.boundsInRoot()
+                                            },
+                                    )
+                                }
                             }
                         }
                     },
                 )
             }
         }
-        pumpAndIdle()
-        composeRule.onRoot().captureToImage()
-        pumpAndIdle(300L)
-        assertAppleGlassActive(before)
+
+        composeRule.runOnIdle { glassOn.value = false }
+        pumpAndIdle(1000L)
+        val baseImg = composeRule.onRoot().captureToImage()
+        val baseBounds = HashMap(boundsMap)
+
+        composeRule.runOnIdle { glassOn.value = true }
+        pumpAndIdle(1400L)
+
+        var lastFailure: String? = null
+        for (attempt in 1..3) {
+            val glassImg = composeRule.onRoot().captureToImage()
+            val glassBounds = HashMap(boundsMap)
+            val baseBmp = baseImg.asArgb8888()
+            val glassBmp = glassImg.asArgb8888()
+            try {
+                evaluatePixelDiff(baseBmp, glassBmp, baseBounds, glassBounds, darkTheme)
+                Log.i(TAG, "Pixel-diff gate PASSED for darkTheme=$darkTheme on attempt=$attempt")
+                return
+            } catch (e: AssertionError) {
+                lastFailure = e.message
+                Log.w(TAG, "Pixel-diff gate attempt=$attempt failed (dark=$darkTheme): ${e.message}")
+                pumpAndIdle(500L)
+            }
+        }
+        throw AssertionError("AppleGlass pixel-diff gate failed for darkTheme=$darkTheme: $lastFailure")
+    }
+
+    private fun ImageBitmap.asArgb8888(): Bitmap {
+        val raw = asAndroidBitmap()
+        return if (raw.config == Bitmap.Config.HARDWARE) {
+            raw.copy(Bitmap.Config.ARGB_8888, false) ?: raw
+        } else {
+            raw
+        }
+    }
+
+    private fun evaluatePixelDiff(
+        baseBmp: Bitmap,
+        glassBmp: Bitmap,
+        baseBounds: Map<String, Rect>,
+        glassBounds: Map<String, Rect>,
+        darkTheme: Boolean,
+    ) {
+        assertEquals("Bitmap dimensions changed between captures", baseBmp.width, glassBmp.width)
+        assertEquals("Bitmap dimensions changed between captures", baseBmp.height, glassBmp.height)
+        val allRects = mutableListOf<Rect>()
+
+        for (target in pixelDiffTargets) {
+            val r0 = baseBounds[target.key]
+            val r1 = glassBounds[target.key]
+            assertTrue("Missing bounds for ${target.key}: base=$r0 glass=$r1", r0 != null && r1 != null)
+            r0!!
+            r1!!
+            assertTrue(
+                "Layout shifted for ${target.key}: base=$r0 glass=$r1",
+                abs(r0.left - r1.left) < 1.5f && abs(r0.top - r1.top) < 1.5f &&
+                    abs(r0.right - r1.right) < 1.5f && abs(r0.bottom - r1.bottom) < 1.5f,
+            )
+            allRects.add(r1)
+
+            val inset = minOf(r1.width, r1.height) * 0.22f
+            val left = maxOf(0, (r1.left + inset).roundToInt()).coerceAtMost(baseBmp.width - 1)
+            val right = maxOf(left + 1, (r1.right - inset).roundToInt()).coerceAtMost(baseBmp.width)
+            val top = maxOf(0, (r1.top + inset).roundToInt()).coerceAtMost(baseBmp.height - 1)
+            val bottom = maxOf(top + 1, (r1.bottom - inset).roundToInt()).coerceAtMost(baseBmp.height)
+            assertTrue("Interior sample rect degenerate for ${target.key}: [$left,$top,$right,$bottom]", right - left >= 6 && bottom - top >= 6)
+
+            var count = 0L
+            var sumAbsDiff = 0.0
+            var changedCount = 0L
+            var sumLum = 0.0
+            var y = top
+            while (y < bottom) {
+                var x = left
+                while (x < right) {
+                    val c0 = baseBmp.getPixel(x, y)
+                    val c1 = glassBmp.getPixel(x, y)
+                    val dr = abs(((c1 shr 16) and 0xFF) - ((c0 shr 16) and 0xFF))
+                    val dg = abs(((c1 shr 8) and 0xFF) - ((c0 shr 8) and 0xFF))
+                    val db = abs((c1 and 0xFF) - (c0 and 0xFF))
+                    val meanCh = (dr + dg + db) / 3.0
+                    sumAbsDiff += meanCh
+                    if (maxOf(dr, dg, db) >= 10) changedCount++
+                    sumLum += 0.2126 * ((c1 shr 16) and 0xFF) + 0.7152 * ((c1 shr 8) and 0xFF) + 0.0722 * (c1 and 0xFF)
+                    count++
+                    x += 2
+                }
+                y += 2
+            }
+            val meanAbsDiff = sumAbsDiff / count
+            val changedFrac = changedCount.toDouble() / count
+            val meanLum = sumLum / count
+            Log.i(
+                TAG,
+                "PIXEL_DIFF target=${target.key} dark=$darkTheme meanAbsDiff=%.3f changedFrac=%.3f meanLum=%.1f".format(
+                    meanAbsDiff, changedFrac, meanLum,
+                ),
+            )
+            assertTrue(
+                ("Glass interior for ${target.key} (dark=$darkTheme) is TRANSPARENT/unchanged: " +
+                    "meanAbsDiff=%.3f (expected > 4.0), changedFrac=%.3f (expected > 0.35). " +
+                    "frameDebug=${AppleGlassDiagnostics.lastFrameDebugInfo} lastError=${AppleGlassDiagnostics.lastErrorMessage}").format(
+                    meanAbsDiff, changedFrac,
+                ),
+                meanAbsDiff > 4.0 && changedFrac > 0.35,
+            )
+            assertTrue(
+                "Glass interior mean luminance abnormal for ${target.key}: meanLum=$meanLum",
+                meanLum in 10.0..247.0,
+            )
+        }
+
+        // Exterior pixels (>= margin away from every glass rect) must remain unchanged.
+        val marginPx = 12f * (baseBmp.width / 360f).coerceAtLeast(1f)
+        var extCount = 0L
+        var extSumDiff = 0.0
+        var y = 0
+        while (y < baseBmp.height) {
+            var x = 0
+            while (x < baseBmp.width) {
+                val outsideAll = allRects.all { r ->
+                    x < r.left - marginPx || x > r.right + marginPx || y < r.top - marginPx || y > r.bottom + marginPx
+                }
+                if (outsideAll) {
+                    val c0 = baseBmp.getPixel(x, y)
+                    val c1 = glassBmp.getPixel(x, y)
+                    val dr = abs(((c1 shr 16) and 0xFF) - ((c0 shr 16) and 0xFF))
+                    val dg = abs(((c1 shr 8) and 0xFF) - ((c0 shr 8) and 0xFF))
+                    val db = abs((c1 and 0xFF) - (c0 and 0xFF))
+                    extSumDiff += (dr + dg + db) / 3.0
+                    extCount++
+                }
+                x += 6
+            }
+            y += 6
+        }
+        val extMean = if (extCount > 0) extSumDiff / extCount else 0.0
+        Log.i(TAG, "PIXEL_DIFF exterior dark=$darkTheme meanAbsDiff=%.4f samples=$extCount".format(extMean))
+        assertTrue("Glass polluted exterior wallpaper (meanAbsDiff=$extMean)", extMean < 1.5)
     }
 
     @Test
@@ -198,22 +405,14 @@ class AppleGlassInstrumentedTest {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp, vertical = 48.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
+                                .padding(horizontal = 16.dp, vertical = 56.dp),
+                            verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text(
-                                "AppleGlass Transparency (Menu veil curve)",
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .background(Color(0xCC10131A), RoundedCornerShape(12.dp))
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
+                            SpecimenLabel("AppleGlass Transparency (Menu veil curve)")
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 transparencies.forEach { t ->
@@ -227,15 +426,7 @@ class AppleGlassInstrumentedTest {
                                             transparency = t,
                                             isDark = false,
                                         )
-                                        Text(
-                                            "t=%.2f\nveil=%.2f".format(t, veil),
-                                            color = Color.White,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier
-                                                .background(Color(0xDD10131A), RoundedCornerShape(8.dp))
-                                                .padding(6.dp),
-                                        )
+                                        SpecimenLabel("t=%.2f\nveil=%.2f".format(t, veil))
                                         GlassTheme(
                                             themeMode = ThemeMode.Light,
                                             effectsTier = GlassEffectsTier.Auto,
@@ -244,7 +435,7 @@ class AppleGlassInstrumentedTest {
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(width = 108.dp, height = 240.dp)
+                                                    .size(width = 106.dp, height = 230.dp)
                                                     .glassSurface(
                                                         surface = SurfaceKind.Menu,
                                                         shape = RoundedCornerShape(26.dp),
@@ -256,16 +447,8 @@ class AppleGlassInstrumentedTest {
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "0.00 = tinted/opaque   ·   1.00 = ultra clear",
-                                color = Color(0xFF10131A),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .background(Color(0xEEFFFFFF), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
+                            Spacer(Modifier.height(6.dp))
+                            SpecimenLabel("0.00 = tinted   ·   1.00 = ultra clear")
                         }
                     },
                 )
@@ -287,8 +470,8 @@ class AppleGlassInstrumentedTest {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 20.dp, vertical = 48.dp),
-                            verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
+                                .padding(horizontal = 24.dp, vertical = 56.dp),
+                            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.Start,
                         ) {
                             SpecimenLabel("Droplet contour specimens")
@@ -301,11 +484,8 @@ class AppleGlassInstrumentedTest {
                                             shape = CircleShape,
                                             effectsTierOverride = GlassEffectsTier.Auto,
                                         ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text("1:1", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = GlassTheme.colors.textPrimary)
-                                }
-                                Spacer(Modifier.width(12.dp))
+                                )
+                                Spacer(Modifier.width(14.dp))
                                 SpecimenLabel("Circle 64×64")
                             }
                             listOf(
@@ -323,13 +503,13 @@ class AppleGlassInstrumentedTest {
                                                 effectsTierOverride = GlassEffectsTier.Auto,
                                             ),
                                     )
-                                    Spacer(Modifier.width(10.dp))
+                                    Spacer(Modifier.width(12.dp))
                                     SpecimenLabel(label)
                                 }
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(width = 240.dp, height = 64.dp)
+                                    .size(width = 236.dp, height = 56.dp)
                                     .glassSurface(
                                         surface = SurfaceKind.Capsule,
                                         effectsTierOverride = GlassEffectsTier.Auto,
@@ -352,7 +532,7 @@ class AppleGlassInstrumentedTest {
     }
 
     private fun assertHealthyAndExport(before: Baseline, fileName: String) {
-        pumpAndIdle(1200L)
+        pumpAndIdle(1500L)
         val image = composeRule.onRoot().captureToImage()
         pumpAndIdle(200L)
         assertAppleGlassActive(before)
@@ -429,19 +609,11 @@ class AppleGlassInstrumentedTest {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 22.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 26.dp, vertical = 52.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.Start,
         ) {
-            Text(
-                title,
-                color = GlassTheme.colors.textPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .background(GlassTheme.colors.surfaceElevated.copy(alpha = 0.88f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            SpecimenLabel(title)
             Box(
                 modifier = Modifier
                     .size(width = 268.dp, height = 58.dp)
@@ -457,35 +629,35 @@ class AppleGlassInstrumentedTest {
             }
             Column(
                 modifier = Modifier
-                    .size(width = 300.dp, height = 172.dp)
+                    .size(width = 300.dp, height = 168.dp)
                     .glassSurface(surface = SurfaceKind.Panel, effectsTierOverride = GlassEffectsTier.Auto)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
             ) {
                 Text("AppleGlass Panel", color = GlassTheme.colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("Spherical lens refraction · 8dp blur mix", color = GlassTheme.colors.textSecondary, fontSize = 13.sp)
-                Text("VibrantMatrix + rim highlights", color = GlassTheme.colors.textSecondary, fontSize = 13.sp)
+                Text("Spherical lens refraction · 5.5dp blur", color = GlassTheme.colors.textSecondary, fontSize = 13.sp)
+                Text("Narrow specular rim highlights", color = GlassTheme.colors.textSecondary, fontSize = 13.sp)
             }
             Column(
                 modifier = Modifier
-                    .size(width = 236.dp, height = 136.dp)
+                    .size(width = 236.dp, height = 132.dp)
                     .glassSurface(surface = SurfaceKind.Menu, effectsTierOverride = GlassEffectsTier.Auto)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
             ) {
-                Text("Menu Item A", color = GlassTheme.colors.textPrimary, fontSize = 15.sp)
-                Text("Menu Item B", color = GlassTheme.colors.textPrimary, fontSize = 15.sp)
-                Text("Menu Item C", color = GlassTheme.colors.textPrimary, fontSize = 15.sp)
+                Text("Menu Item A", color = GlassTheme.colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Menu Item B", color = GlassTheme.colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Menu Item C", color = GlassTheme.colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
+                        .size(60.dp)
                         .glassSurface(surface = SurfaceKind.Thumb, effectsTierOverride = GlassEffectsTier.Auto),
                 )
                 Box(
                     modifier = Modifier
-                        .size(width = 160.dp, height = 44.dp)
+                        .size(width = 164.dp, height = 44.dp)
                         .glassSurface(surface = SurfaceKind.Toast, effectsTierOverride = GlassEffectsTier.Auto),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -499,89 +671,113 @@ class AppleGlassInstrumentedTest {
     private fun SpecimenLabel(text: String) {
         Text(
             text,
-            color = Color.White,
-            fontSize = 14.sp,
+            color = Color(0xFFF8FAFC),
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
-                .background(Color(0xDD10131A), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .background(Color(0xCC172033), RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
 
+    /**
+     * Soft blue-purple-pink gradient with subtle tiles, warm pastel accents, crisp white/yellow
+     * diagonal stripes and fine grid lines — pretty AND rich in structure so lens refraction and
+     * blur are visually obvious without fluorescent circles obscuring labels.
+     */
     @Composable
     private fun SpecimenBackdrop(
         darkTheme: Boolean = false,
         highContrastGrid: Boolean = false,
         modifier: Modifier = Modifier,
     ) {
-        val accentColors = if (darkTheme) {
-            listOf(Color(0xFF0D1B2A), Color(0xFF1B263B), Color(0xFF3A0CA3), Color(0xFF7209B7))
+        val gradientColors = if (darkTheme) {
+            listOf(Color(0xFF1B2A4A), Color(0xFF3A2E6E), Color(0xFF5C2E6E), Color(0xFF233B5C))
         } else {
-            listOf(Color(0xFFFF5C8A), Color(0xFFFFC300), Color(0xFF00C2A8), Color(0xFF3A86FF), Color(0xFF9B5DE5))
+            listOf(Color(0xFF4E8FE8), Color(0xFF7A6CF0), Color(0xFFB06DE6), Color(0xFFEE93B4))
         }
-        val tiles = listOf(
-            Color(0xFFFF3B30),
-            Color(0xFFFFCC00),
-            Color(0xFF34C759),
-            Color(0xFF00C7FF),
-            Color(0xFF5856D6),
-            Color(0xFFFF2D55),
-            Color(0xFFFFFFFF),
-            Color(0xFF111111),
-        )
+        val stripeA = Color.White.copy(alpha = if (darkTheme) 0.34f else 0.56f)
+        val stripeB = Color(0xFFFFD166).copy(alpha = if (darkTheme) 0.32f else 0.62f)
+        val tileA = Color.White.copy(alpha = if (darkTheme) 0.07f else 0.13f)
+        val tileB = Color(0xFF38BDF8).copy(alpha = if (darkTheme) 0.09f else 0.14f)
+        val gridColor = Color(if (darkTheme) 0x2BFFFFFF else 0x26101828)
+
         Canvas(modifier = modifier.fillMaxSize()) {
             drawRect(
                 brush = Brush.linearGradient(
-                    colors = accentColors,
+                    colors = gradientColors,
                     start = Offset.Zero,
                     end = Offset(size.width, size.height),
                 ),
             )
-            val cell = (if (highContrastGrid) 32.dp else 26.dp).toPx()
+            // Soft pastel blobs near corners/edges for lens refraction depth cues.
+            drawCircle(
+                color = Color(0x33FFD166),
+                radius = size.width * 0.24f,
+                center = Offset(size.width * 0.16f, size.height * 0.16f),
+            )
+            drawCircle(
+                color = Color(0x332DD4BF),
+                radius = size.width * 0.22f,
+                center = Offset(size.width * 0.86f, size.height * 0.78f),
+            )
+            drawCircle(
+                color = Color(0x2BFFFFFF),
+                radius = size.width * 0.18f,
+                center = Offset(size.width * 0.82f, size.height * 0.30f),
+            )
+
+            // Medium-scale subtle checker tiles.
+            val cell = (if (highContrastGrid) 22.dp else 26.dp).toPx()
             var row = 0
             var y = 0f
             while (y < size.height) {
                 var col = 0
                 var x = 0f
                 while (x < size.width) {
-                    val color = if (highContrastGrid) {
-                        tiles[(row * 5 + col * 3) % tiles.size]
-                    } else {
-                        accentColors[(row + col) % accentColors.size]
+                    if ((row + col) % 2 == 0) {
+                        drawRect(
+                            color = if ((row + col) % 4 == 0) tileA else tileB,
+                            topLeft = Offset(x, y),
+                            size = Size(cell, cell),
+                        )
                     }
-                    drawRect(
-                        color = color.copy(alpha = if (highContrastGrid) 0.95f else 0.42f),
-                        topLeft = Offset(x + 2f, y + 2f),
-                        size = Size(cell - 4f, cell - 4f),
-                    )
                     col++
                     x += cell
                 }
                 row++
                 y += cell
             }
-            // Crisp high-contrast stripes/circles behind glass so lens bending is unmistakable.
-            val stripeWidth = 5.dp.toPx()
-            var sx = 0f
-            while (sx < size.width) {
+
+            // Crisp diagonal white/yellow stripes (high contrast edges for blur/refraction).
+            val stripeSpacing = (if (highContrastGrid) 26.dp else 34.dp).toPx()
+            val stripeWidth = 2.6.dp.toPx()
+            var sx = -size.height * 0.35f
+            var stripeIdx = 0
+            while (sx < size.width + size.height * 0.35f) {
                 drawLine(
-                    color = if (darkTheme) Color(0xAA00F5FF) else Color(0xCC101828),
+                    color = if (stripeIdx % 3 == 0) stripeB else stripeA,
                     start = Offset(sx, 0f),
-                    end = Offset(sx + size.height * 0.25f, size.height),
+                    end = Offset(sx + size.height * 0.35f, size.height),
                     strokeWidth = stripeWidth,
                 )
-                sx += 36.dp.toPx()
+                sx += stripeSpacing
+                stripeIdx++
             }
-            drawCircle(
-                color = Color(0xFFFF007F),
-                radius = size.width * 0.16f,
-                center = Offset(size.width * 0.28f, size.height * 0.34f),
-            )
-            drawCircle(
-                color = Color(0xFF00E676),
-                radius = size.width * 0.14f,
-                center = Offset(size.width * 0.76f, size.height * 0.66f),
-            )
+
+            // Fine orthogonal hairline grid lines — softened visibly by glass blur.
+            val gridPx = (if (highContrastGrid) 20.dp else 26.dp).toPx()
+            val gridStroke = 0.9.dp.toPx()
+            var gx = 0f
+            while (gx <= size.width) {
+                drawLine(color = gridColor, start = Offset(gx, 0f), end = Offset(gx, size.height), strokeWidth = gridStroke)
+                gx += gridPx
+            }
+            var gy = 0f
+            while (gy <= size.height) {
+                drawLine(color = gridColor, start = Offset(0f, gy), end = Offset(size.width, gy), strokeWidth = gridStroke)
+                gy += gridPx
+            }
         }
     }
 

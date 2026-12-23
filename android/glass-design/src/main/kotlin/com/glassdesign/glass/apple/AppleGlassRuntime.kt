@@ -18,7 +18,10 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -35,9 +38,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.glassdesign.glass.CrystalLayerBackdrop
 import com.glassdesign.glass.CachedCrystalOutline
-import com.glassdesign.glass.arcCircleUniforms
-import com.glassdesign.glass.arcEndpointUniforms
-import com.glassdesign.glass.computeGlassDropletGeometry
+import com.glassdesign.glass.computeAppleGlassFieldSpec
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -80,6 +81,11 @@ internal object AppleGlassDiagnostics {
     val renderedWithAppleGlassCount: Long
         get() = renderedSurfaces.get()
 
+    /** Latest draw-pass geometry snapshot (px) for diagnosing invisible/zero-coverage layers. */
+    @Volatile
+    var lastFrameDebugInfo: String? = null
+        private set
+
     val renderedWithAppleGlass: Boolean
         get() = renderedSurfaces.get() > 0L
 
@@ -103,8 +109,9 @@ internal object AppleGlassDiagnostics {
         totalFallbackReason = reason
     }
 
-    internal fun markAppleGlassRendered() {
+    internal fun markAppleGlassRendered(debugInfo: String? = null) {
         renderedSurfaces.incrementAndGet()
+        if (debugInfo != null) lastFrameDebugInfo = debugInfo
     }
 }
 
@@ -120,7 +127,7 @@ internal object AppleGlassOpticalTuning {
     const val highlightHaloDp: Float = 4.0f
     const val rimWidthDp: Float = 1.6f
     const val rimScale: Float = 0.7f
-    const val highlightScale: Float = 0.38f
+    const val highlightScale: Float = 0.42f
     const val sideDarkenDepthDp: Float = 2.5f
     const val colorBias: Float = -0.22f
 }
@@ -158,36 +165,22 @@ uniform float4 uDropletEnds0;
 uniform float4 uDropletEnds1;
 uniform float4 uDropletEnds2;
 uniform float4 uDropletEnds3;
-uniform float2 nativeAtlasRadii;
-uniform float3 nativeAtlasBlurParameters;
-uniform float4 nativeAtlasLensParameters;
-uniform float3 nativeAtlasFillWeights;
-uniform float nativeAtlasOuterOpacity;
 
 uniform float materialOpacity;
 uniform float4 face;
 uniform float4 faceFill;
 uniform float luminanceRollOff;
 
+uniform float4 nativeAtlasLensParameters;
 uniform float nativeRimScale;
 uniform float nativeHighlightScale;
-uniform float nativeRingScale;
 uniform float nativeColorBias;
-uniform float nativeEdgeAlpha;
-uniform float2 nativeTopHighlight;
-
-uniform float4 nativeVibrantRow0;
-uniform float4 nativeVibrantRow1;
-uniform float4 nativeVibrantRow2;
-uniform float4 nativeVibrantRow3;
-uniform float4 nativeVibrantBias;
-uniform float2 nativeVibrantClamp;
 
 float2 nativeGlassSafeNormal(float2 v) {
     return v / max(length(v), 0.000001);
 }
 
-// Exact rounded-rectangle SDF in component-local [0, size] coordinates for panel/menu/sheet/chrome.
+// Exact rounded-rectangle SDF in component-local [0, size] px for panel/menu/sheet/chrome.
 float3 nativeGlassRoundedBoxField(float2 localPoint) {
     float2 halfExtent = size * 0.5;
     float r = clamp(cornerRadius, 0.0, min(halfExtent.x, halfExtent.y));
@@ -202,7 +195,6 @@ float3 nativeGlassRoundedBoxField(float2 localPoint) {
 }
 
 // Exact distance to one bounded circular arc segment: (signedDist, outwardNx, outwardNy, dist).
-// circle = (cx, cy, r, cosHalfSweep), se = (startX, startY, endX, endY) from Kotlin droplet geometry.
 float4 nativeGlassDropletArc(float2 p, float4 circle, float4 se) {
     float r = max(circle.z, 0.0001);
     float2 u0 = (se.xy - circle.xy) / r;
@@ -242,109 +234,38 @@ float3 glassField(float2 p) {
     return nativeGlassRoundedBoxField(p);
 }
 
-// LOD is the effective blur radius expressed in dp; nativeGlassSample mixes sharp and blurred taps.
-float nativeGlassLod(float radiusPx) {
-    return max(radiusPx / max(pointScale, 0.00001), 0.0);
-}
-
-float4 nativeAtlasStraight(float2 coord) {
-    float4 s = float4(content.eval(coord));
-    return float4(s.rgb / max(s.a, 0.000001), 1.0);
-}
-
-float4 nativeAtlasSample(float2 coordinate, float lod) {
-    float4 sharp = nativeAtlasStraight(coordinate);
-    float w = smoothstep(0.5, 7.0, clamp(lod, 0.0, 10.0));
-    if (w <= 0.001) return sharp;
-    float radius = clamp(lod, 0.0, 10.0) * pointScale * 0.85;
-    float3 blurred = sharp.rgb * 2.0;
-    for (int i = 0; i < 8; ++i) {
-        float a = float(i) * 0.7853981633974483 + 0.39269908169872414;
-        float2 dir = float2(cos(a), sin(a));
-        blurred += nativeAtlasStraight(coordinate + dir * (radius * 0.5)).rgb;
-        blurred += nativeAtlasStraight(coordinate + dir * radius).rgb;
-    }
-    blurred /= 18.0;
-    return float4(mix(sharp.rgb, blurred, w), 1.0);
-}
-
 float nativeGlassDisplacement(float signedDistance, float inverseHeight, float signedAmount) {
     float u = clamp(-signedDistance * inverseHeight, 0.0, 1.0);
     return signedAmount * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));
 }
 
-float nativeGlassRefractionWeight(float signedDistance, float threshold0, float threshold1, float opacity) {
-    float width = threshold1 - threshold0;
-    float progress = width != 0.0 ? clamp((signedDistance - threshold0) / width, 0.0, 1.0)
-        : step(threshold1, signedDistance);
-    return opacity * progress;
+// Straight-line 10 child-shader eval call sites total (no loops around content.eval).
+// Huge nested-loop shaders (69+ inlined evals) compile in SkSL frontend but fail GPU program
+// build on Android 14 emulator SwiftShader/Vulkan, causing silent fully transparent draws.
+float3 nativeGlassTap(float2 coord) {
+    float4 s = float4(content.eval(coord));
+    return s.rgb / max(s.a, 0.001);
 }
 
-float3 nativeAtlasFlush(float3 color) {
-    return float3(abs(color.r) < 0.000001 ? 0.0 : color.r,
-        abs(color.g) < 0.000001 ? 0.0 : color.g, abs(color.b) < 0.000001 ? 0.0 : color.b);
-}
-
-float nativeAtlasBlurOpacity(float distance) {
-    float d = distance / max(pointScale, 0.00001);
-    return d < -1.0 ? mix(nativeAtlasBlurParameters.y, nativeAtlasBlurParameters.z,
-        clamp((d - nativeAtlasBlurParameters.x) / max(-1.0 - nativeAtlasBlurParameters.x, 0.00001), 0.0, 1.0))
-        : (d < 0.0 ? mix(nativeAtlasBlurParameters.z, 0.5, d + 1.0) : 1.0);
-}
-
-float3 nativeAtlasRayAddress(float2 coordinate, float3 field, bool outer) {
-    float inverseHeight = outer ? nativeAtlasLensParameters.z : nativeAtlasLensParameters.x;
-    float amount = outer ? nativeAtlasLensParameters.w : nativeAtlasLensParameters.y;
-    float displacement = nativeGlassDisplacement(field.x, inverseHeight, amount);
-    float lod = nativeGlassLod(nativeAtlasRadii.x * nativeAtlasBlurOpacity(field.x + displacement));
-    return float3(coordinate + field.yz * displacement, lod);
-}
-
-float4 nativeAtlasFiltered(float2 coordinate, float3 field) {
-    bool hasFill = nativeAtlasRadii.y > 0.0 &&
-        (nativeAtlasFillWeights.x > 0.0 || nativeAtlasFillWeights.y > 0.0 || nativeAtlasFillWeights.z > 0.0);
-    float outerOpacity = nativeAtlasOuterOpacity > 0.0
-        ? nativeGlassRefractionWeight(field.x, -pointScale, 0.0, nativeAtlasOuterOpacity) : 0.0;
-    float fillLod = hasFill ? nativeGlassLod(nativeAtlasRadii.y) : 0.0;
-    float4 inner = float4(0.0), outer = float4(0.0), fillPair = float4(0.0);
-    for (int ray = 0; ray < 4; ++ray) {
-        float3 address;
-        if (ray == 0) {
-            address = nativeAtlasRayAddress(coordinate, field, false);
-        } else if (ray == 3) {
-            if (outerOpacity <= 0.0) break;
-            address = nativeAtlasRayAddress(coordinate, field, true);
-        } else {
-            if (!hasFill) continue;
-            float offset = fillLod * pointScale * 0.25;
-            address = float3(ray == 1 ? coordinate - offset : coordinate + offset, fillLod);
-        }
-        float4 sampleValue = nativeAtlasSample(address.xy, address.z);
-        if (ray == 0) inner = sampleValue;
-        else if (ray == 1) fillPair = sampleValue;
-        else if (ray == 2) fillPair = (fillPair + sampleValue) * 0.5;
-        else outer = sampleValue;
-    }
-    float3 color = nativeAtlasFlush(inner.rgb);
-    if (hasFill) {
-        float3 fill = nativeAtlasFlush(fillPair.rgb);
-        color = nativeAtlasFillWeights.x * min(color, fill) + nativeAtlasFillWeights.y * max(color, fill)
-            + (1.0 - nativeAtlasFillWeights.x - nativeAtlasFillWeights.y) * color;
-        color = mix(color, fill, nativeAtlasFillWeights.z);
-    }
-    float4 result = float4(color, 1.0);
-    if (outerOpacity > 0.0) {
-        outer.rgb = nativeAtlasFlush(outer.rgb);
-        result = mix(result, outer, outerOpacity);
-    }
-    return result;
+float3 nativeGlassBlur9(float2 coord, float r) {
+    float3 sum = nativeGlassTap(coord) * 0.20;
+    sum += nativeGlassTap(coord + float2(r, r)) * 0.08;
+    sum += nativeGlassTap(coord + float2(-r, r)) * 0.08;
+    sum += nativeGlassTap(coord + float2(r, -r)) * 0.08;
+    sum += nativeGlassTap(coord + float2(-r, -r)) * 0.08;
+    float a = r * 1.4;
+    sum += nativeGlassTap(coord + float2(a, 0.0)) * 0.12;
+    sum += nativeGlassTap(coord + float2(-a, 0.0)) * 0.12;
+    sum += nativeGlassTap(coord + float2(0.0, a)) * 0.12;
+    sum += nativeGlassTap(coord + float2(0.0, -a)) * 0.12;
+    return sum;
 }
 
 float materialLum(float3 color) { return dot(color, float3(0.2126, 0.7152, 0.0722)); }
 
-float4 endpointNavigationMaterialFaceRaw(float4 sampled) {
+float3 appleGlassFaceColor(float3 sampled) {
     if (materialOpacity <= 0.0) return sampled;
-    float3 color = sampled.rgb;
+    float3 color = sampled;
     if (face.w > 0.5) {
         float luminance = materialLum(color);
         if (luminanceRollOff > 0.0) {
@@ -355,49 +276,19 @@ float4 endpointNavigationMaterialFaceRaw(float4 sampled) {
         color = (luminance * (face.z - face.y) + face.y) + (color - luminance) * face.x;
         color = mix(color, faceFill.rgb, faceFill.a);
     }
-    return float4(color, sampled.a);
+    return mix(sampled, color, materialOpacity);
 }
 
-float4 nativeCompletionFaceForAppearance(float4 sampled) {
-    float4 result = sampled;
-    if (materialOpacity > 0.0) result = mix(result, endpointNavigationMaterialFaceRaw(result), materialOpacity);
-    return result;
-}
-
-float nativeGaussianTail(float value) {
-    float x = clamp(value, -2.0, 2.0);
-    float q = x * x;
-    return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;
+float nativeGlassShapeCoverage(float3 field) {
+    float aa = max(abs(field.y) + abs(field.z), 0.0001);
+    return clamp(0.5 - field.x / aa, 0.0, 1.0);
 }
 
 float nativeHighlightAngular(float alignment, float threshold) {
     return smoothstep(threshold, 1.0, alignment);
 }
 
-float nativeGlassShapeCoverage(float3 field, float shapeAlpha) {
-    float aa = max(abs(field.y) + abs(field.z), 0.0001);
-    return clamp(0.5 - field.x / aa, 0.0, 1.0) * shapeAlpha;
-}
-
-// Smooth self-color thickness darkening that fades to exact 0 within 2.5dp of the droplet edge.
-float nativeGlassSideDarken(float3 field, float scalePx, float bandDp) {
-    float depth = -field.x;
-    float band = bandDp * scalePx;
-    if (depth < 0.0 || depth >= band) return 0.0;
-    float u = depth / max(band, 0.0001);
-    float profile = (1.0 - u) * (1.0 - u);
-    float outerAa = clamp(depth / max(scalePx * 0.5, 0.25), 0.0, 1.0);
-    return profile * mix(0.6, 1.0, outerAa);
-}
-
-float nativeGlassRingCoverage(float shiftedDistance, float coverage, float density, float clear) {
-    float a = shiftedDistance / (5.0 * density) * 0.7071067811865476;
-    float b = (shiftedDistance + 4.0 * density) / (5.0 * density) * 0.7071067811865476;
-    return clamp(nativeGaussianTail(a) - nativeGaussianTail(b), 0.0, 1.0)
-        * (0.10 * nativeRingScale) * (1.0 - clear) * coverage;
-}
-
-// Narrow squared-decay band reaching exact 0 at `width` (with ~0.6px outer AA ramp).
+// Smooth squared-decay band reaching exact 0 at `width`.
 float nativeGlassNarrowBand(float depth, float width, float scalePx) {
     if (depth < -scalePx || depth > width + scalePx) return 0.0;
     float u = clamp(depth / max(width, 0.0001), 0.0, 1.0);
@@ -406,27 +297,34 @@ float nativeGlassNarrowBand(float depth, float width, float scalePx) {
     return decay * outerAa;
 }
 
-float nativeGlassRimLine(float signedDistance, float2 gradient, float scalePx, float rimWidthDp) {
+float nativeGlassSideDarken(float3 field, float scalePx) {
+    float depth = -field.x;
+    float band = 2.5 * scalePx;
+    if (depth < 0.0 || depth >= band) return 0.0;
+    float u = depth / max(band, 0.0001);
+    float profile = (1.0 - u) * (1.0 - u);
+    float outerAa = clamp(depth / max(scalePx * 0.5, 0.25), 0.0, 1.0);
+    return profile * mix(0.6, 1.0, outerAa);
+}
+
+float nativeGlassRimLine(float signedDistance, float2 gradient, float scalePx) {
     float depth = -signedDistance;
-    float width = rimWidthDp * scalePx;
+    float width = 1.6 * scalePx;
     if (depth < -scalePx || depth > width + scalePx) return 0.0;
     float profile = nativeGlassNarrowBand(depth, width, scalePx);
     float2 normal = nativeGlassSafeNormal(gradient);
-    float verticalAlign = abs(normal.y);
-    float angular = smoothstep(0.35, 0.85, verticalAlign);
+    float angular = smoothstep(0.35, 0.85, abs(normal.y));
     return profile * angular;
 }
 
-float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
-    float scalePx, float angle, float curvature, float bandDp, float haloDp) {
+float nativeAppleHighlightCoverage(float signedDistance, float2 gradient, float scalePx) {
     float depth = -signedDistance;
-    if (depth < -scalePx || depth > haloDp * scalePx + scalePx) return 0.0;
+    if (depth < -scalePx || depth > 5.0 * scalePx) return 0.0;
     float2 normal = nativeGlassSafeNormal(gradient);
-    float alignment = dot(normal, float2(sin(angle), -cos(angle)));
-    // Narrow specular band (~2dp) decoupled from the 12.5dp refraction lens band.
-    float narrow = nativeGlassNarrowBand(depth, bandDp * scalePx, scalePx);
-    // Low-weight soft halo strictly within 4dp (never a 12dp white band).
-    float halo = nativeGlassNarrowBand(depth, haloDp * scalePx, scalePx);
+    // angle = 0 -> light from top (0, -1); both top key and bottom fill get narrow specular.
+    float alignment = dot(normal, float2(0.0, -1.0));
+    float narrow = nativeGlassNarrowBand(depth, 2.0 * scalePx, scalePx);
+    float halo = nativeGlassNarrowBand(depth, 4.0 * scalePx, scalePx);
     float spread = cos(1.3962634015954636);
     float haloSpread = cos(1.3962634015954636 * 0.75);
     float key = narrow * nativeHighlightAngular(alignment, spread);
@@ -436,96 +334,37 @@ float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
     return clamp(key + fill + 0.10 * (haloKey + haloFill), 0.0, 1.25 * nativeHighlightScale);
 }
 
-float4 nativeGlassBackgroundCompletion(float4 coveredFace, float3 original, float3 originalFace,
-    float keyFill, float faceOpacity, float colorBias) {
-    float weight = clamp(keyFill, 0.0, 1.0);
-    if (weight <= 0.000001) return coveredFace;
-    float alpha = coveredFace.a;
-    float3 color = coveredFace.rgb;
-    if (alpha < 1.0) {
-        float3 corrected = colorBias < 0.0 ? min(originalFace, original) : max(originalFace, original);
-        float3 completion = mix(original, corrected, faceOpacity * weight);
-        color += (1.0 - alpha) * completion;
-    }
-    // Pure scalar multiply on own RGB preserves hue (no black/hue-shifted line).
-    color *= clamp(1.0 + colorBias * weight, 0.0, 1.0);
-    float extendedAlpha = alpha + (1.0 - alpha) * weight;
-    if (alpha < 1.0) color -= (1.0 - extendedAlpha) * original;
-    return float4(color, extendedAlpha);
-}
-
-float4 nativeVibrantColorMatrix(float4 mask, float4 sampledBackdrop) {
-    float4 inputColor = float4(sampledBackdrop.rgb / max(sampledBackdrop.a, 0.000001), sampledBackdrop.a);
-    float4 transformed = float4(dot(nativeVibrantRow0, inputColor), dot(nativeVibrantRow1, inputColor),
-        dot(nativeVibrantRow2, inputColor), dot(nativeVibrantRow3, inputColor)) + nativeVibrantBias;
-    float matrixAlpha = clamp(transformed.a, 0.0, 1.0);
-    float4 result = float4(transformed.rgb * matrixAlpha, matrixAlpha) * mask.a;
-    if (nativeVibrantClamp.x > 0.0) {
-        float3 straight = result.rgb / max(result.a, 0.000001);
-        if (nativeVibrantClamp.y > 0.0) {
-            float maximum = max(max(straight.r, straight.g), straight.b);
-            if (maximum > nativeVibrantClamp.x) straight *= nativeVibrantClamp.x / maximum;
-        } else {
-            straight = clamp(straight, float3(-0.75), float3(nativeVibrantClamp.x));
-        }
-        result.rgb = straight * result.a;
-    }
-    return result;
-}
-
-float4 nativeCompletionAppearance(float4 filtered, float3 original,
-    float key, float ring, float highlightMask, float rimLine) {
-    float4 faceResult = nativeCompletionFaceForAppearance(filtered);
-    float4 covered = faceResult;
-    covered.rgb *= 1.0 - ring;
-    covered.a = 1.0;
-    float3 originalFace = key > 0.000001
-        ? nativeCompletionFaceForAppearance(float4(original, 1.0)).rgb
-        : float3(0.0);
-    float4 completed = nativeGlassBackgroundCompletion(covered, original, originalFace, key, 1.0, nativeColorBias);
-    if (highlightMask > 0.0) {
-        float specular = clamp(highlightMask, 0.0, 1.0);
-        float4 actual = float4(completed.rgb, 1.0);
-        float4 light = nativeVibrantColorMatrix(float4(0.0, 0.0, 0.0, specular * 0.75), actual);
-        completed = light + completed * (1.0 - light.a);
-    }
-    if (rimLine > 0.0) {
-        // Fine additive bright rim strictly confined to the outermost ~1.6dp profile.
-        float rc = clamp(rimLine, 0.0, 1.0);
-        float rim = (rc * rc * 0.42 + rc * rc * rc * rc * 0.12) * nativeRimScale;
-        completed.rgb += rim * completed.a;
-    }
-    return completed;
-}
-
 half4 main(float2 coordinate) {
     float2 p = coordinate - contentOffset;
     float3 field = glassField(p);
-    float coverage = nativeGlassShapeCoverage(field, 1.0);
-    if (coverage <= 0.0) return half4(0.0);
+    float coverage = nativeGlassShapeCoverage(field);
+    if (coverage <= 0.0001) return half4(0.0);
 
-    float ring = 0.0;
-    if (field.x >= -36.0 * pointScale && nativeEdgeAlpha > 0.0) {
-        float3 shifted = glassField(p - float2(0.0, 8.0 * pointScale));
-        ring = nativeGlassRingCoverage(shifted.x, 1.0, pointScale, 0.0) * nativeEdgeAlpha;
+    float d = field.x;
+    float2 n = field.yz;
+    float innerDisp = nativeGlassDisplacement(d, nativeAtlasLensParameters.x, nativeAtlasLensParameters.y);
+    float3 baseColor = nativeGlassBlur9(coordinate + n * innerDisp, 5.5 * pointScale);
+
+    // Outer lens sharp refraction blended softly in outermost ~1dp.
+    float outerBand = pointScale;
+    if (-d < outerBand + pointScale) {
+        float outerDisp = nativeGlassDisplacement(d, nativeAtlasLensParameters.z, nativeAtlasLensParameters.w);
+        float outerW = clamp(-d / max(outerBand, 0.0001), 0.0, 1.0) * 0.35;
+        baseColor = mix(baseColor, nativeGlassTap(coordinate + n * outerDisp), outerW);
     }
 
-    float key = field.x >= -2.5 * pointScale - 1.0 && nativeEdgeAlpha > 0.0
-        ? nativeGlassSideDarken(field, pointScale, 2.5) * nativeEdgeAlpha
-        : 0.0;
+    float3 faceColor = appleGlassFaceColor(baseColor);
+    // Hue-preserving thickness darkening (<=2.5dp).
+    faceColor *= clamp(1.0 + nativeColorBias * nativeGlassSideDarken(field, pointScale), 0.0, 1.0);
+    // Narrow 2dp specular + low-weight <=4dp halo (never a 12dp white band).
+    float hl = nativeAppleHighlightCoverage(d, n, pointScale);
+    faceColor = mix(faceColor, float3(1.0), clamp(hl * 0.5, 0.0, 0.42));
+    // Fine additive rim line confined to outer ~1.6dp.
+    faceColor = clamp(faceColor + float3(nativeGlassRimLine(d, n, pointScale) * 0.32 * nativeRimScale), 0.0, 1.0);
 
-    float4 filtered = nativeAtlasFiltered(coordinate, field);
-    float highlightMask = nativeTopHighlight.x > 0.0 && -field.x < 4.0 * pointScale + 1.0
-        ? nativeCasdfHighlightCoverage(field.x, field.yz, pointScale,
-            nativeTopHighlight.y, 0.75, 2.0, 4.0) * nativeTopHighlight.x : 0.0;
-    float rimLine = nativeGlassRimLine(field.x, field.yz, pointScale, 1.6);
-    float4 originalSample = float4(content.eval(coordinate));
-    float3 original = nativeAtlasFlush(originalSample.rgb / max(originalSample.a, 0.000001));
-
-    float4 completed = nativeCompletionAppearance(filtered, original, key, ring, highlightMask, rimLine);
-    float3 straightRgb = clamp(completed.rgb / max(completed.a, 0.000001), 0.0, 1.0);
-    half3 premultiplied = half3(straightRgb) * half(coverage);
-    return half4(premultiplied, half(coverage));
+    float alpha = clamp(coverage, 0.0, 1.0);
+    half3 premul = half3(faceColor) * half(alpha);
+    return half4(premul, half(alpha));
 }
 """
 
@@ -534,10 +373,6 @@ internal class AppleGlassShaderInstance private constructor(
     private val runtimeShader: RuntimeShader,
     val renderEffect: androidx.compose.ui.graphics.RenderEffect,
 ) {
-    private var cachedDropletWidth: Float = -1f
-    private var cachedDropletHeight: Float = -1f
-    private var cachedDropletCircles: FloatArray = FloatArray(16)
-    private var cachedDropletEnds: FloatArray = FloatArray(16)
     companion object {
         fun createOrNull(): AppleGlassShaderInstance? {
             val result = runCatching {
@@ -567,22 +402,22 @@ internal class AppleGlassShaderInstance private constructor(
         dropletMode: Boolean,
     ) {
         val shader = runtimeShader
-        shader.setFloatUniform("size", widthPx, heightPx)
-        shader.setFloatUniform("contentOffset", paddingPx, paddingPx)
-        shader.setFloatUniform("cornerRadius", cornerRadiusPx.coerceIn(0f, min(widthPx, heightPx) * 0.5f))
+        val spec = computeAppleGlassFieldSpec(
+            widthPx = widthPx,
+            heightPx = heightPx,
+            paddingPx = paddingPx,
+            cornerRadiusPx = cornerRadiusPx,
+            dropletMode = dropletMode,
+        )
+        shader.setFloatUniform("size", spec.widthPx, spec.heightPx)
+        shader.setFloatUniform("contentOffset", spec.originPxX, spec.originPxY)
+        shader.setFloatUniform("cornerRadius", spec.cornerRadiusPx)
         val d = density.coerceAtLeast(0.5f)
         shader.setFloatUniform("pointScale", d)
-        shader.setFloatUniform("uDropletMode", if (dropletMode) 1f else 0f)
+        shader.setFloatUniform("uDropletMode", spec.dropletMode)
         if (dropletMode) {
-            if (cachedDropletWidth != widthPx || cachedDropletHeight != heightPx) {
-                val g = computeGlassDropletGeometry(widthPx, heightPx)
-                cachedDropletCircles = g.arcCircleUniforms()
-                cachedDropletEnds = g.arcEndpointUniforms()
-                cachedDropletWidth = widthPx
-                cachedDropletHeight = heightPx
-            }
-            val c = cachedDropletCircles
-            val e = cachedDropletEnds
+            val c = spec.dropletCircles
+            val e = spec.dropletEnds
             shader.setFloatUniform("uDropletCircle0", c[0], c[1], c[2], c[3])
             shader.setFloatUniform("uDropletCircle1", c[4], c[5], c[6], c[7])
             shader.setFloatUniform("uDropletCircle2", c[8], c[9], c[10], c[11])
@@ -592,8 +427,6 @@ internal class AppleGlassShaderInstance private constructor(
             shader.setFloatUniform("uDropletEnds2", e[8], e[9], e[10], e[11])
             shader.setFloatUniform("uDropletEnds3", e[12], e[13], e[14], e[15])
         }
-        shader.setFloatUniform("nativeAtlasRadii", 5f * density, 8f * density)
-        shader.setFloatUniform("nativeAtlasBlurParameters", -25f, 0f, 0f)
         shader.setFloatUniform(
             "nativeAtlasLensParameters",
             1f / (AppleGlassOpticalTuning.refractionLensHeightDp * d),
@@ -601,13 +434,6 @@ internal class AppleGlassShaderInstance private constructor(
             1f / (16f * d),
             16f * d,
         )
-        shader.setFloatUniform(
-            "nativeAtlasFillWeights",
-            if (isDark) 0.9f else 0.0f,
-            if (isDark) 0.0f else 0.9f,
-            0.5f,
-        )
-        shader.setFloatUniform("nativeAtlasOuterOpacity", 0.6f)
         shader.setFloatUniform("materialOpacity", 1.0f)
         shader.setFloatUniform(
             "face",
@@ -620,17 +446,8 @@ internal class AppleGlassShaderInstance private constructor(
         shader.setFloatUniform("luminanceRollOff", if (isDark) 0.4f else 0.0f)
         shader.setFloatUniform("nativeRimScale", AppleGlassOpticalTuning.rimScale)
         shader.setFloatUniform("nativeHighlightScale", AppleGlassOpticalTuning.highlightScale)
-        shader.setFloatUniform("nativeRingScale", 0.22f)
         // Negative colorBias scales own RGB down (hue preserved), fading out within 2.5dp.
         shader.setFloatUniform("nativeColorBias", AppleGlassOpticalTuning.colorBias)
-        shader.setFloatUniform("nativeEdgeAlpha", 1.0f)
-        shader.setFloatUniform("nativeTopHighlight", 1.0f, 0.0f)
-        shader.setFloatUniform("nativeVibrantRow0", 1.1201999187f, -0.1894000024f, -0.0189999994f, 0.0f)
-        shader.setFloatUniform("nativeVibrantRow1", -0.0562999994f, 0.9870999455f, -0.0190999992f, 0.0f)
-        shader.setFloatUniform("nativeVibrantRow2", -0.0562999994f, -0.1893000007f, 1.1574000120f, 0.0f)
-        shader.setFloatUniform("nativeVibrantRow3", 0.0f, 0.0f, 0.0f, 1.0f)
-        shader.setFloatUniform("nativeVibrantBias", 0.1471000016f, 0.1471000016f, 0.1471000016f, 0.0f)
-        shader.setFloatUniform("nativeVibrantClamp", 1.2f, 0.0f)
     }
 }
 
@@ -693,9 +510,10 @@ internal fun Modifier.appleGlassSurface(
                 return@drawWithContent
             }
 
-            val padPx = with(density) { 28.dp.toPx() }
-            val paddedWidth = (size.width + padPx * 2f).roundToInt().coerceAtLeast(1)
-            val paddedHeight = (size.height + padPx * 2f).roundToInt().coerceAtLeast(1)
+            val padInt = with(density) { 28.dp.toPx() }.roundToInt().coerceAtLeast(1)
+            val padPx = padInt.toFloat()
+            val paddedWidth = (size.width.roundToInt() + padInt * 2).coerceAtLeast(1)
+            val paddedHeight = (size.height.roundToInt() + padInt * 2).coerceAtLeast(1)
             val paddedIntSize = IntSize(paddedWidth, paddedHeight)
 
             outlineCache.ensure(shape, size, layoutDirection, this)
@@ -739,13 +557,23 @@ internal fun Modifier.appleGlassSurface(
                 throw error
             }
             glassLayer.renderEffect = instance.renderEffect
+            glassLayer.topLeft = IntOffset(-padInt, -padInt)
 
             clipPath(outlinePath) {
-                translate(-padPx, -padPx) {
-                    drawLayer(glassLayer)
-                }
+                drawLayer(glassLayer)
+                // Delicate outer specular hairline hugging the exact clip outline.
+                drawOutline(
+                    outline = outline,
+                    color = Color.White.copy(alpha = if (isDark) 0.28f else 0.38f),
+                    style = Stroke(width = (0.8.dp).toPx()),
+                )
             }
-            AppleGlassDiagnostics.markAppleGlassRendered()
+            val pb = android.graphics.RectF().also { outlinePath.asAndroidPath().computeBounds(it, true) }
+            AppleGlassDiagnostics.markAppleGlassRendered(
+                "sizePx=${size.width}x${size.height} padPx=$padPx droplet=$capsuleCorner " +
+                    "cornerPx=$cornerPx pathBounds=[${pb.left},${pb.top},${pb.right},${pb.bottom}] " +
+                    "layerEffect=${glassLayer.renderEffect != null}",
+            )
             drawContent()
         }
 }

@@ -288,6 +288,76 @@ fun dropletArcSignedDistance(
     return floatArrayOf(bestSd, bestNx, bestNy)
 }
 
+/**
+ * Immutable, unit-verified uniform bundle for AppleGlass AGSL geometry (all lengths in **px**).
+ * `originPx` is where local component `(0,0)` sits inside the shader coordinate space
+ * (`fragCoord = local + originPx`, i.e. `paddedLayer` coordinates with `originPx = padPx`).
+ */
+data class AppleGlassFieldSpec(
+    val widthPx: Float,
+    val heightPx: Float,
+    val originPxX: Float,
+    val originPxY: Float,
+    val cornerRadiusPx: Float,
+    val dropletMode: Float,
+    val dropletCircles: FloatArray,
+    val dropletEnds: FloatArray,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is AppleGlassFieldSpec &&
+            widthPx == other.widthPx && heightPx == other.heightPx &&
+            originPxX == other.originPxX && originPxY == other.originPxY &&
+            cornerRadiusPx == other.cornerRadiusPx && dropletMode == other.dropletMode &&
+            dropletCircles.contentEquals(other.dropletCircles) &&
+            dropletEnds.contentEquals(other.dropletEnds))
+
+    override fun hashCode(): Int {
+        var h = widthPx.toBits()
+        h = h * 31 + heightPx.toBits()
+        h = h * 31 + dropletCircles.contentHashCode()
+        h = h * 31 + dropletEnds.contentHashCode()
+        return h
+    }
+}
+
+fun computeAppleGlassFieldSpec(
+    widthPx: Float,
+    heightPx: Float,
+    paddingPx: Float,
+    cornerRadiusPx: Float,
+    dropletMode: Boolean,
+): AppleGlassFieldSpec {
+    val halfMin = min(widthPx, heightPx) * 0.5f
+    val corner = cornerRadiusPx.coerceIn(0f, halfMin)
+    if (!dropletMode) {
+        return AppleGlassFieldSpec(
+            widthPx = widthPx,
+            heightPx = heightPx,
+            originPxX = paddingPx,
+            originPxY = paddingPx,
+            cornerRadiusPx = corner,
+            dropletMode = 0f,
+            dropletCircles = FloatArray(16),
+            dropletEnds = FloatArray(16),
+        )
+    }
+    val g = computeGlassDropletGeometry(widthPx, heightPx)
+    return AppleGlassFieldSpec(
+        widthPx = widthPx,
+        heightPx = heightPx,
+        originPxX = paddingPx,
+        originPxY = paddingPx,
+        cornerRadiusPx = corner,
+        dropletMode = 1f,
+        dropletCircles = g.arcCircleUniforms(),
+        dropletEnds = g.arcEndpointUniforms(),
+    )
+}
+
+/** Maps shader `fragCoord` to component-local coordinates: `p = fragCoord - originPx`. */
+fun appleGlassLocalPoint(fragCoordX: Float, fragCoordY: Float, originPxX: Float, originPxY: Float): FloatArray =
+    floatArrayOf(fragCoordX - originPxX, fragCoordY - originPxY)
+
 /** Appends the unified four-arc droplet curve to this Compose [Path]. */
 fun Path.addGlassDroplet(
     width: Float,
