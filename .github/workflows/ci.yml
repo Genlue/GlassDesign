@@ -319,7 +319,11 @@ jobs:
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           AVDM="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           yes | "$SDKM" --licenses >/dev/null || true
-          "$SDKM" "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;default;x86_64"
+          for i in 1 2 3; do
+            if "$SDKM" "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;default;x86_64"; then break; fi
+            echo "sdkmanager attempt $i failed, retrying..."
+            sleep 5
+          done
           ls -la "$ANDROID_HOME/system-images/android-34/default/x86_64/system.img"
           ls -la "$ANDROID_HOME/emulator/emulator"
           set +e
