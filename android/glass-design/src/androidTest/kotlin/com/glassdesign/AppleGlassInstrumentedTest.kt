@@ -58,8 +58,10 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +71,17 @@ class AppleGlassInstrumentedTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Before
+    fun setUpManualClock() {
+        // Disable autoAdvance so no Compose waitForIdle/advanceUntilIdle loop can hang forever.
+        composeRule.mainClock.autoAdvance = false
+    }
+
+    @After
+    fun tearDownManualClock() {
+        composeRule.mainClock.autoAdvance = true
+    }
 
     private data class Baseline(
         val renderedCount: Long,
@@ -122,29 +135,45 @@ class AppleGlassInstrumentedTest {
         )
     }
 
-    private fun pumpAndIdle(millis: Long = 1200L) {
-        composeRule.waitForIdle()
-        SystemClock.sleep(millis)
-        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-        composeRule.waitForIdle()
+    /**
+     * Bounded frame pump: advances Compose mainClock a fixed number of frames and gives RenderThread
+     * a short real-time window to rasterize. NEVER calls composeRule.waitForIdle()/runOnIdle().
+     */
+    private fun pumpBounded(frames: Int = 5, frameMs: Long = 64L) {
+        repeat(frames.coerceIn(1, 16)) {
+            composeRule.mainClock.advanceTimeBy(frameMs)
+            SystemClock.sleep(40L)
+        }
+    }
+
+    private fun runOnMainSync(action: () -> Unit) {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
     }
 
     @Test
     fun appleGlassRuntimeShaderCompilesAndRendersFullRefraction() {
-        assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        val before = baseline()
-        // Hard pixel-level gate: for every glass target, render identical wallpaper without glass
-        // then with glass, and compare pixels at identical (x,y) coordinates.
-        assertGlassMatchesBackdropPixelDiff(darkTheme = false)
-        assertAppleGlassActive(before)
+        Log.i(TAG, "TEST_START appleGlassRuntimeShaderCompilesAndRendersFullRefraction")
+        try {
+            assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            val before = baseline()
+            assertGlassMatchesBackdropPixelDiff(darkTheme = false)
+            assertAppleGlassActive(before)
+        } finally {
+            Log.i(TAG, "TEST_END appleGlassRuntimeShaderCompilesAndRendersFullRefraction")
+        }
     }
 
     @Test
     fun appleGlassDarkPixelDiffRendersVisibleGlass() {
-        assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        val before = baseline()
-        assertGlassMatchesBackdropPixelDiff(darkTheme = true)
-        assertAppleGlassActive(before)
+        Log.i(TAG, "TEST_START appleGlassDarkPixelDiffRendersVisibleGlass")
+        try {
+            assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            val before = baseline()
+            assertGlassMatchesBackdropPixelDiff(darkTheme = true)
+            assertAppleGlassActive(before)
+        } finally {
+            Log.i(TAG, "TEST_END appleGlassDarkPixelDiffRendersVisibleGlass")
+        }
     }
 
     private data class GlassTargetSpec(
@@ -218,13 +247,13 @@ class AppleGlassInstrumentedTest {
             }
         }
 
-        composeRule.runOnIdle { glassOn.value = false }
-        pumpAndIdle(1000L)
+        runOnMainSync { glassOn.value = false }
+        pumpBounded(frames = 6, frameMs = 64L)
         val baseImg = composeRule.onRoot().captureToImage()
         val baseBounds = HashMap(boundsMap)
 
-        composeRule.runOnIdle { glassOn.value = true }
-        pumpAndIdle(1400L)
+        runOnMainSync { glassOn.value = true }
+        pumpBounded(frames = 8, frameMs = 64L)
 
         var lastFailure: String? = null
         for (attempt in 1..3) {
@@ -239,7 +268,7 @@ class AppleGlassInstrumentedTest {
             } catch (e: AssertionError) {
                 lastFailure = e.message
                 Log.w(TAG, "Pixel-diff gate attempt=$attempt failed (dark=$darkTheme): ${e.message}")
-                pumpAndIdle(500L)
+                pumpBounded(frames = 4, frameMs = 64L)
             }
         }
         throw AssertionError("AppleGlass pixel-diff gate failed for darkTheme=$darkTheme: $lastFailure")
@@ -361,41 +390,53 @@ class AppleGlassInstrumentedTest {
 
     @Test
     fun exportAppleGlassLightSnapshot() {
-        assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        val before = baseline()
-        composeRule.setContent {
-            GlassTheme(themeMode = ThemeMode.Light, effectsTier = GlassEffectsTier.Auto, reduceTransparency = false) {
-                GlassBackdropStage(
-                    showAmbientOrbs = false,
-                    backgroundContent = { SpecimenBackdrop() },
-                    overlayContent = { ShowcaseOverlay(title = "AppleGlass · Light") },
-                )
+        Log.i(TAG, "TEST_START exportAppleGlassLightSnapshot")
+        try {
+            assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            val before = baseline()
+            composeRule.setContent {
+                GlassTheme(themeMode = ThemeMode.Light, effectsTier = GlassEffectsTier.Auto, reduceTransparency = false) {
+                    GlassBackdropStage(
+                        showAmbientOrbs = false,
+                        backgroundContent = { SpecimenBackdrop() },
+                        overlayContent = { ShowcaseOverlay(title = "AppleGlass · Light") },
+                    )
+                }
             }
+            assertHealthyAndExport(before, "android-appleglass-light.png")
+        } finally {
+            Log.i(TAG, "TEST_END exportAppleGlassLightSnapshot")
         }
-        assertHealthyAndExport(before, "android-appleglass-light.png")
     }
 
     @Test
     fun exportAppleGlassDarkSnapshot() {
-        assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        val before = baseline()
-        composeRule.setContent {
-            GlassTheme(themeMode = ThemeMode.Dark, effectsTier = GlassEffectsTier.Auto, reduceTransparency = false) {
-                GlassBackdropStage(
-                    showAmbientOrbs = false,
-                    backgroundContent = { SpecimenBackdrop(darkTheme = true) },
-                    overlayContent = { ShowcaseOverlay(title = "AppleGlass · Dark") },
-                )
+        Log.i(TAG, "TEST_START exportAppleGlassDarkSnapshot")
+        try {
+            assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            val before = baseline()
+            composeRule.setContent {
+                GlassTheme(themeMode = ThemeMode.Dark, effectsTier = GlassEffectsTier.Auto, reduceTransparency = false) {
+                    GlassBackdropStage(
+                        showAmbientOrbs = false,
+                        backgroundContent = { SpecimenBackdrop(darkTheme = true) },
+                        overlayContent = { ShowcaseOverlay(title = "AppleGlass · Dark") },
+                    )
+                }
             }
+            assertHealthyAndExport(before, "android-appleglass-dark.png")
+        } finally {
+            Log.i(TAG, "TEST_END exportAppleGlassDarkSnapshot")
         }
-        assertHealthyAndExport(before, "android-appleglass-dark.png")
     }
 
     @Test
     fun exportAppleGlassTransparencySnapshot() {
-        assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        val before = baseline()
-        val transparencies = listOf(0.0f, 0.55f, 1.0f)
+        Log.i(TAG, "TEST_START exportAppleGlassTransparencySnapshot")
+        try {
+            assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            val before = baseline()
+            val transparencies = listOf(0.0f, 0.55f, 1.0f)
         composeRule.setContent {
             GlassTheme(themeMode = ThemeMode.Light, effectsTier = GlassEffectsTier.Auto, reduceTransparency = false) {
                 GlassBackdropStage(
@@ -454,13 +495,18 @@ class AppleGlassInstrumentedTest {
                 )
             }
         }
-        assertHealthyAndExport(before, "android-appleglass-transparency.png")
+            assertHealthyAndExport(before, "android-appleglass-transparency.png")
+        } finally {
+            Log.i(TAG, "TEST_END exportAppleGlassTransparencySnapshot")
+        }
     }
 
     @Test
     fun exportDropletShapesSnapshot() {
-        assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        val before = baseline()
+        Log.i(TAG, "TEST_START exportDropletShapesSnapshot")
+        try {
+            assertTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            val before = baseline()
         composeRule.setContent {
             GlassTheme(themeMode = ThemeMode.Light, effectsTier = GlassEffectsTier.Auto, reduceTransparency = false) {
                 GlassBackdropStage(
@@ -528,52 +574,58 @@ class AppleGlassInstrumentedTest {
                 )
             }
         }
-        assertHealthyAndExport(before, "android-droplet-shapes.png")
+            assertHealthyAndExport(before, "android-droplet-shapes.png")
+        } finally {
+            Log.i(TAG, "TEST_END exportDropletShapesSnapshot")
+        }
     }
 
     private fun assertHealthyAndExport(before: Baseline, fileName: String) {
-        pumpAndIdle(1500L)
+        pumpBounded(frames = 10, frameMs = 64L)
         val image = composeRule.onRoot().captureToImage()
-        pumpAndIdle(200L)
-        assertAppleGlassActive(before)
-
         val raw = image.asAndroidBitmap()
         val bitmap = if (raw.config == Bitmap.Config.HARDWARE) {
             raw.copy(Bitmap.Config.ARGB_8888, false) ?: raw
         } else {
             raw
         }
-        assertNonBlankBitmap(bitmap, fileName)
 
+        // Write PNG to internal AND external snapshot dirs BEFORE any assertion so that even on
+        // assertion failure the CI can pull the exact failure-scene PNG for visual inspection.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dir = File(context.filesDir, SNAPSHOT_DIR).apply {
-            check(mkdirs() || isDirectory) { "Unable to create snapshot directory ${absolutePath}" }
+            mkdirs()
         }
         val outFile = File(dir, fileName)
         FileOutputStream(outFile).use { stream ->
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "Bitmap.compress failed for $fileName" }
             stream.flush()
         }
-        assertTrue(
-            "Snapshot ${outFile.absolutePath} too small (${outFile.length()} bytes <= 8192)",
-            outFile.length() > 8192L,
-        )
-        // 同时写一份到外部应用专属目录，便于 CI 无需 run-as 直接 adb exec-out cat 拉取。
-        context.getExternalFilesDir(null)?.let { extRoot ->
-            val extDir = File(extRoot, SNAPSHOT_DIR).apply {
-                check(mkdirs() || isDirectory) { "Unable to create external snapshot dir ${absolutePath}" }
+        var externalBytes = -1L
+        runCatching {
+            context.getExternalFilesDir(null)?.let { extRoot ->
+                val extDir = File(extRoot, SNAPSHOT_DIR).apply { mkdirs() }
+                val extFile = File(extDir, fileName)
+                FileOutputStream(extFile).use { stream ->
+                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                    stream.flush()
+                }
+                externalBytes = extFile.length()
             }
-            val extFile = File(extDir, fileName)
-            FileOutputStream(extFile).use { stream ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "External Bitmap.compress failed for $fileName" }
-                stream.flush()
-            }
-            check(extFile.length() > 8192L) { "External snapshot too small: ${extFile.absolutePath}" }
+        }.onFailure { err ->
+            Log.w(TAG, "External snapshot write skipped: ${err.message}")
         }
         Log.i(
             TAG,
-            "APPLEGLASS_SNAPSHOT name=${outFile.name} path=${outFile.absolutePath} " +
-                "package=${context.packageName} bytes=${outFile.length()}",
+            "APPLEGLASS_SNAPSHOT_SAVED name=${outFile.name} bytes=${outFile.length()} externalBytes=$externalBytes",
+        )
+
+        // Assertions AFTER PNG is safely on disk.
+        assertAppleGlassActive(before)
+        assertNonBlankBitmap(bitmap, fileName)
+        assertTrue(
+            "Snapshot ${outFile.absolutePath} too small (${outFile.length()} bytes <= 8192)",
+            outFile.length() > 8192L,
         )
     }
 

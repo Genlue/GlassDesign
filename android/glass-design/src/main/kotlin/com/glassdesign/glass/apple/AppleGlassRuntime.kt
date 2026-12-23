@@ -513,12 +513,8 @@ internal fun Modifier.appleGlassSurface(
             positionInRoot
             val instance = shaderInstance
             val dstCoords = selfCoords
-            // Request software Bitmap snapshot from CrystalLayerBackdrop source draw pass and
-            // subscribe this draw scope to capture completion so it redraws once bitmap lands.
-            crystalBackdrop.bitmapRequested = true
-            val bmpVersion = crystalBackdrop.bitmapCaptureVersion
-            @Suppress("UNUSED_EXPRESSION")
-            bmpVersion
+            // Bitmap snapshot is produced synchronously by backdrop's own draw pass with plain
+            // non-State fields; this draw pass only reads the cached Bitmap reference.
 
             if (size.width <= 1f || size.height <= 1f) {
                 AppleGlassDiagnostics.markFallbackDraw("size too small: ${size.width}x${size.height}")

@@ -154,12 +154,14 @@ class CrystalLayerBackdrop internal constructor(
     internal var layerCoordinates: LayoutCoordinates? by mutableStateOf(null)
     internal var isRecording: Boolean = false
 
-    /** Software bitmap snapshot of the backdrop content for Paint+BitmapShader AppleGlass glass. */
+    /** Software bitmap snapshot of backdrop content for Paint+BitmapShader AppleGlass glass.
+     * All bookkeeping fields are plain non-State `var`s: never written as Compose snapshot state
+     * during draw, so capture can never trigger recomposition/draw self-loops or block idle.
+     */
     internal var bitmapSnapshot: android.graphics.Bitmap? = null
     internal var bitmapOriginInRoot: Offset = Offset.Zero
     internal var lastBitmapCaptureNs: Long = 0L
-    internal var bitmapRequested: Boolean by mutableStateOf(false)
-    internal var bitmapCaptureVersion: Int by mutableStateOf(0)
+    internal var isCapturingBitmap: Boolean = false
 
     override fun DrawScope.drawSourceAt(dstCoords: LayoutCoordinates, paddingPx: Float) {
         if (isRecording) return
@@ -286,34 +288,35 @@ private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.captureCryst
     backdrop: CrystalLayerBackdrop,
     intSize: IntSize,
 ) {
-    if (!backdrop.bitmapRequested) return
+    if (intSize.width <= 1 || intSize.height <= 1) return
+    // Hard re-entrancy guard using plain non-State flag.
+    if (backdrop.isCapturingBitmap) return
     val now = System.nanoTime()
     val existing = backdrop.bitmapSnapshot
-    if (existing != null && existing.width == intSize.width && existing.height == intSize.height &&
-        now - backdrop.lastBitmapCaptureNs < 50_000_000L
-    ) {
-        return
-    }
-    val bmp = if (existing != null && existing.width == intSize.width && existing.height == intSize.height) {
-        existing
-    } else {
-        android.graphics.Bitmap.createBitmap(
-            intSize.width,
-            intSize.height,
-            android.graphics.Bitmap.Config.ARGB_8888,
-        ).also { backdrop.bitmapSnapshot = it }
-    }
-    val origin = backdrop.layerCoordinates?.positionInRoot() ?: Offset.Zero
-    runCatching {
+    val sizeMismatch = existing == null || existing.width != intSize.width || existing.height != intSize.height
+    if (!sizeMismatch && now - backdrop.lastBitmapCaptureNs < 80_000_000L) return
+
+    backdrop.isCapturingBitmap = true
+    try {
+        val bmp = if (!sizeMismatch && existing != null) {
+            existing
+        } else {
+            android.graphics.Bitmap.createBitmap(
+                intSize.width,
+                intSize.height,
+                android.graphics.Bitmap.Config.ARGB_8888,
+            ).also { backdrop.bitmapSnapshot = it }
+        }
+        val origin = backdrop.layerCoordinates?.positionInRoot() ?: Offset.Zero
         val nativeCanvas = android.graphics.Canvas(bmp)
         nativeCanvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
         val composeCanvas = androidx.compose.ui.graphics.Canvas(nativeCanvas)
         val prevCanvas = drawContext.canvas
         val prevSize = drawContext.size
         val prevDensity = drawContext.density
-        drawContext.canvas = composeCanvas
-        drawContext.size = Size(intSize.width.toFloat(), intSize.height.toFloat())
         try {
+            drawContext.canvas = composeCanvas
+            drawContext.size = Size(intSize.width.toFloat(), intSize.height.toFloat())
             drawContent()
         } finally {
             drawContext.canvas = prevCanvas
@@ -322,11 +325,19 @@ private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.captureCryst
         }
         backdrop.bitmapOriginInRoot = origin
         backdrop.lastBitmapCaptureNs = now
-        backdrop.bitmapCaptureVersion = backdrop.bitmapCaptureVersion + 1
-    }.onFailure { err ->
-        android.util.Log.w("CrystalBackdrop", "Bitmap snapshot capture failed: ${err.stackTraceToString()}")
+    } catch (t: Throwable) {
+        // Record plain non-State timestamp to avoid retry storms; never write snapshot state.
+        backdrop.lastBitmapCaptureNs = now
+        if (now - lastBitmapWarnNs > 2_000_000_000L) {
+            lastBitmapWarnNs = now
+            android.util.Log.w("CrystalBackdrop", "Bitmap snapshot capture failed: ${t.stackTraceToString()}")
+        }
+    } finally {
+        backdrop.isCapturingBitmap = false
     }
 }
+
+private var lastBitmapWarnNs: Long = 0L
 
 /**
  * Records this subtree into [backdrop] without drawing it directly on screen.

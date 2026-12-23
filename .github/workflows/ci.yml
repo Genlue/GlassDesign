@@ -440,10 +440,11 @@ jobs:
             echo "Instrumentation list: $INSTR_LINE"
             IFS=$'\n' read -r FIRST_INSTR _ <<< "$INSTR_LINE"
             COMP=$(printf '%s' "$FIRST_INSTR" | tr -d '\r' | sed -n 's/^instrumentation:\(.*\) (target=.*/\1/p')
-            echo "Running $COMP via am instrument..."
-            "$ADB" -s emulator-5554 shell am instrument -w -r -e class com.glassdesign.AppleGlassInstrumentedTest "$COMP" > "$RUNNER_TEMP/am-instrument.log" 2>&1 || true
-            cat "$RUNNER_TEMP/am-instrument.log"
-            if ! grep -q "OK (" "$RUNNER_TEMP/am-instrument.log" || grep -q "FAILURES!!!" "$RUNNER_TEMP/am-instrument.log"; then
+            echo "Running $COMP via am instrument (max 360s)..."
+            timeout 360 "$ADB" -s emulator-5554 shell am instrument -w -r -e class com.glassdesign.AppleGlassInstrumentedTest "$COMP" > >(tee -a "$RUNNER_TEMP/am-instrument.log") 2>&1 || true
+            if ! grep -q "OK (" "$RUNNER_TEMP/am-instrument.log" 2>/dev/null || grep -q "FAILURES!!!" "$RUNNER_TEMP/am-instrument.log" 2>/dev/null; then
+              echo "am instrument did not complete OK within timeout or reported failures"
+              "$ADB" -s emulator-5554 shell am force-stop com.glassdesign.test || true
               TEST_RC=1
             fi
           fi
@@ -467,9 +468,7 @@ jobs:
             "$ADB" -s emulator-5554 logcat -d -t 2000 > "$ANDROID_SHOT_DIR/logcat.txt" 2>/dev/null || true
             TEST_RC=1
           fi
-          if [ "$TEST_RC" -ne 0 ]; then
-            "$ADB" -s emulator-5554 logcat -d -t 3000 > "$ANDROID_SHOT_DIR/logcat.txt" 2>/dev/null || true
-          fi
+          "$ADB" -s emulator-5554 logcat -d -t 8000 > "$ANDROID_SHOT_DIR/logcat.txt" 2>/dev/null || true
           kill_emu
           exit "$TEST_RC"
 
