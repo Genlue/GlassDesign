@@ -384,10 +384,10 @@ jobs:
             kill_emu
             if [ "$mode" = "kvm" ]; then
               echo "Launching emulator with KVM acceleration..."
-              nohup "$EMU_BIN" -avd glass_agsl -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel kvm -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+              nohup "$EMU_BIN" -avd glass_agsl -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -accel on -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
             else
               echo "Launching emulator with TCG software CPU acceleration..."
-              ANDROID_I_WANT_MY_TCG=yes nohup "$EMU_BIN" -avd glass_agsl -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel tcg -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+              ANDROID_I_WANT_MY_TCG=yes nohup "$EMU_BIN" -avd glass_agsl -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -accel off -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
             fi
             EMU_PID=$!
             local waited=0
