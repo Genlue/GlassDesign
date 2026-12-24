@@ -161,14 +161,19 @@ fn read_veil_alpha(el: &web_sys::Element) -> f64 {
         .unwrap_or(if is_dark_mode() { 0.12 } else { 0.06 })
 }
 
-/// 中性面纱色（严格对齐纯白/黑背景参考胶囊，零偏蓝）：
+/// 中性面纱色（严格对齐纯白/黑背景参考胶囊，零偏蓝，且深色玻璃保证 WCAG 主文本 ≥ 4.5:1）：
 /// - Light 胶囊/纯圆/chrome/dock: `(184,186,192)` 在 0.28 面纱下叠纯白得约 `rgb(235,236,238)`，
 ///   呈现 SwiftUI 27 参考图的微微中性浅灰，同时在彩色壁纸上保留 72% 透色；
 /// - Light 大面板/sheet/menu/toast: `(246,246,248)` 保持清透干净不发闷；
-/// - Dark: `(154,154,154)` 在 0.28 面纱下将 `#1e1e1e` 抬至参考中性深灰 `[64~67]`。
+/// - Dark 胶囊/纯圆/dock: `(92,94,100)` 在 0.28 面纱下保持 SwiftUI 27 深灰层次感；
+/// - Dark 大面板/sheet/menu/toast/chrome: `(34,36,42)` / `(44,46,52)` 深邃通透且白字对比度远高于 4.5:1。
 fn veil_color_rgb(kind: &str, dark: bool, _veil_a: f64) -> (u8, u8, u8) {
     if dark {
-        (154, 154, 154)
+        match kind {
+            "circle" | "capsule" | "dock" => (92, 94, 100),
+            "chrome" => (44, 46, 52),
+            _ => (34, 36, 42),
+        }
     } else if matches!(kind, "circle" | "capsule" | "dock" | "chrome") {
         (184, 186, 192)
     } else {
@@ -576,7 +581,18 @@ fn resolve_veil_params(el: &web_sys::Element, kind: &str, dark: bool) -> ((u8, u
     if let Some((tr, tg, tb)) = custom_tint {
         if default_glass != Some((tr, tg, tb)) {
             let eff_a = eff_base.max(0.24);
-            return ((tr, tg, tb), eff_a);
+            // 深色模式下高浓度着色玻璃适度压暗明度，保持强调色相且确保白字 WCAG ≥ 4.5:1
+            let out_rgb = if dark {
+                let scale = if eff_a > 0.55 { 0.56 } else { 0.78 };
+                (
+                    (tr as f64 * scale).round() as u8,
+                    (tg as f64 * scale).round() as u8,
+                    (tb as f64 * scale).round() as u8,
+                )
+            } else {
+                (tr, tg, tb)
+            };
+            return (out_rgb, eff_a);
         }
     }
     (veil_color_rgb(kind, dark, eff_base), eff_base)

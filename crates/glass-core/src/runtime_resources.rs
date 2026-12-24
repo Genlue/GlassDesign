@@ -1685,7 +1685,7 @@ impl ResourceManager {
     /// - semantic color tokens (`textPrimary` -> `--text-primary`, etc.)
     /// - optics consumed by CSS: `blur_k` -> `--glass-blur-k` (unitless multiplier), `vibrancy` ->
     ///   `--lg-vibrancy` (unitless factor, CSS multiplies by `100%`), `coating` -> `--lg-coating`
-    ///   (unitless ratio), `stroke_alpha` -> `--lg-stroke-alpha`, `bloom` -> `--lg-bloom`,
+    ///   (unitless ratio), `stroke_alpha` -> `--lg-stroke-alpha`,
     ///   `hl_bottom` -> `--hl-bottom`, `dark_alpha` -> `--lg-dark-alpha`.
     /// - tier blur for dedicated CSS material surfaces (`--m-chrome-blur`, `--m-panel-blur`,
     ///   `--m-dock-blur`, `--m-popover-blur` for menu, `--m-sheet-blur`, all in `px`) and chrome
@@ -1737,7 +1737,6 @@ impl ResourceManager {
                 "vibrancy" => Some("--lg-vibrancy"),
                 "coating" => Some("--lg-coating"),
                 "stroke_alpha" | "strokeAlpha" => Some("--lg-stroke-alpha"),
-                "bloom" => Some("--lg-bloom"),
                 "hl_bottom" | "hlBottom" => Some("--hl-bottom"),
                 "dark_alpha" | "darkAlpha" => Some("--lg-dark-alpha"),
                 _ => None,

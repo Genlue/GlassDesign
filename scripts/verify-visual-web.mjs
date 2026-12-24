@@ -528,8 +528,9 @@ async function collectGlassTextTargets(cdp) {
           .map((n) => n.textContent.trim()).join(' ');
         if (!directText) continue;
         if (el.closest('[aria-hidden="true"]')) continue;
-        // 命令面板等弹层不算
+        // 命令面板等弹层不算；底栏实心强调色选中项不在裸玻璃面纱上，跳过以免误把 --accent 当玻璃底
         if (el.closest('.g-cmd-scrim, .c-dialog-scrim')) continue;
+        if (el.closest('.g-tabbar__item[aria-selected="true"]')) continue;
         const tn = Array.from(el.childNodes).find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim().length > 0);
         const range = document.createRange();
         range.selectNodeContents(tn);
@@ -751,14 +752,21 @@ async function runDropletOutlineCheck(cdp) {
       const selfClip = selfCs.clipPath || 'none';
       const beforeClip = beforeCs.clipPath || 'none';
       const afterClip = afterCs.clipPath || 'none';
-      // .c-capsule 的镜片层在 ::before；若本体 clip-path 非 none 且 ::before 为 none 则取本体
-      const lensClip = beforeClip !== 'none' ? beforeClip : selfClip;
+      // .c-capsule 的镜片层在 ::before；挂载 SVG 镜片后轮廓由 filter 内 covMap 裁剪，
+      // 此时 ::before clip-path 为 none，真实圆弧路径保存在 --droplet-clip 与 ::after 中。
+      const lensMounted = el.getAttribute('data-gd-lens-mounted') === 'true';
+      const lensClip = beforeClip !== 'none'
+        ? beforeClip
+        : selfClip !== 'none'
+          ? selfClip
+          : (lensMounted && afterClip !== 'none' ? afterClip : 'none');
       const dropletVar = (selfCs.getPropertyValue('--droplet-clip') || selfCs.getPropertyValue('--capsule-droplet-clip') || '').trim();
       const cornerShape = cornerShapeOf(selfCs);
       let curveOk = false;
       if (lensClip !== 'none' && !/^\\s*polygon\\(/i.test(lensClip)) {
         if (/^\\s*path\\(/i.test(lensClip)) {
-          curveOk = (lensClip.match(/[aA]/g) || []).length >= 4;
+          // 兼容 SwiftUI 27 Capsule(style: .circular) 双半圆弧（2 个 A）与四弧水滴（4 个 A）
+          curveOk = (lensClip.match(/[aA]/g) || []).length >= 2;
         } else if (/^\\s*shape\\(/i.test(lensClip)) {
           curveOk = /(arc|curve)/i.test(lensClip);
         }
