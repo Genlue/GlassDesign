@@ -105,21 +105,22 @@ public struct GlassTabs: View {
             HStack(spacing: GlassSpacing.s2) {
                 ForEach(tabs) { tab in
                     let isSelected = (tab.id == selection)
+                    let fgColor = isSelected ? colors.textOnAccent : colors.textSecondary
                     HStack(spacing: GlassSpacing.s2) {
                         if let iconKey = tab.iconKey {
-                            GlassIcon(iconKey, size: 13, color: isSelected ? colors.textPrimary : colors.textSecondary)
+                            GlassIcon(iconKey, size: 13, color: fgColor)
                         }
                         Text(tab.label)
                             .font(GlassTypography.callout)
-                            .fontWeight(isSelected ? .medium : .regular)
-                            .foregroundStyle(isSelected ? colors.textPrimary : colors.textSecondary)
+                            .fontWeight(isSelected ? .semibold : .regular)
+                            .foregroundStyle(fgColor)
                             .lineLimit(1)
 
                         if closable {
                             Button {
                                 onClose?(tab.id)
                             } label: {
-                                GlassIcon(GlassGeneratedTokens.IconKey.x, size: 11, color: colors.textTertiary)
+                                GlassIcon(GlassGeneratedTokens.IconKey.x, size: 11, color: isSelected ? colors.textOnAccent.opacity(0.8) : colors.textTertiary)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(GlassLocalization.format(theme.strings.removeFmt, ["name": tab.label]))
@@ -127,22 +128,16 @@ public struct GlassTabs: View {
                     }
                     .padding(.horizontal, GlassSpacing.s4)
                     .frame(height: 26)
+                    .zIndex(1)
                     .background {
                         if isSelected {
-                            if #available(macOS 26.0, *) {
-                                GlassLiquidCapsuleShape()
-                                    .fill(colors.accentSoft.opacity(0.45))
-                                    .glassEffect(.regular, in: GlassLiquidCapsuleShape())
-                                    .glassEffectID(tab.id, in: tabNamespace)
-                            } else {
-                                GlassLiquidCapsuleShape()
-                                    .fill(colors.surfaceControlSolid)
-                                    .matchedGeometryEffect(id: tab.id, in: tabNamespace)
-                                    .shadow(color: .black.opacity(colors.isDark ? 0.25 : 0.07), radius: 2, y: 1)
-                            }
+                            Capsule()
+                                .fill(colors.accent.opacity(0.92))
+                                .matchedGeometryEffect(id: tab.id, in: tabNamespace)
+                                .zIndex(0)
                         }
                     }
-                    .contentShape(GlassLiquidCapsuleShape())
+                    .contentShape(Capsule())
                     .onTapGesture {
                         withAnimation(GlassMotion.quick(reduceMotion: reduceMotion)) {
                             selection = tab.id
@@ -312,18 +307,9 @@ public struct GlassNavDock: View {
     }
 
     public var body: some View {
-        GlassEffectGroup(spacing: 6) {
-            if #available(macOS 26.0, *) {
-                // Outer container carries no glass background on macOS 26+ so only the selected
-                // circle renders glass (no glass-on-glass inside the dock).
-                dockStack
-                    .padding(6)
-            } else {
-                dockStack
-                    .padding(6)
-                    .glassSurface(.dock, in: Capsule(), interactive: true)
-            }
-        }
+        dockStack
+            .padding(6)
+            .glassSurface(.dock, in: Capsule(), interactive: true)
     }
 
     private var dockStack: some View {
@@ -344,21 +330,16 @@ public struct GlassNavDock: View {
                             GlassIcon(
                                 item.iconKey,
                                 size: 17,
-                                color: isSelected ? colors.accent : colors.textPrimary
+                                color: isSelected ? colors.textOnAccent : colors.textPrimary
                             )
                             .frame(width: GlassMetrics.dockButtonSize, height: GlassMetrics.dockButtonSize)
+                            .zIndex(1)
                             .background {
                                 if isSelected {
-                                    if #available(macOS 26.0, *) {
-                                        Circle()
-                                            .fill(colors.accentSoft.opacity(0.55))
-                                            .glassEffect(.regular, in: Circle())
-                                            .glassEffectID("dock-selection", in: dockNamespace)
-                                    } else {
-                                        Circle()
-                                            .fill(colors.accentSoft)
-                                            .matchedGeometryEffect(id: item.id, in: dockNamespace)
-                                    }
+                                    Circle()
+                                        .fill(colors.accent.opacity(0.92))
+                                        .matchedGeometryEffect(id: "dock-selection", in: dockNamespace)
+                                        .zIndex(0)
                                 }
                             }
 

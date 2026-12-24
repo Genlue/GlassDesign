@@ -331,9 +331,9 @@ public struct GlassStepper: View {
             .opacity(value >= max ? 0.35 : 1)
             .accessibilityLabel("Increase \(label)")
         }
-        .background(colors.surfaceControl, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background(colors.surfaceControl, in: Capsule())
         .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            Capsule()
                 .strokeBorder(colors.lineSoft, lineWidth: 1)
         )
     }

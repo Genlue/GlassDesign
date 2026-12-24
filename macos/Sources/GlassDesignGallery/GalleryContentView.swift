@@ -21,21 +21,30 @@ struct GalleryContentView: View {
             columnVisibility: $columnVisibility,
             inspectorPresented: $inspectorPresented,
             sidebar: {
-                List(selection: $selectedSection) {
+                List {
                     ForEach(GallerySection.Group.allCases, id: \.self) { group in
                         GlassNavSection(group.title(for: theme.locale)) {
                             ForEach(GallerySection.allCases.filter { $0.group == group }) { section in
-                                GlassNavItem(
-                                    section.title(for: theme.locale),
-                                    icon: section.iconKey,
-                                    badge: section.badge,
-                                    isSelected: selectedSection == section
-                                )
-                                .tag(section)
+                                Button {
+                                    selectedSection = section
+                                } label: {
+                                    GlassNavItem(
+                                        section.title(for: theme.locale),
+                                        icon: section.iconKey,
+                                        badge: section.badge,
+                                        isSelected: selectedSection == section
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .focusEffectDisabled()
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                                .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
                             }
                         }
                     }
                 }
+                .tint(theme.colors.accent)
                 .safeAreaInset(edge: .bottom) {
                     VStack(spacing: GlassSpacing.s2) {
                         GlassDivider()

@@ -186,9 +186,13 @@ private struct GlassButtonStyleModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *), !reduceTransparency {
             if prominent {
-                content.buttonStyle(.glassProminent)
+                content
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
             } else {
-                content.buttonStyle(.glass)
+                content
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
             }
         } else {
             content
@@ -216,9 +220,14 @@ private struct GlassNativeButtonStyleModifier: ViewModifier {
     func body(content: Content) -> some View {
         switch variant {
         case .primary:
-            content.buttonStyle(.glassProminent).tint(accent)
+            content
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(accent)
         default:
-            content.buttonStyle(.glass)
+            content
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
         }
     }
 }
@@ -448,7 +457,7 @@ public struct GlassBadge: View {
     private func foreground(_ c: GlassResolvedColors) -> Color {
         switch variant {
         case .default: return c.textSecondary
-        case .accent: return c.accent
+        case .accent: return c.textOnAccent
         case .danger: return c.danger
         case .success: return c.success
         case .warning: return c.warning
@@ -458,7 +467,7 @@ public struct GlassBadge: View {
     private func background(_ c: GlassResolvedColors) -> Color {
         switch variant {
         case .default: return c.surfaceControl
-        case .accent: return c.accentSoft
+        case .accent: return c.accent.opacity(0.92)
         case .danger: return c.dangerSoft
         case .success: return c.success.opacity(c.isDark ? 0.20 : 0.14)
         case .warning: return c.warning.opacity(c.isDark ? 0.20 : 0.14)
@@ -494,9 +503,9 @@ public struct GlassChip: View {
 
     public var body: some View {
         let colors = theme.colors
-        let fg = selected ? colors.accent : colors.textPrimary
-        let bg = selected ? colors.accentSoft : colors.surfaceControl
-        let border = selected ? colors.accent.opacity(0.38) : colors.lineSoft
+        let fg = selected ? colors.textOnAccent : colors.textPrimary
+        let bg = selected ? colors.accent.opacity(0.92) : colors.surfaceControl
+        let border = selected ? Color.clear : colors.lineSoft
 
         HStack(spacing: GlassSpacing.s2) {
             if let iconKey {

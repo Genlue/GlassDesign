@@ -7,6 +7,7 @@ import SwiftUI
 /// Uses native `NavigationSplitView`, `.listStyle(.sidebar)`, `.toolbar`, and `.inspector`
 /// without any artificial rounded inner window shell.
 public struct GlassAppShell<Sidebar: View, Detail: View, InspectorContent: View, ToolbarItems: ToolbarContent>: View {
+    @Environment(\.glassTheme) private var theme
     @Binding private var columnVisibility: NavigationSplitViewVisibility
     @Binding private var inspectorPresented: Bool
     private let title: String
@@ -88,12 +89,14 @@ public struct GlassAppShell<Sidebar: View, Detail: View, InspectorContent: View,
 
         if hasInspector {
             baseSplit
+                .tint(theme.colors.accent)
                 .inspector(isPresented: $inspectorPresented) {
                     inspector
                         .inspectorColumnWidth(min: 240, ideal: inspectorWidth, max: 360)
                 }
         } else {
             baseSplit
+                .tint(theme.colors.accent)
         }
     }
 }
@@ -198,7 +201,11 @@ public struct GlassNavItem: View {
     }
 
     private var iconColor: Color {
-        isSelected ? theme.colors.accent : theme.colors.textSecondary
+        isSelected ? theme.colors.textOnAccent : theme.colors.textSecondary
+    }
+
+    private var labelColor: Color {
+        isSelected ? theme.colors.textOnAccent : theme.colors.textPrimary
     }
 
     public var body: some View {
@@ -221,6 +228,7 @@ public struct GlassNavItem: View {
             Text(title)
                 .font(GlassTypography.body)
                 .fontWeight(isSelected ? .semibold : .regular)
+                .foregroundStyle(labelColor)
                 .lineLimit(1)
 
             Spacer(minLength: GlassSpacing.s2)
@@ -228,12 +236,24 @@ public struct GlassNavItem: View {
             if let badge, !badge.isEmpty {
                 Text(badge)
                     .font(GlassTypography.caption)
-                    .foregroundStyle(.secondary)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(isSelected ? theme.colors.textOnAccent : theme.colors.textSecondary)
                     .padding(.horizontal, GlassSpacing.s3)
                     .padding(.vertical, 1)
-                    .background(theme.colors.surfaceWell, in: Capsule())
+                    .background(
+                        isSelected ? Color.white.opacity(0.24) : theme.colors.surfaceWell,
+                        in: Capsule()
+                    )
             }
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            Capsule()
+                .fill(isSelected ? theme.colors.accent.opacity(0.92) : Color.clear)
+        )
+        .contentShape(Capsule())
+        .listRowBackground(Color.clear)
         .accessibilityLabel(badge.map { "\(title), \($0)" } ?? title)
     }
 }

@@ -43,6 +43,7 @@ public struct GlassSegmented<ID: Hashable & Sendable>: View {
             HStack(spacing: 2) {
                 ForEach(options) { option in
                     let isSelected = (option.id == selection)
+                    let fgColor = isSelected ? colors.textOnAccent : colors.textSecondary
                     Button {
                         withAnimation(GlassMotion.quick(reduceMotion: reduceMotion)) {
                             selection = option.id
@@ -53,42 +54,37 @@ public struct GlassSegmented<ID: Hashable & Sendable>: View {
                                 GlassIcon(
                                     iconKey,
                                     size: size == .sm ? 12 : 13,
-                                    color: isSelected ? colors.textPrimary : colors.textSecondary
+                                    color: fgColor
                                 )
                             }
                             if !option.label.isEmpty {
                                 Text(option.label)
                                     .font(size == .sm ? GlassTypography.caption : GlassTypography.callout)
-                                    .fontWeight(isSelected ? .medium : .regular)
-                                    .foregroundStyle(isSelected ? colors.textPrimary : colors.textSecondary)
+                                    .fontWeight(isSelected ? .semibold : .regular)
+                                    .foregroundStyle(fgColor)
                             }
                         }
                         .padding(.horizontal, option.label.isEmpty ? GlassSpacing.s3 : GlassSpacing.s5)
                         .frame(height: size.height - 4)
+                        .zIndex(1)
                         .background {
                             if isSelected {
-                                if #available(macOS 26.0, *) {
-                                    GlassLiquidCapsuleShape()
-                                        .fill(colors.accentSoft.opacity(0.45))
-                                        .glassEffect(.regular, in: GlassLiquidCapsuleShape())
-                                        .glassEffectID(option.id, in: pillNamespace)
-                                } else {
-                                    GlassLiquidCapsuleShape()
-                                        .fill(colors.surfaceControlSolid)
-                                        .matchedGeometryEffect(id: option.id, in: pillNamespace)
-                                        .shadow(color: Color.black.opacity(colors.isDark ? 0.25 : 0.08), radius: 2, y: 1)
-                                }
+                                Capsule()
+                                    .fill(colors.accent.opacity(0.92))
+                                    .matchedGeometryEffect(id: option.id, in: pillNamespace)
+                                    .zIndex(0)
                             }
                         }
-                        .contentShape(GlassLiquidCapsuleShape())
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .focusEffectDisabled()
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(2)
-            .background(colors.surfaceWell, in: GlassLiquidCapsuleShape())
-            .overlay(GlassLiquidCapsuleShape().strokeBorder(colors.lineSoft, lineWidth: 1))
+            .background(colors.surfaceWell, in: Capsule())
+            .overlay(Capsule().strokeBorder(colors.lineSoft, lineWidth: 1))
         }
     }
 }
@@ -989,18 +985,18 @@ public struct GlassColorPicker: View {
             .frame(height: 14)
 
             HStack(spacing: GlassSpacing.s3) {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                Circle()
                     .fill(GlassColorEngine.fromHsv(h: hue, s: saturation, v: brightness, a: alpha).rgba.swiftUIColor)
                     .frame(width: 26, height: 26)
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(colors.line, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(colors.line, lineWidth: 1))
 
                 TextField("#0a84ff", text: $hexDraft)
                     .textFieldStyle(.plain)
                     .font(GlassTypography.mono)
-                    .padding(.horizontal, GlassSpacing.s3)
+                    .padding(.horizontal, GlassSpacing.s4)
                     .frame(height: 26)
-                    .background(colors.surfaceControlSolid, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(colors.line, lineWidth: 1))
+                    .background(colors.surfaceControlSolid, in: Capsule())
+                    .overlay(Capsule().strokeBorder(colors.line, lineWidth: 1))
                     .onSubmit {
                         if let parsed = GlassColorEngine.fromHex(hexDraft) {
                             hue = parsed.h

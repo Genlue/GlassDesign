@@ -267,21 +267,10 @@ public struct GlassTabBar: View {
     }
 
     public var body: some View {
-        GlassEffectGroup(spacing: 8) {
-            if #available(macOS 26.0, *) {
-                // No outer glass background on macOS 26+: the selection capsule and prominent button
-                // are independent glass items inside the same GlassEffectGroup (no glass-on-glass).
-                HStack(spacing: 8) {
-                    tabButtons
-                    prominentButton
-                }
-            } else {
-                HStack(spacing: 8) {
-                    tabButtons
-                        .glassSurface(.capsule, in: GlassLiquidCapsuleShape())
-                    prominentButton
-                }
-            }
+        HStack(spacing: 10) {
+            tabButtons
+                .glassSurface(.capsule, in: Capsule())
+            prominentButton
         }
         .animation(selectionAnimation, value: effectiveMinimized)
         .animation(selectionAnimation, value: selectedID)
@@ -292,18 +281,19 @@ public struct GlassTabBar: View {
         return HStack(spacing: 2) {
             ForEach(items) { item in
                 let isSelected = item.id == selectedID
+                let fgColor = isSelected ? colors.textOnAccent : colors.textPrimary.opacity(0.78)
                 Button {
                     select(item.id)
                 } label: {
                     HStack(spacing: 6) {
                         if let key = item.iconKey {
-                            GlassIcon(key, size: 14, color: isSelected ? colors.accent : colors.textSecondary)
+                            GlassIcon(key, size: 14, color: fgColor)
                         } else if let sym = item.systemImage {
                             GlassIcon(
                                 systemName: sym,
                                 size: 14,
                                 weight: .medium,
-                                color: isSelected ? colors.accent : colors.textSecondary
+                                color: fgColor
                             )
                         }
                         Text(item.label)
@@ -313,26 +303,23 @@ public struct GlassTabBar: View {
                             .frame(width: effectiveMinimized ? 0 : nil)
                             .clipped()
                     }
-                    .foregroundStyle(isSelected ? colors.accent : colors.textSecondary)
+                    .foregroundStyle(fgColor)
                     .padding(.horizontal, effectiveMinimized ? 10 : 14)
                     .padding(.vertical, 8)
+                    .zIndex(1)
                     .background {
                         if isSelected {
-                            if #available(macOS 26.0, *) {
-                                GlassLiquidCapsuleShape()
-                                    .fill(colors.accent.opacity(0.12))
-                                    .glassEffect(.regular, in: GlassLiquidCapsuleShape())
-                                    .glassEffectID("glass-tabbar-selection", in: tabNamespace)
-                                    .glassEffectTransition(.matchedGeometry)
-                            } else {
-                                GlassLiquidCapsuleShape()
-                                    .fill(colors.surfaceSelection)
-                                    .matchedGeometryEffect(id: "glass-tabbar-selection", in: tabNamespace)
-                            }
+                            // Solid high-contrast accent capsule strictly behind the label (no nested glass-on-glass occlusion).
+                            Capsule()
+                                .fill(colors.accent.opacity(0.92))
+                                .matchedGeometryEffect(id: "glass-tabbar-selection", in: tabNamespace)
+                                .zIndex(0)
                         }
                     }
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .focusEffectDisabled()
                 .accessibilityLabel(Text(item.label))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
@@ -340,10 +327,7 @@ public struct GlassTabBar: View {
         .padding(4)
         .focusable()
         .focused($isBarFocused)
-        .overlay(
-            GlassLiquidCapsuleShape()
-                .strokeBorder(isBarFocused ? colors.accentRing : Color.clear, lineWidth: 2)
-        )
+        .focusEffectDisabled()
         .onKeyPress(.leftArrow) {
             moveSelection(by: -1)
             return .handled
@@ -675,6 +659,7 @@ private struct GlassCommandPaletteSheetContent: View {
         }
         .frame(minWidth: 520, idealWidth: 560, maxWidth: 640, minHeight: 320, idealHeight: 420, maxHeight: 600)
         .focusable()
+        .focusEffectDisabled()
         .onMoveCommand { direction in
             switch direction {
             case .up: moveActive(by: -1)
