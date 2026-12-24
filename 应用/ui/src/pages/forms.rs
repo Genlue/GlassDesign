@@ -143,6 +143,7 @@ pub fn FormPage() -> impl IntoView {
                                     <div class="l-stack l-stack--4" style="max-width:420px">
                                         <Slider
                                             value=Signal::derive(move || slider_value.get())
+                                            ticks=vec![0.0, 50.0, 100.0]
                                             on_input=Callback::new(move |v| slider_value.set(v))
                                             on_change=Callback::new(move |v| slider_value.set(v))
                                         />
@@ -151,6 +152,7 @@ pub fn FormPage() -> impl IntoView {
                                             min=0.0
                                             max=100.0
                                             step=2.0
+                                            ticks=vec![0.0, 25.0, 50.0, 75.0, 100.0]
                                             label="响应区间"
                                             on_input=Callback::new(move |v| range_value.set(v))
                                             on_change=Callback::new(move |v| range_value.set(v))

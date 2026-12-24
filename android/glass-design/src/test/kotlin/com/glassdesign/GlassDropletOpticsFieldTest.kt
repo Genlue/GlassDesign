@@ -94,14 +94,27 @@ class GlassDropletOpticsFieldTest {
                     assertEquals(expectedNx, field[1], 2e-3f)
                     assertEquals(expectedNy, field[2], 2e-3f)
                 }
-                // Junction shared with next arc: endpoints coincide and normals match (G1 tangent).
+                // Junctions where two quarter arcs share an endpoint (circle: all 4; capsule: left/right cap centers)
+                // must have matching G1 unit normals. Straight-edge junctions (top/bottom horizontal edges)
+                // share vertical normal (0, ±1) along the straight Windows Capsule(style: .circular) sides.
                 val next = g.arcs[(g.arcs.indexOf(arc) + 1) % 4]
                 val endField = dropletArcSignedDistance(arc.endX, arc.endY, c, e)
                 assertEquals(0f, endField[0], 0.02f)
-                val nextExpectedNx = (arc.endX - next.centerX) / next.radius
-                val nextExpectedNy = (arc.endY - next.centerY) / next.radius
-                assertEquals(nextExpectedNx, endField[1], 2e-3f)
-                assertEquals(nextExpectedNy, endField[2], 2e-3f)
+                val sameJunction = kotlin.math.abs(arc.endX - next.startX) < 0.05f &&
+                    kotlin.math.abs(arc.endY - next.startY) < 0.05f
+                if (sameJunction) {
+                    val nextExpectedNx = (arc.endX - next.centerX) / next.radius
+                    val nextExpectedNy = (arc.endY - next.centerY) / next.radius
+                    assertEquals(nextExpectedNx, endField[1], 2e-3f)
+                    assertEquals(nextExpectedNy, endField[2], 2e-3f)
+                } else {
+                    val endNx = (arc.endX - arc.centerX) / arc.radius
+                    val endNy = (arc.endY - arc.centerY) / arc.radius
+                    val startNx = (next.startX - next.centerX) / next.radius
+                    val startNy = (next.startY - next.centerY) / next.radius
+                    assertEquals("Straight-edge tangent normal X matches", endNx, startNx, 2e-3f)
+                    assertEquals("Straight-edge tangent normal Y matches", endNy, startNy, 2e-3f)
+                }
             }
             val centerField = dropletArcSignedDistance(w * 0.5f, h * 0.5f, c, e)
             assertTrue("center must be inside (negative sd)", centerField[0] < -minOf(w, h) * 0.3f)
@@ -109,41 +122,30 @@ class GlassDropletOpticsFieldTest {
     }
 
     @Test
-    fun dropletSdfDiffersFromRoundedRectCornerCircleOnCapsuleShoulder() {
-        // Elongated 300x80 capsule has gently arched top arc (huge radius R) while a rounded rect
-        // with cornerRadius = b uses a circular cap + flat straight segment.
-        val w = 300f
-        val h = 80f
-        val g = computeGlassDropletGeometry(w, h)
-        val c = g.arcCircleUniforms()
-        val e = g.arcEndpointUniforms()
-        val rRect = h * 0.5f
-        fun roundedRectSd(x: Float, y: Float): Float {
-            val qx = kotlin.math.abs(x - w * 0.5f) - (w * 0.5f - rRect)
-            val qy = kotlin.math.abs(y - h * 0.5f) - (h * 0.5f - rRect)
-            return sqrt(maxOf(qx, 0f) * maxOf(qx, 0f) + maxOf(qy, 0f) * maxOf(qy, 0f)) +
-                minOf(maxOf(qx, qy), 0f) - rRect
-        }
-        // SDF fields of droplet vs rounded-rect differ substantially near shoulders/caps.
-        var maxAbsDiff = 0f
-        for (x in 2..298 step 4) {
-            for (y in -4..84 step 4) {
-                val dSd = dropletArcSignedDistance(x.toFloat(), y.toFloat(), c, e)[0]
-                val rSd = roundedRectSd(x.toFloat(), y.toFloat())
-                maxAbsDiff = maxOf(maxAbsDiff, kotlin.math.abs(dSd - rSd))
+    fun dropletMatchesWindowsCircularCapsuleExactSpec() {
+        // Exact parity with Windows `控件/src/base/droplet.rs` (`Capsule(style: .circular)`):
+        // straight long edges + exact semi-circle end caps of radius `b = min(w, h) / 2`, zero bulge.
+        for ((w, h) in listOf(300f to 80f, 112f to 34f, 80f to 300f)) {
+            val g = computeGlassDropletGeometry(w, h)
+            val expectedR = minOf(w, h) * 0.5f
+            assertFalse(g.isCircle)
+            assertEquals(4, g.arcs.size)
+            for (arc in g.arcs) {
+                assertEquals("Exact semicircle cap radius (zero bulge)", expectedR, arc.radius, 1e-4f)
+                assertEquals("Quarter-arc sweep", 90f, arc.sweepAngleDeg, 1e-4f)
             }
         }
-        assertTrue(
-            "Expected droplet SDF to differ from rounded-rect SDF (maxDiff=$maxAbsDiff)",
-            maxAbsDiff > 1.5f,
-        )
     }
 
     @Test
     fun agslUsesDropletUniformModeAndDecoupledNarrowHighlightProfiles() {
         val agsl = APPLE_GLASS_AGSL
         assertTrue(agsl.contains("uniform float uDropletMode;"))
-        assertTrue(agsl.contains("nativeGlassDropletField"))
+        assertTrue(agsl.contains("uniform float uKind;"))
+        assertTrue(agsl.contains("uniform float uIsDark;"))
+        assertTrue(agsl.contains("nativeGlassCapsuleField"))
+        assertTrue(agsl.contains("nativeGlassCircleField"))
+        assertTrue(agsl.contains("nativeGlassRoundedBoxField"))
         assertTrue(agsl.contains("uDropletMode > 0.5"))
         for (i in 0..3) {
             assertTrue(agsl.contains("uDropletCircle$i"))
@@ -153,10 +155,10 @@ class GlassDropletOpticsFieldTest {
         assertFalse("Legacy G2 rounded field must no longer drive droplet highlight", agsl.contains("nativeGlassRoundedField"))
 
         assertEquals(12.5f, AppleGlassOpticalTuning.refractionLensHeightDp, 1e-5f)
-        assertEquals(2.0f, AppleGlassOpticalTuning.highlightBandDp, 1e-5f)
-        assertEquals(4.0f, AppleGlassOpticalTuning.highlightHaloDp, 1e-5f)
-        assertEquals(1.6f, AppleGlassOpticalTuning.rimWidthDp, 1e-5f)
-        assertEquals(2.5f, AppleGlassOpticalTuning.sideDarkenDepthDp, 1e-5f)
+        assertEquals(1.6f, AppleGlassOpticalTuning.highlightBandDp, 1e-5f)
+        assertEquals(3.2f, AppleGlassOpticalTuning.highlightHaloDp, 1e-5f)
+        assertEquals(1.15f, AppleGlassOpticalTuning.rimWidthDp, 1e-5f)
+        assertEquals(2.0f, AppleGlassOpticalTuning.sideDarkenDepthDp, 1e-5f)
         assertTrue(AppleGlassOpticalTuning.colorBias in -0.24f..-0.20f)
         assertTrue("Refraction band stays wider than highlight band", AppleGlassOpticalTuning.refractionLensHeightDp > AppleGlassOpticalTuning.highlightBandDp)
         assertTrue(AppleGlassOpticalTuning.rimWidthDp <= 1.6f)

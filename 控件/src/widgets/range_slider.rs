@@ -22,6 +22,12 @@ pub fn RangeSlider(
     #[prop(optional)] step: f64,
     #[prop(into, optional)] label: String,
     #[prop(optional)] disabled: bool,
+    /// 可选吸附刻度值列表：在轨道下方绘制竖向小刻线。
+    #[prop(into, optional)] ticks: MaybeProp<Vec<f64>>,
+    /// 传入 `ticks` 时是否启用磁吸吸附（默认 `true`）。
+    #[prop(into, optional)] snap_to_ticks: MaybeProp<bool>,
+    /// 磁吸半径（占 `(max - min)` 的比例，默认 `0.035`）。
+    #[prop(into, optional)] snap_threshold: MaybeProp<f64>,
     #[prop(optional)] on_input: Option<Callback<(f64, f64)>>,
     #[prop(optional)] on_change: Option<Callback<(f64, f64)>>,
 ) -> impl IntoView {
@@ -85,9 +91,37 @@ pub fn RangeSlider(
         }
     };
 
+    let snap_enabled = move || snap_to_ticks.get().unwrap_or(true);
+    let snap_radius = move || {
+        let r = snap_threshold.get().unwrap_or(0.035);
+        if r.is_finite() && r > 0.0 { r.min(0.25) } else { 0.035 }
+    };
+    let normalize_ticks = move || {
+        let Some(raw_ticks) = ticks.get() else {
+            return Vec::<(f64, f64)>::new();
+        };
+        let mut out: Vec<(f64, f64)> = raw_ticks
+            .into_iter()
+            .filter(|v| v.is_finite() && *v >= min - 1e-9 && *v <= max + 1e-9)
+            .map(|v| (v.clamp(min, max), ((v - min) / span).clamp(0.0, 1.0)))
+            .collect();
+        out.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        out.dedup_by(|a, b| (a.1 - b.1).abs() < 1e-4);
+        out
+    };
+
     // 把某一侧推到连续位置 p：位置先夹在另一侧之内（拖动中不互换身份），
     // 取值再量化。两者分开写入，拇指才不会在低 step 下跳格。
-    let apply = move |side: usize, p: f64| {
+    let apply = move |side: usize, raw_p: f64| {
+        let p = if snap_enabled() {
+            if let Some(raw_ticks) = ticks.get_untracked() {
+                crate::widgets::slider::snap_pos_to_ticks(raw_p, min, max, &raw_ticks, snap_radius())
+            } else {
+                raw_p
+            }
+        } else {
+            raw_p
+        };
         let (a, b) = pair();
         let (pa, pb) = (pct(a), pct(b));
         let (pe, next) = if side == 0 {
@@ -174,7 +208,7 @@ pub fn RangeSlider(
                     style=move || {
                         let p = pos_of(side);
                         let rf = (p * 12.0).min((1.0 - p) * 12.0).min(1.0);
-                        let s = if dragging(side) { 1.85 } else { 1.0 };
+                        let s = if dragging(side) { 1.60 } else { 1.0 };
                         format!("--p:{p};--rf:{rf};--thumb-s:{s}")
                     }
                     node_ref=thumb_refs[side]
@@ -272,6 +306,30 @@ pub fn RangeSlider(
                 <div class="c-rangeslider__track">
                     <div class="c-rangeslider__fill"></div>
                 </div>
+                {move || {
+                    let list = normalize_ticks();
+                    (!list.is_empty()).then(|| {
+                        view! {
+                            <div class="c-rangeslider__ticks" aria-hidden="true">
+                                {list
+                                    .into_iter()
+                                    .map(|(_val, tp)| {
+                                        let active = move || {
+                                            (pos_of(0) - tp).abs() <= 0.008 || (pos_of(1) - tp).abs() <= 0.008
+                                        };
+                                        view! {
+                                            <span
+                                                class="c-rangeslider__tick"
+                                                data-active=move || active().then_some("1")
+                                                style=format!("left:{:.4}%", tp * 100.0)
+                                            ></span>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </div>
+                        }
+                    })
+                }}
                 {thumb(0)}
                 {thumb(1)}
             </div>

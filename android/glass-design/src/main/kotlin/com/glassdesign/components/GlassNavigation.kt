@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.glassdesign.ffi.FfiDocumentTab
 import com.glassdesign.ffi.FfiToolbarField
 import com.glassdesign.ffi.GlassCoreBridge
@@ -61,16 +62,21 @@ import com.glassdesign.tokens.GlassGeneratedTokens
 @Composable
 fun GlassNavColumn(
     modifier: Modifier = Modifier,
+    applySystemBarsPadding: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = GlassTheme.colors
+    val railShape = glassShape(GlassGeneratedTokens.Radii.lg)
     Column(
         modifier = modifier
             .width(GlassGeneratedTokens.Metrics.navWidth)
             .fillMaxHeight()
-            .background(colors.surfaceSunken.copy(alpha = 0.78f))
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .glassSurface(
+                surface = SurfaceKind.Panel,
+                shape = railShape,
+                cornerRadius = GlassGeneratedTokens.Radii.lg,
+            )
+            .then(if (applySystemBarsPadding) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = GlassGeneratedTokens.Spacing.s5, vertical = GlassGeneratedTokens.Spacing.s5),
         verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
@@ -107,7 +113,7 @@ fun GlassNavItem(
 ) {
     val colors = GlassTheme.colors
     val bg by animateColorAsState(
-        targetValue = if (selected) colors.surfaceNavSelected else Color.Transparent,
+        targetValue = if (selected) colors.accent.copy(alpha = 0.92f) else Color.Transparent,
         animationSpec = tween(GlassGeneratedTokens.Motion.DUR_1_MS),
         label = "navItemBg",
     )
@@ -126,17 +132,35 @@ fun GlassNavItem(
         GlassIcon(
             key = icon,
             size = 17.dp,
-            tint = if (selected) colors.accent else colors.textSecondary,
+            tint = if (selected) colors.textOnAccent else colors.textSecondary,
         )
         Text(
             text = label,
-            color = if (selected) colors.textPrimary else colors.textSecondary,
+            color = if (selected) colors.textOnAccent else colors.textSecondary,
             fontSize = GlassGeneratedTokens.Typography.fs13,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             modifier = Modifier.weight(1f),
         )
         if (!badge.isNullOrBlank()) {
-            GlassBadge(label = badge, variant = if (selected) BadgeVariant.Accent else BadgeVariant.Default)
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .clip(glassCapsuleShape())
+                        .background(Color.White.copy(alpha = 0.24f), glassCapsuleShape())
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = badge,
+                        color = colors.textOnAccent,
+                        fontSize = GlassGeneratedTokens.Typography.fs11,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                GlassBadge(label = badge, variant = BadgeVariant.Default)
+            }
         }
     }
 }
@@ -201,10 +225,10 @@ fun GlassNavCard(
             modifier = Modifier
                 .size(38.dp)
                 .clip(glassShape(10.dp))
-                .background(colors.accentSoft),
+                .background(colors.accent.copy(alpha = 0.92f)),
             contentAlignment = Alignment.Center,
         ) {
-            GlassIcon(key = icon, size = 18.dp, tint = colors.accent)
+            GlassIcon(key = icon, size = 18.dp, tint = colors.textOnAccent)
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = colors.textPrimary, fontSize = GlassGeneratedTokens.Typography.fs15, fontWeight = FontWeight.SemiBold)
@@ -327,7 +351,7 @@ private fun DockItemButton(
 ) {
     val colors = GlassTheme.colors
     val bg by animateColorAsState(
-        targetValue = if (selected) colors.accentSoft else Color.Transparent,
+        targetValue = if (selected) colors.accent.copy(alpha = 0.92f) else Color.Transparent,
         animationSpec = tween(GlassGeneratedTokens.Motion.DUR_1_MS),
         label = "dockBtnBg",
     )
@@ -337,7 +361,7 @@ private fun DockItemButton(
             .clip(CircleShape)
             .background(bg, CircleShape)
             .then(
-                if (selected) Modifier.border(0.5.dp, colors.accentRing, CircleShape) else Modifier,
+                if (selected) Modifier.border(0.5.dp, Color.White.copy(alpha = 0.24f), CircleShape) else Modifier,
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -346,7 +370,7 @@ private fun DockItemButton(
             key = item.icon,
             contentDescription = item.label,
             size = 18.dp,
-            tint = if (selected) colors.accent else colors.textGlass1,
+            tint = if (selected) colors.textOnAccent else colors.textGlass1,
         )
         if (!item.badge.isNullOrBlank()) {
             Box(
@@ -362,7 +386,7 @@ private fun DockItemButton(
                 Text(
                     text = item.badge,
                     color = Color.White,
-                    fontSize = 9.dp.value.let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) },
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }

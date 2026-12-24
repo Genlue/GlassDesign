@@ -61,6 +61,7 @@ import com.glassdesign.glass.CrystalBackdrop
 import com.glassdesign.glass.LocalCrystalBackdrop
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
+import com.glassdesign.glass.glassSurface
 import com.glassdesign.glass.interactiveHighlight
 import com.glassdesign.glass.liquidGlassSurface
 import com.glassdesign.glass.rememberLiquidPressState
@@ -280,31 +281,13 @@ fun GlassCollapsibleCapsule(
     // 展开/收缩中段产生微妙的液滴表面张力拉伸（横向微拉、纵向微收），起止精确回归 1.0
     val liquidPulse = sin(morphProgress.coerceIn(0f, 1f) * PI).toFloat()
 
-    val glassMod = if (useLiveGlass) {
-        Modifier.restrainedLiquidGlass(
-            backdrop = stageBackdrop,
-            shape = { shape },
-            tint = tint,
-            blurRadius = 6.dp,
-            refractionHeight = 12.dp,
-            refractionAmount = 18.dp,
-            intensity = intensity,
-            fullRefraction = resolvedTier == ResolvedGlassTier.FullRefraction,
-            isDark = isDark,
-            shadow = Shadow(
-                radius = 14.dp,
-                offset = DpOffset(0.dp, 3.dp),
-                color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.12f),
-                alpha = 0.6f,
-            ),
-        )
-    } else {
-        Modifier.liquidGlassSurface(
-            shape = shape,
-            tint = tint,
-            highlightAlpha = if (isDark) 0.78f else 0.65f,
-        )
-    }
+    // Route uniformly through glassSurface (AppleGlass-17 AGSL on API 33+, consistent fallback below).
+    val glassMod = Modifier.glassSurface(
+        surface = SurfaceKind.Capsule,
+        shape = shape,
+        tint = tint,
+        elevationShadow = true,
+    )
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),

@@ -17,9 +17,10 @@ import { gzipSync } from 'node:zlib';
 const TEMPLATE = '应用/ui/dist/index.html';
 const GLUE = '应用/ui/dist/nm/gd.js';
 const WASM = '应用/ui/dist/nm/gd_bg.wasm';
+const WALLPAPER = 'host/assets/wallpaper.js';
 const OUT = 'index.html';
 
-for (const f of [TEMPLATE, GLUE, WASM]) {
+for (const f of [TEMPLATE, GLUE, WASM, WALLPAPER]) {
   if (!existsSync(f)) {
     console.error(`缺少 ${f}\n先跑：\n  cargo build -p glass-design-gallery --target wasm32-unknown-unknown --release\n  wasm-bindgen --target no-modules --no-typescript --remove-name-section --remove-producers-section --out-name gd --out-dir 应用/ui/dist/nm target/wasm32-unknown-unknown/release/glass_design_gallery.wasm`);
     process.exit(1);
@@ -28,6 +29,7 @@ for (const f of [TEMPLATE, GLUE, WASM]) {
 
 const html = readFileSync(TEMPLATE, 'utf8');
 const glue = readFileSync(GLUE, 'utf8').replace(/<\/script/gi, '<\\/script');
+const wallpaper = readFileSync(WALLPAPER, 'utf8').replace(/<\/script/gi, '<\\/script');
 const raw = readFileSync(WASM);
 const gz = gzipSync(raw, { level: 9 });
 const b64 = gz.toString('base64');
@@ -38,7 +40,7 @@ ${glue}
 </script>
 <script>
 /* 本地文件场景：wasm 以 base64(gzip) 内联，这里解压后直接同步实例化。
-   整个页面没有任何 import / fetch —— 双击 index.html 就能跑。 */
+   整个页面没有任何 import / fetch / 外部脚本 —— 双击 index.html 就能跑。 */
 (function () {
   var b64 = "${b64}";
   var bin = atob(b64);
@@ -61,7 +63,7 @@ ${glue}
 })();
 </script>`;
 
-const out = html.replace(
+let out = html.replace(
   /<script type="module">\s*import init from '\.\/glass_design_gallery\.js';\s*init\(\);\s*<\/script>/,
   boot
 );
@@ -70,6 +72,11 @@ if (out === html) {
   console.error('没匹配到 init 脚本块 —— 模板结构和脚本对不上了');
   process.exit(1);
 }
+
+out = out.replace(
+  /<script src="wallpaper\.js"><\/script>/,
+  `<script>\n${wallpaper}\n</script>`
+);
 
 writeFileSync(OUT, out, 'utf8');
 console.log(`${OUT} · ${(Buffer.byteLength(out) / 1024 / 1024).toFixed(2)} MB（wasm ${(raw.length / 1024 / 1024).toFixed(2)} MB → gzip ${(gz.length / 1024 / 1024).toFixed(2)} MB）`);

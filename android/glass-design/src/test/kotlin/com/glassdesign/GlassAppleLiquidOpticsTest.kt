@@ -106,7 +106,7 @@ class GlassAppleLiquidOpticsTest {
     }
 
     @Test
-    fun dropletGeometryNonSquareHasTangentArcsWithinValidBounds() {
+    fun dropletGeometryNonSquareHasExactCircularCapsAlignedWithWindows() {
         val sizes = listOf(
             300f to 80f,
             240f to 48f,
@@ -119,25 +119,33 @@ class GlassAppleLiquidOpticsTest {
             assertFalse(g.isCircle)
             assertEquals(4, g.arcs.size)
             val b = minOf(w, h) * 0.5f
-            val rEnd = g.arcs[1].radius
-            val bigR = g.arcs[0].radius
-            assertTrue(rEnd >= 0.94f * b - 1e-4f && rEnd < b)
-            assertEquals(g.arcs[3].radius, rEnd, 1e-3f)
-            assertEquals(g.arcs[2].radius, bigR, 1e-3f)
-            assertTrue(rEnd < bigR)
 
             for (i in g.arcs.indices) {
                 val arc = g.arcs[i]
-                assertTrue("sweep=${arc.sweepAngleDeg} must be in (0, 180)", arc.sweepAngleDeg > 0f && arc.sweepAngleDeg < 180f)
+                assertEquals("Exact semicircle cap radius (Windows parity, zero bulge)", b, arc.radius, 1e-3f)
+                assertEquals(90f, arc.sweepAngleDeg, 1e-3f)
                 val dx = arc.endX - arc.startX
                 val dy = arc.endY - arc.startY
                 val chord = sqrt(dx * dx + dy * dy)
                 assertTrue("chord $chord must be < 2R ${2f * arc.radius}", chord < 2f * arc.radius)
                 assertTrue(chord > 0f)
-
-                val next = g.arcs[(i + 1) % 4]
-                assertEquals(next.startX, arc.endX, 0.05f)
-                assertEquals(next.startY, arc.endY, 0.05f)
+            }
+            // Opposite quarter arcs on each semicircular end cap share exact junction points.
+            assertEquals(g.arcs[2].startX, g.arcs[1].endX, 0.05f)
+            assertEquals(g.arcs[2].startY, g.arcs[1].endY, 0.05f)
+            assertEquals(g.arcs[0].startX, g.arcs[3].endX, 0.05f)
+            assertEquals(g.arcs[0].startY, g.arcs[3].endY, 0.05f)
+            // Straight long sides have identical cross-axis coordinate (zero arch/bulge).
+            if (w >= h) {
+                assertEquals(0f, g.arcs[0].endY, 0.05f)
+                assertEquals(0f, g.arcs[1].startY, 0.05f)
+                assertEquals(h, g.arcs[2].endY, 0.05f)
+                assertEquals(h, g.arcs[3].startY, 0.05f)
+            } else {
+                assertEquals(w, g.arcs[0].endX, 0.05f)
+                assertEquals(w, g.arcs[1].startX, 0.05f)
+                assertEquals(0f, g.arcs[2].endX, 0.05f)
+                assertEquals(0f, g.arcs[3].startX, 0.05f)
             }
         }
     }

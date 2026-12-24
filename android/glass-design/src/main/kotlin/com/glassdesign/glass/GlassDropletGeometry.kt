@@ -1,6 +1,8 @@
 package com.glassdesign.glass
 
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -15,7 +17,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.math.tanh
 
 /**
  * Pure geometric description of one circular arc segment of the unified droplet capsule curve.
@@ -61,14 +62,11 @@ private fun Double.normalizePositiveDegrees(): Float {
 }
 
 /**
- * Computes the exact four circular arcs (`T_tl -> T_tr -> T_br -> T_bl`) of the droplet capsule for
- * a `[0, width] x [0, height]` rectangle, optionally inset by [inset] px.
- *
- * Math (canonical horizontal frame, center origin, y-down, `a = L/2`, `b = S/2`, `Δ = a - b`):
- * - `Δ <= 1e-6`: exact pure circle of radius `b` split into four coincident-center quarter arcs.
- * - `Δ > 1e-6`: `P = 0.06*b*tanh(Δ/(0.32*b))`, `r = b - P`, `d = a - r`,
- *   `R = b + Δ + Δ²/(2P)`, `sinA = d/(R-r)`, `cosA = sqrt(1 - sinA²)`,
- *   end centers `(±d, 0)` radius `r`, side centers `(0, R-b)` / `(0, b-R)` radius `R`.
+ * Computes exact circular-capsule geometry aligned 1:1 with Windows (`控件/src/base/droplet.rs` /
+ * SwiftUI `Capsule(style: .circular)`):
+ * - `Δ <= 1e-6`: exact pure circle of radius `b = min(w, h) / 2` split into four 90° quarter arcs.
+ * - `Δ > 1e-6`: **zero side/top/bottom bulge** — straight long edges with exact semicircular end caps
+ *   of radius `r = b = min(w, h) / 2` centered at `x = a ± (a - b)` (split into 4 quarter arcs).
  */
 fun computeGlassDropletGeometry(
     width: Float,
@@ -119,33 +117,19 @@ fun computeGlassDropletGeometry(
             )
         }
     } else {
-        val p = (0.06f * b) * tanh((delta / (0.32f * b)).toDouble()).toFloat()
-        val r = b - p
-        val d = a - r
-        val radiusR = b + delta + (delta * delta) / (2f * p)
-        val sinA = (d / (radiusR - r)).toDouble().coerceIn(0.0, 0.999999)
-        val cosA = sqrt(1.0 - sinA * sinA)
-        val tx = (d + r * sinA).toFloat()
-        val ty = (-r * cosA).toFloat()
-
-        val tTlX = a - tx
-        val tTlY = b + ty
-        val tTrX = a + tx
-        val tTrY = b + ty
-        val tBrX = a + tx
-        val tBrY = b - ty
-        val tBlX = a - tx
-        val tBlY = b - ty
-
+        // Exact Windows `droplet_spec`: straight top/bottom segments connecting exact semi-circle
+        // end caps of radius `b` centered at `(a - delta, b)` and `(a + delta, b)`. Zero bulge.
+        val leftCx = a - delta   // == b
+        val rightCx = a + delta  // == canonicalW - b
         listOf(
-            // Top arc around center (a, R)
-            CanonicalArc(a, radiusR, radiusR, tTlX, tTlY, tTrX, tTrY),
-            // Right end arc around center (a + d, b)
-            CanonicalArc(a + d, b, r, tTrX, tTrY, tBrX, tBrY),
-            // Bottom arc around center (a, Hc - R)
-            CanonicalArc(a, canonicalH - radiusR, radiusR, tBrX, tBrY, tBlX, tBlY),
-            // Left end arc around center (a - d, b)
-            CanonicalArc(a - d, b, r, tBlX, tBlY, tTlX, tTlY),
+            // Top-left quarter arc: (0, b) -> (b, 0)
+            CanonicalArc(leftCx, b, b, 0f, b, leftCx, 0f),
+            // Top-right quarter arc: (W-b, 0) -> (W, b)
+            CanonicalArc(rightCx, b, b, rightCx, 0f, canonicalW, b),
+            // Bottom-right quarter arc: (W, b) -> (W-b, H)
+            CanonicalArc(rightCx, b, b, canonicalW, b, rightCx, canonicalH),
+            // Bottom-left quarter arc: (b, H) -> (0, b)
+            CanonicalArc(leftCx, b, b, leftCx, canonicalH, 0f, b),
         )
     }
 
@@ -162,10 +146,7 @@ fun computeGlassDropletGeometry(
         val ex = mapX(c.ex, c.ey)
         val ey = mapY(c.ex, c.ey)
         val startDeg = atan2((sy - cy).toDouble(), (sx - cx).toDouble()) * RAD_TO_DEG
-        val endDeg = atan2((ey - cy).toDouble(), (ex - cx).toDouble()) * RAD_TO_DEG
-        var sweep = (endDeg - startDeg).normalizePositiveDegrees()
-        // Exact 1:1 quarter arcs are 90°, never 270° after floating-point wrap.
-        if (isCircle) sweep = 90f
+        val sweep = 90f
         GlassDropletArc(
             centerX = cx,
             centerY = cy,
@@ -370,7 +351,7 @@ fun computeAppleGlassBgOffsetPx(
     bitmapOriginRootY: Float,
 ): FloatArray = floatArrayOf(componentRootX - bitmapOriginRootX, componentRootY - bitmapOriginRootY)
 
-/** Appends the unified four-arc droplet curve to this Compose [Path]. */
+/** Appends the exact Windows-parity circular capsule curve (`Capsule(style: .circular)`) to this [Path]. */
 fun Path.addGlassDroplet(
     width: Float,
     height: Float,
@@ -378,28 +359,26 @@ fun Path.addGlassDroplet(
     offsetX: Float = 0f,
     offsetY: Float = 0f,
 ) {
-    val geometry = computeGlassDropletGeometry(width, height, inset)
-    val first = geometry.arcs.firstOrNull() ?: return
-    moveTo(first.startX + offsetX, first.startY + offsetY)
-    for (arc in geometry.arcs) {
-        arcTo(
-            Rect(
-                left = arc.centerX - arc.radius + offsetX,
-                top = arc.centerY - arc.radius + offsetY,
-                right = arc.centerX + arc.radius + offsetX,
-                bottom = arc.centerY + arc.radius + offsetY,
-            ),
-            arc.startAngleDeg,
-            arc.sweepAngleDeg,
-            false,
-        )
-    }
-    close()
+    if (width <= 0f || height <= 0f) return
+    val safeInset = inset.coerceAtLeast(0f).coerceAtMost((min(width, height) * 0.5f - 0.5f).coerceAtLeast(0f))
+    val innerW = (width - safeInset * 2f).coerceAtLeast(0.1f)
+    val innerH = (height - safeInset * 2f).coerceAtLeast(0.1f)
+    val r = min(innerW, innerH) * 0.5f
+    addRoundRect(
+        RoundRect(
+            left = offsetX + safeInset,
+            top = offsetY + safeInset,
+            right = offsetX + safeInset + innerW,
+            bottom = offsetY + safeInset + innerH,
+            cornerRadius = CornerRadius(r, r),
+        ),
+    )
 }
 
 /**
- * Single public capsule [Shape] for GlassDesign liquid glass. Square bounds (`W == H`) produce an
- * exact pure circle from the same four-arc geometry — never a separate `CircleShape` type.
+ * Single public capsule [Shape] for GlassDesign liquid glass, matching Windows (`droplet.rs` /
+ * SwiftUI `Capsule(style: .circular)`) 1:1: straight long edges + exact semicircular end caps
+ * (`r = min(w, h) / 2`), and an exact pure circle when `W == H`. Zero side/edge bulge.
  */
 data class GlassDropletCapsuleShape(
     val inset: Dp = 0.dp,
@@ -410,8 +389,20 @@ data class GlassDropletCapsuleShape(
         density: androidx.compose.ui.unit.Density,
     ): Outline {
         if (size.width <= 0f || size.height <= 0f) return Outline.Generic(Path())
-        val insetPx = with(density) { inset.toPx() }
-        val path = Path().apply { addGlassDroplet(size.width, size.height, insetPx) }
-        return Outline.Generic(path)
+        val safeInset = with(density) { inset.toPx() }
+            .coerceAtLeast(0f)
+            .coerceAtMost((min(size.width, size.height) * 0.5f - 0.5f).coerceAtLeast(0f))
+        val innerW = (size.width - safeInset * 2f).coerceAtLeast(0.1f)
+        val innerH = (size.height - safeInset * 2f).coerceAtLeast(0.1f)
+        val r = min(innerW, innerH) * 0.5f
+        return Outline.Rounded(
+            RoundRect(
+                left = safeInset,
+                top = safeInset,
+                right = safeInset + innerW,
+                bottom = safeInset + innerH,
+                cornerRadius = CornerRadius(r, r),
+            ),
+        )
     }
 }

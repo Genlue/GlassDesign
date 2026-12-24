@@ -61,15 +61,12 @@
   color: var(--text-secondary);
 }
 
-.c-glass-effects-setting__range {
+.c-glass-effects-setting__slider {
   width: 100%;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
+  padding-inline: 2px;
+  box-sizing: border-box;
 }
 
-.c-glass-effects-setting__range:focus-visible {
-  outline: 2px solid var(--accent-ring);
-  outline-offset: 2px;
-  border-radius: var(--r-pill);
+.c-glass-effects-setting__slider .c-slider {
+  width: 100%;
 }

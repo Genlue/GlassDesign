@@ -1,5 +1,7 @@
 mod pages;
 
+use std::sync::Arc;
+
 use glass_design::prelude::*;
 use leptos::prelude::*;
 use pages::*;
@@ -14,6 +16,7 @@ pub fn start() {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum GallerySection {
+    Framework,
     Basics,
     Forms,
     Appearance,
@@ -23,12 +26,44 @@ enum GallerySection {
     Toolbars,
     Overlays,
     Tuner,
-    Framework,
 }
 
 impl GallerySection {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Framework => "framework",
+            Self::Basics => "basics",
+            Self::Forms => "forms",
+            Self::Appearance => "appearance",
+            Self::Data => "data",
+            Self::Navigation => "navigation",
+            Self::Panels => "panels",
+            Self::Toolbars => "toolbars",
+            Self::Overlays => "overlays",
+            Self::Tuner => "tuner",
+        }
+    }
+
+    fn from_hash(hash: &str) -> Option<Self> {
+        match hash.trim_start_matches('#').to_ascii_lowercase().as_str() {
+            "" | "framework" | "swiftui27" | "framework27" => Some(Self::Framework),
+            "basics" | "basic" => Some(Self::Basics),
+            "forms" | "form" => Some(Self::Forms),
+            "appearance" => Some(Self::Appearance),
+            "data" => Some(Self::Data),
+            "navigation" | "nav" => Some(Self::Navigation),
+            "panels" | "panel" => Some(Self::Panels),
+            "toolbars" | "toolbar" => Some(Self::Toolbars),
+            "overlays" | "overlay" => Some(Self::Overlays),
+            "tuner" | "optics" => Some(Self::Tuner),
+            _ => None,
+        }
+    }
+
     fn title(self, is_en: bool) -> &'static str {
         match (self, is_en) {
+            (Self::Framework, false) => "SwiftUI 27 概览",
+            (Self::Framework, true) => "SwiftUI 27 Overview",
             (Self::Basics, false) => "基础控件",
             (Self::Basics, true) => "Basics",
             (Self::Forms, false) => "表单与选择器",
@@ -47,13 +82,28 @@ impl GallerySection {
             (Self::Overlays, true) => "Overlays & Feedback",
             (Self::Tuner, false) => "光学调节",
             (Self::Tuner, true) => "Optics Tuner",
-            (Self::Framework, false) => "框架 / SwiftUI 27",
-            (Self::Framework, true) => "Framework / SwiftUI 27",
+        }
+    }
+
+    fn short_title(self, is_en: bool) -> &'static str {
+        match (self, is_en) {
+            (Self::Framework, false) => "概览",
+            (Self::Framework, true) => "Overview",
+            (Self::Basics, false) => "基础",
+            (Self::Basics, true) => "Basics",
+            (Self::Forms, false) => "表单",
+            (Self::Forms, true) => "Forms",
+            (Self::Appearance, false) => "外观",
+            (Self::Appearance, true) => "Look",
+            (Self::Tuner, false) => "光学",
+            (Self::Tuner, true) => "Optics",
+            _ => self.title(is_en),
         }
     }
 
     fn icon(self) -> IconName {
         match self {
+            Self::Framework => IconName::SPARKLES,
             Self::Basics => IconName::LAYOUT_GRID,
             Self::Forms => IconName::SQUARE_PEN,
             Self::Appearance => IconName::PALETTE,
@@ -62,8 +112,60 @@ impl GallerySection {
             Self::Panels => IconName::COLUMNS_2,
             Self::Toolbars => IconName::APP_WINDOW,
             Self::Overlays => IconName::LAYERS,
-            Self::Tuner => IconName::SPARKLES,
-            Self::Framework => IconName::APP_WINDOW,
+            Self::Tuner => IconName::SLIDERS,
+        }
+    }
+
+    fn all() -> [Self; 10] {
+        [
+            Self::Framework,
+            Self::Basics,
+            Self::Forms,
+            Self::Appearance,
+            Self::Data,
+            Self::Navigation,
+            Self::Panels,
+            Self::Toolbars,
+            Self::Overlays,
+            Self::Tuner,
+        ]
+    }
+}
+
+fn read_section_hash() -> GallerySection {
+    web_sys::window()
+        .and_then(|win| js_sys::Reflect::get(win.as_ref(), &wasm_bindgen::JsValue::from_str("location")).ok())
+        .and_then(|loc| js_sys::Reflect::get(&loc, &wasm_bindgen::JsValue::from_str("hash")).ok())
+        .and_then(|h| h.as_string())
+        .and_then(|s| GallerySection::from_hash(&s))
+        .unwrap_or(GallerySection::Framework)
+}
+
+fn write_section_hash(sec: GallerySection) {
+    if let Some(win) = web_sys::window() {
+        let Ok(hist) = js_sys::Reflect::get(win.as_ref(), &wasm_bindgen::JsValue::from_str("history")) else {
+            return;
+        };
+        let Ok(replace_fn) = js_sys::Reflect::get(&hist, &wasm_bindgen::JsValue::from_str("replaceState")) else {
+            return;
+        };
+        let Some(replace_fn) = replace_fn.dyn_ref::<js_sys::Function>() else {
+            return;
+        };
+        let target_url = format!("#{}", sec.id());
+        let _ = replace_fn.call3(
+            &hist,
+            &wasm_bindgen::JsValue::NULL,
+            &wasm_bindgen::JsValue::from_str(""),
+            &wasm_bindgen::JsValue::from_str(&target_url),
+        );
+    }
+}
+
+fn scroll_stage_to_top() {
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        if let Ok(Some(stage)) = doc.query_selector(".l-glass-app .l-stage") {
+            stage.set_scroll_top(0);
         }
     }
 }
@@ -99,89 +201,28 @@ fn install_context_menu(ctx: RwSignal<Option<(f64, f64)>>) {
     std::mem::forget(cb);
 }
 
-fn section_from_hash() -> Option<GallerySection> {
-    let win = web_sys::window()?;
-    let hash = js_sys::Reflect::get(win.as_ref(), &wasm_bindgen::JsValue::from_str("location"))
-        .ok()
-        .and_then(|loc| {
-            js_sys::Reflect::get(&loc, &wasm_bindgen::JsValue::from_str("hash")).ok()
-        })?
-        .as_string()?;
-    match hash.trim_start_matches('#').to_ascii_lowercase().as_str() {
-        "framework" | "swiftui27" | "framework27" => Some(GallerySection::Framework),
-        _ => None,
-    }
-}
-
-fn write_section_hash(sec: GallerySection) {
-    if let Some(win) = web_sys::window() {
-        let Ok(hist) = js_sys::Reflect::get(win.as_ref(), &wasm_bindgen::JsValue::from_str("history")) else {
-            return;
-        };
-        let Ok(replace_fn) = js_sys::Reflect::get(&hist, &wasm_bindgen::JsValue::from_str("replaceState")) else {
-            return;
-        };
-        let Some(replace_fn) = replace_fn.dyn_ref::<js_sys::Function>() else { return };
-        let target_url = match sec {
-            GallerySection::Framework => "#framework".to_string(),
-            _ => js_sys::Reflect::get(win.as_ref(), &wasm_bindgen::JsValue::from_str("location"))
-                .ok()
-                .and_then(|loc| {
-                    let path = js_sys::Reflect::get(&loc, &wasm_bindgen::JsValue::from_str("pathname"))
-                        .ok()?.as_string()?;
-                    let search = js_sys::Reflect::get(&loc, &wasm_bindgen::JsValue::from_str("search"))
-                        .ok()?.as_string()?;
-                    Some(format!("{path}{search}"))
-                })
-                .unwrap_or_else(|| "/".to_string()),
-        };
-        let _ = replace_fn.call3(
-            &hist,
-            &wasm_bindgen::JsValue::NULL,
-            &wasm_bindgen::JsValue::from_str(""),
-            &wasm_bindgen::JsValue::from_str(&target_url),
-        );
-    }
-}
-
 #[component]
 fn App() -> impl IntoView {
-    let _theme = Theme::provide();
+    let theme = Theme::provide();
     let locale = RwSignal::new_local(Locale::ZhCn);
     provide_locale(locale);
-    let section = RwSignal::new(section_from_hash().unwrap_or(GallerySection::Basics));
-    let is_framework = Signal::derive(move || section.get() == GallerySection::Framework);
+    let is_en = move || matches!(locale.get(), Locale::En);
+
+    let section = RwSignal::new(read_section_hash());
+    let palette_open = RwSignal::new(false);
+    let ctx = RwSignal::new(None::<(f64, f64)>);
+    install_context_menu(ctx);
+
     window_event_listener(leptos::ev::hashchange, move |_| {
-        section.set(section_from_hash().unwrap_or(GallerySection::Basics));
+        section.set(read_section_hash());
+        scroll_stage_to_top();
     });
 
-    // 经典 Gallery 常驻挂载、进入框架页时 display:none 隐藏：避免整棵 AppShell 子树被
-    // dispose 时把 thread_local 的 TOASTS / OverlayHost 等共享信号所属 Owner 一并释放，
-    // 切回框架页访问已释放信号触发 panic。保留 ClassicGallery 常驻还能保住返回时的页签状态。
-    view! {
-        <div style=move || if is_framework.get() { "display: none;" } else { "display: contents;" }>
-            <ClassicGallery locale=locale section=section />
-        </div>
-        <Show when=move || is_framework.get()>
-            <FrameworkAppDemo
-                locale=locale
-                on_exit=Callback::new(move |_| {
-                    write_section_hash(GallerySection::Tuner);
-                    section.set(GallerySection::Tuner);
-                })
-            />
-        </Show>
-    }
-}
-
-#[component]
-fn ClassicGallery(
-    locale: RwSignal<Locale, leptos::reactive::owner::LocalStorage>,
-    section: RwSignal<GallerySection>,
-) -> impl IntoView {
-    let nav_hidden = RwSignal::new(false);
-
-    let is_en = move || matches!(locale.get(), Locale::En);
+    let navigate = Callback::new(move |sec: GallerySection| {
+        write_section_hash(sec);
+        section.set(sec);
+        scroll_stage_to_top();
+    });
 
     let lang_options = vec![
         SegmentedOption::new("zh", "中").title("中文"),
@@ -195,35 +236,56 @@ fn ClassicGallery(
         locale.set(if v == "en" { Locale::En } else { Locale::ZhCn });
     });
 
-    let wave_items = RwSignal::new(Vec::<WaveItem>::new());
-    Effect::new(move |_| {
-        let _ = section.get();
-        scan_sections(wave_items);
-    });
+    let primary_actions = vec![
+        GlassToolbarAction::new("search", "搜索与命令 (Ctrl+K)", IconName::SEARCH),
+        GlassToolbarAction::new("framework", "回到概览", IconName::SPARKLES),
+    ];
+    let overflow_actions = vec![
+        GlassToolbarAction::new("theme", "切换明暗主题", IconName::MOON),
+        GlassToolbarAction::new("appearance", "打开外观与通透度", IconName::PALETTE),
+        GlassToolbarAction::new("tuner", "打开光学调节", IconName::SLIDERS),
+    ];
 
-    let page = move || match section.get() {
-        GallerySection::Basics => view! { <BasicPage /> }.into_any(),
-        GallerySection::Forms => view! { <FormPage /> }.into_any(),
-        GallerySection::Appearance => view! { <AppearancePage /> }.into_any(),
-        GallerySection::Data => view! { <DataPage /> }.into_any(),
-        GallerySection::Navigation => view! { <NavPage /> }.into_any(),
-        GallerySection::Panels => view! { <PanelsPage /> }.into_any(),
-        GallerySection::Toolbars => view! { <ToolbarPage /> }.into_any(),
-        GallerySection::Overlays => view! { <OverlayPage /> }.into_any(),
-        GallerySection::Tuner => view! { <TunerPage /> }.into_any(),
-        GallerySection::Framework => view! { <TunerPage /> }.into_any(),
+    let toggle_theme = move || {
+        let next = match theme.mode.get_untracked() {
+            ThemeMode::Dark => ThemeMode::Light,
+            _ => ThemeMode::Dark,
+        };
+        theme.set_mode(next);
     };
 
-    let ctx = RwSignal::new(None::<(f64, f64)>);
-    install_context_menu(ctx);
-    let ctx_items = vec![
-        MenuItem::new("sync", "同步令牌").icon(IconName::REFRESH_CW).shortcut("⌘R"),
-        MenuItem::new("copy", "复制配置").icon(IconName::COPY).shortcut("⌘C"),
-        MenuItem::new("reset", "重置选项")
-            .icon(IconName::ROTATE_CCW)
-            .separator_before()
-            .danger(),
-    ];
+    let chrome: ChildrenFn = Arc::new(move || view! { <TrafficLights /> }.into_any());
+
+    let p_actions = primary_actions.clone();
+    let o_actions = overflow_actions.clone();
+    let l_opts = lang_options.clone();
+    let toolbar_actions: ChildrenFn = Arc::new(move || {
+        let p = p_actions.clone();
+        let o = o_actions.clone();
+        let opts = l_opts.clone();
+        view! {
+            <GlassToolbarActions
+                primary=p
+                overflow=o
+                label="快捷操作"
+                on_action=Callback::new(move |id: String| match id.as_str() {
+                    "search" => palette_open.set(true),
+                    "framework" => navigate.run(GallerySection::Framework),
+                    "theme" => toggle_theme(),
+                    "appearance" => navigate.run(GallerySection::Appearance),
+                    "tuner" => navigate.run(GallerySection::Tuner),
+                    _ => { toast(format!("动作：{id}")); }
+                })
+            />
+            <Capsule class="c-capsule--circle">
+                <ThemeToggle />
+            </Capsule>
+            <Capsule>
+                <Segmented options=opts value=lang_value on_change=set_lang />
+            </Capsule>
+        }
+        .into_any()
+    });
 
     let foundations = [
         GallerySection::Basics,
@@ -237,159 +299,202 @@ fn ClassicGallery(
         GallerySection::Toolbars,
         GallerySection::Overlays,
         GallerySection::Tuner,
-        GallerySection::Framework,
     ];
 
-    view! {
-        <AppShell nav_hidden=Signal::derive(move || nav_hidden.get())>
-            <Toolbar>
-            <ToolbarChrome>
-                <TrafficLights />
-                <Capsule class="l-chrome__toggle c-capsule--circle">
-                        {move || {
-                            let hidden = nav_hidden.get();
-                            let icon = if hidden { IconName::PANEL_RIGHT } else { IconName::PANEL_LEFT };
-                            let label = if hidden { "展开侧边栏" } else { "收起侧边栏" };
-                            view! {
-                                <IconButton
-                                    icon=icon
-                                    label=label
-                                    variant=IconButtonVariant::Plain
-                                    on_click=Callback::new(move |_| nav_hidden.update(|h| *h = !*h))
-                                />
-                            }
-                        }}
-                    </Capsule>
-                </ToolbarChrome>
-                <ToolbarLead>
-                    {move || {
-                        let title = section.get().title(is_en()).to_string();
+    let sidebar: ChildrenFn = Arc::new(move || {
+        let en = is_en();
+        view! {
+            <NavGroup>
+                <NavSection label=if en { "Declarative Shell" } else { "声明式框架" } />
+                <NavItem
+                    icon=GallerySection::Framework.icon()
+                    label=GallerySection::Framework.title(en)
+                    badge="27"
+                    selected=Signal::derive(move || section.get() == GallerySection::Framework)
+                    on_click=Callback::new(move |_| navigate.run(GallerySection::Framework))
+                />
+                <NavSection label=if en { "Foundations" } else { "基础与表单" } />
+                {foundations
+                    .into_iter()
+                    .map(|item| {
                         view! {
-                            <ToolbarTitle
-                                title=title
-                                subtitle=format!("GlassDesign · v{VERSION}")
+                            <NavItem
+                                icon=item.icon()
+                                label=item.title(en)
+                                selected=Signal::derive(move || section.get() == item)
+                                on_click=Callback::new(move |_| navigate.run(item))
                             />
                         }
-                    }}
-                </ToolbarLead>
-                <ToolbarPills>
-                    <Capsule class="c-capsule--circle">
-                        <ThemeToggle />
-                    </Capsule>
-                    <Capsule>
-                        <Segmented
-                            options=lang_options
-                            value=lang_value
-                            on_change=set_lang
-                        />
-                    </Capsule>
-                </ToolbarPills>
-            </Toolbar>
+                    })
+                    .collect_view()}
+                <NavSection label=if en { "Workspace & Optics" } else { "布局、反馈与光学" } />
+                {workspace
+                    .into_iter()
+                    .map(|item| {
+                        let badge = match item {
+                            GallerySection::Tuner => "FFI",
+                            _ => "",
+                        };
+                        view! {
+                            <NavItem
+                                icon=item.icon()
+                                label=item.title(en)
+                                badge=badge
+                                selected=Signal::derive(move || section.get() == item)
+                                on_click=Callback::new(move |_| navigate.run(item))
+                            />
+                        }
+                    })
+                    .collect_view()}
+            </NavGroup>
+            <div class="gd-nav-foot">
+                <span>{format!("GlassDesign v{VERSION}")}</span>
+                <span>"Windows / Web"</span>
+            </div>
+        }
+        .into_any()
+    });
 
-            <NavColumn>
-                {move || {
-                    let en = is_en();
-                    view! {
-                        <NavGroup>
-                            <NavSection label=if en { "Foundations" } else { "基础与表单" } />
-                            {foundations
-                                .into_iter()
-                                .map(|item| {
-                                    view! {
-                                        <NavItem
-                                            icon=item.icon()
-                                            label=item.title(en)
-                                            selected=Signal::derive(move || section.get() == item)
-                                            on_click=Callback::new(move |_| {
-                                                write_section_hash(item);
-                                                section.set(item);
-                                            })
-                                        />
-                                    }
-                                })
-                                .collect_view()}
-                            <NavSection label=if en { "Workspace & Optics" } else { "布局、反馈与光学" } />
-                            {workspace
-                                .into_iter()
-                                .map(|item| {
-                                    let badge = match item {
-                                        GallerySection::Tuner => "FFI",
-                                        GallerySection::Framework => "27",
-                                        _ => "",
-                                    };
-                                    view! {
-                                        <NavItem
-                                            icon=item.icon()
-                                            label=item.title(en)
-                                            badge=badge
-                                            selected=Signal::derive(move || section.get() == item)
-                                            on_click=Callback::new(move |_| {
-                                                write_section_hash(item);
-                                                section.set(item);
-                                            })
-                                        />
-                                    }
-                                })
-                                .collect_view()}
-                        </NavGroup>
-                        <div style="margin-top:auto;padding:12px 14px 8px;display:flex;justify-content:space-between;font-size:11px;color:var(--text-tertiary);border-top:0.5px solid var(--line-soft)">
-                            <span>{format!("GlassDesign v{VERSION}")}</span>
-                            <span>"Web / Win"</span>
-                        </div>
+    let tab_sections = [
+        GallerySection::Framework,
+        GallerySection::Basics,
+        GallerySection::Forms,
+        GallerySection::Appearance,
+        GallerySection::Tuner,
+    ];
+    let tab_items = Signal::derive(move || {
+        let en = is_en();
+        tab_sections
+            .into_iter()
+            .map(|s| GlassTabBarItem::new(s.id(), s.short_title(en)).icon(s.icon()))
+            .collect::<Vec<_>>()
+    });
+    let tab_selected = RwSignal::new(section.get_untracked().id().to_string());
+    Effect::new(move |_| {
+        let cur = section.get().id().to_string();
+        if tab_selected.get_untracked() != cur {
+            tab_selected.set(cur);
+        }
+    });
+    Effect::new(move |_| {
+        let next = tab_selected.get();
+        if let Some(target) = GallerySection::from_hash(&next) {
+            if section.get_untracked() != target {
+                write_section_hash(target);
+                section.set(target);
+                scroll_stage_to_top();
+            }
+        }
+    });
+
+    let bottom_bar: ChildrenFn = Arc::new(move || {
+        view! {
+            <GlassBottomBar>
+                <GlassTabBar
+                    items=tab_items
+                    selected=tab_selected
+                    auto_minimize=true
+                    prominent_icon=IconName::SEARCH
+                    prominent_label="打开命令面板 (Ctrl+K)"
+                    on_prominent_click=Callback::new(move |_| palette_open.set(true))
+                />
+            </GlassBottomBar>
+        }
+        .into_any()
+    });
+
+    let palette_actions = Signal::derive(move || {
+        let en = is_en();
+        let mut list: Vec<GlassCommandAction> = GallerySection::all()
+            .into_iter()
+            .map(|sec| {
+                GlassCommandAction::new(sec.id(), sec.title(en))
+                    .subtitle(if en { "Jump to section" } else { "切换到该组件分区" })
+                    .icon(sec.icon())
+            })
+            .collect();
+        list.push(
+            GlassCommandAction::new("toggle-theme", if en { "Toggle Light / Dark" } else { "切换深色 / 浅色主题" })
+                .subtitle(if en { "Switch glass material polarity" } else { "切换明暗液态玻璃配方" })
+                .shortcut("⌘T")
+                .icon(IconName::MOON),
+        );
+        list.push(
+            GlassCommandAction::new("toggle-locale", if en { "Switch Language (中 / EN)" } else { "切换界面语言 (中 / EN)" })
+                .icon(IconName::GLOBE),
+        );
+        list
+    });
+
+    let ctx_items = vec![
+        MenuItem::new("search", "命令面板…").icon(IconName::SEARCH).shortcut("Ctrl+K"),
+        MenuItem::new("theme", "切换深色 / 浅色").icon(IconName::MOON),
+        MenuItem::new("appearance", "外观与通透度").icon(IconName::PALETTE).separator_before(),
+        MenuItem::new("tuner", "光学调节").icon(IconName::SLIDERS),
+    ];
+
+    let page = move || match section.get() {
+        GallerySection::Framework => view! { <FrameworkPage palette_open=palette_open /> }.into_any(),
+        GallerySection::Basics => view! { <BasicPage /> }.into_any(),
+        GallerySection::Forms => view! { <FormPage /> }.into_any(),
+        GallerySection::Appearance => view! { <AppearancePage /> }.into_any(),
+        GallerySection::Data => view! { <DataPage /> }.into_any(),
+        GallerySection::Navigation => view! { <NavPage /> }.into_any(),
+        GallerySection::Panels => view! { <PanelsPage /> }.into_any(),
+        GallerySection::Toolbars => view! { <ToolbarPage /> }.into_any(),
+        GallerySection::Overlays => view! { <OverlayPage /> }.into_any(),
+        GallerySection::Tuner => view! { <TunerPage /> }.into_any(),
+    };
+
+    view! {
+        <GlassFrameworkApp
+            title=Signal::derive(move || section.get().title(is_en()).to_string())
+            subtitle=Signal::derive(move || format!("GlassDesign · v{VERSION}"))
+            chrome=chrome
+            toolbar_actions=toolbar_actions
+            sidebar=sidebar
+            bottom_bar=bottom_bar
+        >
+            {page}
+            <GlassCommandPalette
+                open=palette_open
+                on_close=Callback::new(move |_| palette_open.set(false))
+                on_open_change=Callback::new(move |v: bool| palette_open.set(v))
+                actions=palette_actions
+                placeholder="搜索分区、命令或主题…"
+                on_execute=Callback::new(move |id: String| match id.as_str() {
+                    "toggle-theme" => toggle_theme(),
+                    "toggle-locale" => locale.update(|l| {
+                        *l = if *l == Locale::En { Locale::ZhCn } else { Locale::En };
+                    }),
+                    other => {
+                        if let Some(sec) = GallerySection::from_hash(other) {
+                            navigate.run(sec);
+                        }
                     }
-                }}
-            </NavColumn>
-
-            <Main>
-                <ScrollArea>{page}</ScrollArea>
-                <div class="c-topveil"></div>
-                <SectionWave items=Signal::derive(move || wave_items.get()) />
-            </Main>
-
+                })
+            />
             <Menu
                 open=Signal::derive(move || ctx.get().is_some())
                 anchor=Signal::derive(move || {
                     let (x, y) = ctx.get().unwrap_or((0.0, 0.0));
-                    (x, y, 180.0)
+                    (x, y, 184.0)
                 })
                 items=ctx_items
                 label="上下文菜单"
                 focus_first=false
                 on_select=Callback::new(move |id: String| {
-                    toast(format!("已触发：{id}"));
+                    match id.as_str() {
+                        "search" => palette_open.set(true),
+                        "theme" => toggle_theme(),
+                        "appearance" => navigate.run(GallerySection::Appearance),
+                        "tuner" => navigate.run(GallerySection::Tuner),
+                        _ => {}
+                    }
                     ctx.set(None);
                 })
                 on_close=Callback::new(move |_| ctx.set(None))
             />
-        </AppShell>
+        </GlassFrameworkApp>
     }
-}
-
-fn scan_sections(out: RwSignal<Vec<WaveItem>>) {
-    let Some(window) = web_sys::window() else {
-        return;
-    };
-    let cb = Closure::once_into_js(move || {
-        let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
-            return;
-        };
-        let Ok(nodes) = doc.query_selector_all(".gd-page .c-section") else {
-            return;
-        };
-        let mut items = Vec::new();
-        for i in 0..nodes.length() {
-            let Some(node) = nodes.get(i) else { continue };
-            let Ok(el) = node.dyn_into::<web_sys::Element>() else {
-                continue;
-            };
-            let label = el.text_content().unwrap_or_default().trim().to_string();
-            if label.is_empty() {
-                continue;
-            }
-            let _ = el.set_id(&format!("sec-{i}"));
-            items.push(WaveItem { id: i.to_string(), label });
-        }
-        out.set(items);
-    });
-    let _ = window.request_animation_frame(cb.unchecked_ref::<js_sys::Function>());
 }

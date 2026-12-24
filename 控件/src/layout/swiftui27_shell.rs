@@ -10,7 +10,7 @@ use crate::base::i18n::{t, Locale};
 use crate::base::icon::{Icon, IconName};
 use crate::base::id::next_id;
 use crate::base::overlay::{
-    listen_window, schedule_after, GlobalListener, OverlayHost, OverlayId, OverlayKind,
+    listen_window, GlobalListener, OverlayHost, OverlayId, OverlayKind,
 };
 use crate::layout::framework::FrameworkBarMinimization;
 use crate::layout::glass_primitives::{GlassSurface, GlassSurfaceKind};
@@ -510,6 +510,50 @@ fn place_tabbar_indicator(list_ref: NodeRef<leptos::html::Div>) {
     let _ = list_el.set_attribute("data-ind-ready", "true");
 }
 
+/// 展开/收起过渡期间逐帧锁死滑块位置与宽度到当前选中按钮，防止滞后 CSS transition 导致左右乱飘。
+fn track_tabbar_indicator(
+    list_ref: NodeRef<leptos::html::Div>,
+    gen: Rc<std::cell::Cell<u32>>,
+    duration_ms: f64,
+) {
+    let my_gen = gen.get().wrapping_add(1);
+    gen.set(my_gen);
+    let Some(win) = web_sys::window() else {
+        place_tabbar_indicator(list_ref);
+        return;
+    };
+    if let Some(list_el) = list_ref.get_untracked() {
+        let _ = list_el.set_attribute("data-ind-tracking", "true");
+    }
+    let start = js_sys::Date::now();
+    let step: Rc<std::cell::RefCell<Option<wasm_bindgen::closure::Closure<dyn FnMut()>>>> =
+        Rc::new(std::cell::RefCell::new(None));
+    let step_clone = step.clone();
+    let gen_clone = gen.clone();
+    let cb = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+        if gen_clone.get() != my_gen {
+            step_clone.borrow_mut().take();
+            return;
+        }
+        place_tabbar_indicator(list_ref);
+        if js_sys::Date::now() - start >= duration_ms {
+            if let Some(list_el) = list_ref.get_untracked() {
+                let _ = list_el.remove_attribute("data-ind-tracking");
+            }
+            step_clone.borrow_mut().take();
+            return;
+        }
+        if let Some(w) = web_sys::window() {
+            if let Some(ref closure) = *step_clone.borrow() {
+                let _ = w.request_animation_frame(closure.as_ref().unchecked_ref());
+            }
+        }
+    });
+    let func = cb.as_ref().unchecked_ref::<js_sys::Function>().clone();
+    *step.borrow_mut() = Some(cb);
+    let _ = win.request_animation_frame(&func);
+}
+
 /// Floating Liquid Glass tab bar with sliding capsule selection indicator,
 /// WAI-ARIA keyboard navigation, optional `auto_minimize` (SwiftUI 27
 /// `toolbarMinimizationBehavior(.onScrollDown)` mapping) and an optional detached
@@ -560,20 +604,33 @@ pub fn GlassTabBar(
         }
     };
 
+    let track_gen = Rc::new(std::cell::Cell::new(0u32));
+    let effect_track_gen = track_gen.clone();
+    let prev_min = StoredValue::new_local(Option::<bool>::None);
+
+    // 切换选中项 / 列表变动：保留丝滑 CSS 滑动过渡（不进入 tracking 模式）；
+    // 展开/收起状态变动：逐帧 rAF 锁定指示器与选中项 1:1 贴合，杜绝左右乱飘。
     Effect::new(move |_| {
         let _ = selected.get();
-        let _ = is_minimized.get();
         let _ = items.get();
-        place_tabbar_indicator(list_ref);
+        let cur_min = is_minimized.get();
+        let prev = prev_min.get_value();
+        prev_min.set_value(Some(cur_min));
+        match prev {
+            Some(p) if p != cur_min => {
+                track_tabbar_indicator(list_ref, effect_track_gen.clone(), 380.0);
+            }
+            _ => {
+                // 若正在展开/收起，交由 rAF 追踪循环更新，避免打断
+                place_tabbar_indicator(list_ref);
+            }
+        }
     });
 
-    Effect::new(move |_| {
-        let _ = is_minimized.get();
-        schedule_after(340.0, move || place_tabbar_indicator(list_ref));
-    });
-
+    // 窗口尺寸变动时重新贴合（不触发多余滑动飘移）
+    let resize_track_gen = track_gen.clone();
     let resize_listener = window_event_listener(leptos::ev::resize, move |_| {
-        place_tabbar_indicator(list_ref);
+        track_tabbar_indicator(list_ref, resize_track_gen.clone(), 60.0);
     });
     on_cleanup(move || resize_listener.remove());
 
@@ -703,7 +760,6 @@ pub fn GlassTabBar(
                     role="tablist"
                     node_ref=list_ref
                     on:keydown=on_keydown
-                    on:transitionend=move |_| place_tabbar_indicator(list_ref)
                 >
                     <div class="g-tabbar__indicator" aria-hidden="true"></div>
                     <For

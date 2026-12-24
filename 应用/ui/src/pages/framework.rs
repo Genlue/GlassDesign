@@ -1,9 +1,8 @@
-//! “框架 / SwiftUI 27” dogfood 演示页 —— 整个页面本身由一个 `GlassFrameworkApp` 驱动，
-//! 内部真实使用 `GlassScreen`、`GlassNavigationStack`、`GlassNavigationSplitView`、
-//! `GlassTabBar`（含 `auto_minimize` 与 `prominent_icon`）、`GlassBottomBar`（`accessory` 迷你条）、
-//! `GlassCommandPalette`（内建 Ctrl+K / ⌘K）、`GlassLoadable`（含 `Rc` 数据与 `Rc` 闭包）、
-//! `GlassToolbarActions`、`ConcentricShape`、`ScrollEdgeEffect`、`GlassSurface` / `GlassUnion`、
-//! `GlassFormValidator` + `GlassValidatedField` 与 `GlassSettingsGroup`。
+//! “SwiftUI 27 概览” 演示页 —— 直接作为 `<GlassScreen>` 嵌入根部单一 `GlassFrameworkApp`，
+//! 内部真实使用 `GlassSettingsGroup`、`GlassSurface` / `GlassUnion`、`GlassEffectContainer`、
+//! `ConcentricShape`、`ScrollEdgeEffect`、`GlassNavigationStack`、`GlassNavigationSplitView`、
+//! `GlassToolbarActions`、`GlassTabBar`（含 `auto_minimize` 与 `prominent_icon`）、
+//! `GlassLoadable`（含 `Rc` 数据与 `Rc` 闭包）、`GlassCommandPalette`、`GlassFormValidator` 与 `GlassValidatedField`。
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -52,19 +51,10 @@ fn all_surface_kinds() -> [GlassSurfaceKind; 8] {
 }
 
 #[component]
-pub fn FrameworkAppDemo(
-    locale: RwSignal<Locale, LocalStorage>,
-    on_exit: Callback<()>,
-) -> impl IntoView {
+pub fn FrameworkPage(palette_open: RwSignal<bool>) -> impl IntoView {
+    let locale = use_context::<RwSignal<Locale, LocalStorage>>()
+        .unwrap_or_else(|| RwSignal::new_local(Locale::ZhCn));
     let is_en = move || locale.get() == Locale::En;
-
-    let jump_to = move |id: &'static str| {
-        if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-            if let Some(el) = doc.get_element_by_id(id) {
-                el.scroll_into_view();
-            }
-        }
-    };
 
     let primary_actions = vec![
         GlassToolbarAction::new("search", "搜索命令 (Ctrl+K)", IconName::SEARCH),
@@ -78,28 +68,8 @@ pub fn FrameworkAppDemo(
     ];
     let last_toolbar_action = RwSignal::new(String::new());
 
-    let palette_open = RwSignal::new(false);
     let palette_open_second = RwSignal::new(false);
     let last_executed = RwSignal::new(String::new());
-
-    let palette_actions = vec![
-        GlassCommandAction::new("new-doc", "新建文档")
-            .subtitle("创建一个新的 Liquid Glass 页面")
-            .shortcut("⌘N")
-            .icon(IconName::SQUARE_PEN),
-        GlassCommandAction::new("toggle-theme", "切换深色 / 浅色主题")
-            .subtitle("在明暗玻璃材质之间切换")
-            .shortcut("⌘T")
-            .icon(IconName::MOON),
-        GlassCommandAction::new("open-stack", "跳转到路由栈演示")
-            .shortcut("G N")
-            .icon(IconName::COMPASS),
-        GlassCommandAction::new("export-config", "导出当前令牌配置")
-            .shortcut("⌘E")
-            .icon(IconName::DOWNLOAD),
-        GlassCommandAction::new("rollback", "回滚运行时资源版本")
-            .icon(IconName::ROTATE_CCW),
-    ];
 
     let tab_items = Signal::derive(|| {
         vec![
@@ -109,7 +79,6 @@ pub fn FrameworkAppDemo(
         ]
     });
     let main_tab_sel = RwSignal::new("home".to_string());
-    let bottom_tab_sel = RwSignal::new("home".to_string());
     let min_sel = RwSignal::new("music".to_string());
     let force_min = RwSignal::new(false);
     let prominent_clicks = RwSignal::new(0u32);
@@ -175,89 +144,6 @@ pub fn FrameworkAppDemo(
     let form_valid_sig = validator.form_valid();
     let code_text = MINIMAL_CODE_DEMO;
 
-    let seg_options = vec![SegmentedOption::new("zh", "中"), SegmentedOption::new("en", "EN")];
-    let seg_value = Signal::derive(move || if is_en() { "en".to_string() } else { "zh".to_string() });
-    let set_locale_cb = Callback::new(move |v: String| locale.set(if v == "en" { Locale::En } else { Locale::ZhCn }));
-
-    let primary_for_slot = primary_actions.clone();
-    let overflow_for_slot = overflow_actions.clone();
-    let fw_toolbar_actions: ChildrenFn = Arc::new(move || {
-        let p_items = primary_for_slot.clone();
-        let o_items = overflow_for_slot.clone();
-        let opts = seg_options.clone();
-        view! {
-            <GlassToolbarActions
-                primary=p_items
-                overflow=o_items
-                on_action=Callback::new(move |id: String| {
-                    last_toolbar_action.set(id.clone());
-                    toast(format!("工具栏动作：{id}"));
-                })
-                label="框架快捷动作"
-            />
-            <Capsule class="c-capsule--circle"><ThemeToggle /></Capsule>
-            <Capsule>
-                <Segmented
-                    options=opts
-                    value=seg_value
-                    on_change=set_locale_cb
-                />
-            </Capsule>
-        }
-        .into_any()
-    });
-
-    let fw_chrome: ChildrenFn = Arc::new(move || view! { <TrafficLights /> }.into_any());
-    let fw_sidebar: ChildrenFn = Arc::new(move || {
-        view! {
-            <NavGroup>
-                <NavSection label="框架演示分区" />
-                <NavItem icon=IconName::LAYOUT_GRID label="材质与光学原语" on_click=Callback::new(move |_| jump_to("fw-sec-surfaces")) />
-                <NavItem icon=IconName::COMPASS label="真路由栈与自适应分栏" on_click=Callback::new(move |_| jump_to("fw-sec-nav")) />
-                <NavItem icon=IconName::STAR label="标签栏与四态视图" on_click=Callback::new(move |_| jump_to("fw-sec-tabs")) />
-                <NavItem icon=IconName::SQUARE_CHECK label="响应式表单校验" on_click=Callback::new(move |_| jump_to("fw-sec-form")) />
-                <NavItem icon=IconName::FILE_TEXT label="最少声明代码对照" on_click=Callback::new(move |_| jump_to("fw-sec-code")) />
-            </NavGroup>
-            <NavGroup>
-                <NavSection label="Classic Gallery" />
-                <div style="padding: 0 var(--s-4);">
-                    <Button label="返回经典组件 Gallery" variant=ButtonVariant::Plain on_click=Callback::new(move |_| on_exit.run(())) />
-                </div>
-            </NavGroup>
-        }
-        .into_any()
-    });
-
-    let fw_accessory: ChildrenFn = Arc::new(move || view! {
-        <GlassSurface kind=GlassSurfaceKind::Capsule class="fw-mini-accessory">
-            <div class="l-row l-row--3" style="padding: var(--s-2) var(--s-4); max-width: calc(100vw - 72px); white-space: nowrap;">
-                <Icon name=IconName::ALBUM size=16 />
-                <span style="font-size:var(--fs-12); font-weight:500;">"正在播放 · Golden Gate Skies"</span>
-                <span class="l-push c-subtitle fw-sub-secondary">"tabViewBottomAccessory"</span>
-            </div>
-        </GlassSurface>
-    }.into_any());
-
-    let fw_bottom_bar: ChildrenFn = Arc::new(move || {
-        let acc_slot = fw_accessory.clone();
-        view! {
-            <GlassBottomBar accessory=acc_slot>
-                <GlassTabBar
-                    items=tab_items
-                    selected=bottom_tab_sel
-                    auto_minimize=true
-                    prominent_icon=IconName::PLUS
-                    prominent_label="快速新建"
-                    on_prominent_click=Callback::new(move |_| {
-                        prominent_clicks.update(|n| *n += 1);
-                        toast("底部 prominent 新建");
-                    })
-                />
-            </GlassBottomBar>
-        }
-        .into_any()
-    });
-
     let split_sb: ChildrenFn = Arc::new(move || view! {
         <NavGroup>
             <NavSection label="Split 侧栏" />
@@ -310,32 +196,24 @@ pub fn FrameworkAppDemo(
     ]);
 
     view! {
-        <GlassFrameworkApp
-            title=Signal::derive(move || if is_en() { "SwiftUI 27 Framework".to_string() } else { "框架 / SwiftUI 27".to_string() })
-            subtitle=Signal::derive(move || if is_en() { "Declarative GlassDesign Shell".to_string() } else { "声明式骨架 · 真液态玻璃".to_string() })
-            toolbar_actions=fw_toolbar_actions
-            chrome=fw_chrome
-            sidebar=fw_sidebar
-            bottom_bar=fw_bottom_bar
-        >
-            <div style="--l-glass-screen-max: 1120px; display: contents;">
+        <div style="--l-glass-screen-max: 1120px; display: contents;">
             <GlassScreen
                 heading=Signal::derive(move || if is_en() { "SwiftUI 27 Framework on Windows".to_string() } else { "对标 SwiftUI 27 的声明式 Framework".to_string() })
                 description=Signal::derive(move || if is_en() {
-                "Everything on this screen — shell, sidebar drawer, top bar, bottom accessory, tabs and navigation stack — is driven by declarative components.".to_string()
+                "Every section in this app runs inside a single declarative GlassFrameworkApp — unified DeskCanvas SVG lenses, unified round/droplet curvature, zero legacy shell wrappers.".to_string()
             } else {
-                "当前整页外壳本身就是 GlassFrameworkApp：顶栏跨整窗悬浮、窄屏侧栏自动变抽屉、底部带附属条的胶囊栏向下滚动自动收起、Ctrl+K 唤起命令面板。".to_string()
+                "当前整个示例应用运行在单一 GlassFrameworkApp 壳层内：统一 DeskCanvas SVG 镜片光学、统一纯圆/四弧水滴曲率、零旧壳残余；Ctrl+K / ⌘K 或右下角蓝圆按钮唤起命令面板。".to_string()
             })
             >
                 // ================= 材质与光学原语 =================
                 <GlassSettingsGroup
                     title="全局通透度（按场景分曲线）"
-                    description="一个全局通透度滑块驱动 8 种 GlassSurface 材质各自的分段涂层曲线；默认 0.55，两端仍可满足主文本 WCAG ≥ 4.5:1。"
+                    description="使用库内 Liquid Glass Slider，单一滑块实时驱动所有 GlassSurface 与玻璃控件的分段涂层曲线；默认 0.55，两端保持主文本 WCAG ≥ 4.5:1。"
                 >
                     <GlassEffectsSetting/>
                 </GlassSettingsGroup>
                 <section id="fw-sec-surfaces" class="l-stack l-stack--4">
-                    <GlassSettingsGroup title="SwiftUI 27 双层边缘光学 · GlassSurface 8 种材质" description="全部走 tokens/optics 真实变量（--lg-coating、--glass-blur-k、--lg-vibrancy、--glass-rgb）与超椭圆/纯圆红线；嵌套玻璃自动降级无 backdrop-filter。">
+                    <GlassSettingsGroup title="SwiftUI 27 边缘光学 · GlassSurface 8 种材质" description="统一 DeskCanvas 镜片管线 + 纯圆/四弧水滴曲线；tint 强调玻璃保留色相，嵌套玻璃自动降级无 backdrop-filter。">
                         <div class="fw-optics-stage" style="min-height: 230px; padding: var(--s-6);">
                             <div style="position:relative; display:flex; flex-wrap:wrap; gap:var(--s-4); align-items:center; width:100%;">
                                 {all_surface_kinds().into_iter().map(|kind| {
@@ -544,24 +422,17 @@ pub fn FrameworkAppDemo(
 
                     <GlassSettingsGroup title="GlassCommandPalette · Portal + OverlayHost + Ctrl+K" description="内建全局 Ctrl+K / ⌘K 开关、Esc 由 OverlayHost 栈顶关闭并归还焦点、Tab 焦点不逃出、ArrowUp/Down 循环、Enter 执行并关闭。">
                         <div class="l-row l-row--3" style="flex-wrap:wrap;">
-                            <Button label="打开命令面板 (Ctrl+K)" variant=ButtonVariant::Primary on_click=Callback::new(move |_| palette_open.set(true)) />
+                            <Button label="打开全局命令面板 (Ctrl+K)" variant=ButtonVariant::Primary on_click=Callback::new(move |_| palette_open.set(true)) />
                             <Button label="打开第二个实例（独立热键关闭）" on_click=Callback::new(move |_| palette_open_second.set(true)) />
                             <span class="c-subtitle" id="fw-cmd-result">{move || if last_executed.get().is_empty() { "尚未执行命令".to_string() } else { format!("已执行：{}", last_executed.get()) }}</span>
                         </div>
-                        <GlassCommandPalette
-                            open=palette_open
-                            on_close=Callback::new(move |_| palette_open.set(false))
-                            on_open_change=Callback::new(move |v: bool| palette_open.set(v))
-                            actions=Signal::derive(move || palette_actions.clone())
-                            on_execute=Callback::new(move |id: String| last_executed.set(id))
-                            placeholder="搜索命令、页面或设置…"
-                        />
                         <GlassCommandPalette
                             open=palette_open_second
                             on_close=Callback::new(move |_| palette_open_second.set(false))
                             on_open_change=Callback::new(move |v: bool| palette_open_second.set(v))
                             actions=second_palette_actions
                             global_hotkey=false
+                            on_execute=Callback::new(move |id: String| last_executed.set(id))
                         />
                     </GlassSettingsGroup>
                 </section>
@@ -629,7 +500,6 @@ pub fn FrameworkAppDemo(
                     </GlassSettingsGroup>
                 </section>
             </GlassScreen>
-            </div>
-        </GlassFrameworkApp>
+        </div>
     }
 }

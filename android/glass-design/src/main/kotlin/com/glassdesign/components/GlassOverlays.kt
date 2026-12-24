@@ -182,9 +182,17 @@ fun GlassSheet(
     if (!open) return
 
     if (widthClass == WindowWidthSizeClass.Compact) {
+        val sheetShape = glassAsymmetricShape(
+            topStart = GlassGeneratedTokens.Radii.xl,
+            topEnd = GlassGeneratedTokens.Radii.xl,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+        )
         ModalBottomSheet(
             onDismissRequest = onDismiss,
-            containerColor = colors.surfaceElevated,
+            shape = sheetShape,
+            containerColor = colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.90f else 0.92f),
+            scrimColor = colors.scrim,
         ) {
             Column(
                 modifier = modifier
@@ -351,12 +359,20 @@ fun GlassMenu(
     val displayed = activeSubmenu?.children ?: items
 
     if (widthClass == WindowWidthSizeClass.Compact) {
+        val menuSheetShape = glassAsymmetricShape(
+            topStart = GlassGeneratedTokens.Radii.xl,
+            topEnd = GlassGeneratedTokens.Radii.xl,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+        )
         ModalBottomSheet(
             onDismissRequest = {
                 activeSubmenu = null
                 onDismiss()
             },
-            containerColor = colors.surfaceElevated,
+            shape = menuSheetShape,
+            containerColor = colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.90f else 0.92f),
+            scrimColor = colors.scrim,
         ) {
             Column(
                 modifier = Modifier
@@ -559,9 +575,17 @@ fun GlassPopover(
         trigger()
         if (open) {
             if (widthClass == WindowWidthSizeClass.Compact) {
+                val popSheetShape = glassAsymmetricShape(
+                    topStart = GlassGeneratedTokens.Radii.xl,
+                    topEnd = GlassGeneratedTokens.Radii.xl,
+                    bottomEnd = 0.dp,
+                    bottomStart = 0.dp,
+                )
                 ModalBottomSheet(
                     onDismissRequest = onDismiss,
-                    containerColor = colors.surfaceElevated,
+                    shape = popSheetShape,
+                    containerColor = colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.90f else 0.92f),
+                    scrimColor = colors.scrim,
                 ) {
                     Column(
                         modifier = Modifier

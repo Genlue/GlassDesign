@@ -13,14 +13,14 @@ use std::collections::{HashMap, VecDeque};
 use leptos::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
 
-use crate::base::droplet::{compute_desk_maps, droplet_clip_value};
+use crate::base::droplet::{compute_desk_maps_scaled, droplet_clip_value};
 
-pub(crate) const LENS_SELECTOR: &str = ".g-glass-surface[data-glass-kind], .c-capsule, .c-menu, .c-combobox__panel, .c-popover, .c-glass-sheet, .c-glass-panel, .c-glass-chrome, .c-toast, .c-dock__pill";
+pub(crate) const LENS_SELECTOR: &str = ".g-glass-surface[data-glass-kind], .g-glass-surface, .c-capsule, .c-menu, .c-combobox__panel, .c-popover, .c-glass-sheet, .c-glass-panel, .c-glass-chrome, .c-toast, .c-dock__pill, .c-slider__thumb, .c-rangeslider__thumb, .c-sticky-bar[data-stuck='1'] .c-sticky-bar__pill";
 
 const MAP_CACHE_CAP: usize = 120;
 
 struct MapBundle {
-    urls: [String; 5],
+    urls: [String; 4],
     scale_in: f64,
 }
 
@@ -32,8 +32,13 @@ thread_local! {
     static MOUNTED: RefCell<Vec<web_sys::Element>> = const { RefCell::new(Vec::new()) };
     static MAP_CACHE: RefCell<(HashMap<String, MapBundle>, VecDeque<String>)> =
         RefCell::new((HashMap::new(), VecDeque::new()));
+    static SCRATCH_CANVAS: RefCell<Option<(web_sys::Element, js_sys::Object)>> =
+        const { RefCell::new(None) };
     static FILTER_SEQ: Cell<u32> = const { Cell::new(1) };
     static SYNC_PENDING: Cell<bool> = const { Cell::new(false) };
+    static MUT_PENDING: RefCell<Vec<web_sys::Element>> = const { RefCell::new(Vec::new()) };
+    static MUT_RAF_SCHEDULED: Cell<bool> = const { Cell::new(false) };
+    static CONTRAST_RAF_SCHEDULED: Cell<bool> = const { Cell::new(false) };
 }
 
 fn method_fn(obj: &js_sys::Object, name: &str) -> Option<js_sys::Function> {
@@ -94,6 +99,12 @@ fn lens_kind_for(el: &web_sys::Element, pw: i32, ph: i32) -> &'static str {
     if el.class_list().contains("c-dock__pill") {
         return "dock";
     }
+    if el.class_list().contains("c-slider__thumb") || el.class_list().contains("c-rangeslider__thumb") {
+        return "thumb";
+    }
+    if el.class_list().contains("c-sticky-bar__pill") {
+        return "capsule";
+    }
     "panel"
 }
 
@@ -150,21 +161,34 @@ fn read_veil_alpha(el: &web_sys::Element) -> f64 {
         .unwrap_or(if is_dark_mode() { 0.12 } else { 0.06 })
 }
 
-fn smoothstep01(e0: f64, e1: f64, x: f64) -> f64 {
-    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
+/// 中性面纱色（严格对齐纯白/黑背景参考胶囊，零偏蓝）：
+/// - Light 胶囊/纯圆/chrome/dock: `(184,186,192)` 在 0.28 面纱下叠纯白得约 `rgb(235,236,238)`，
+///   呈现 SwiftUI 27 参考图的微微中性浅灰，同时在彩色壁纸上保留 72% 透色；
+/// - Light 大面板/sheet/menu/toast: `(246,246,248)` 保持清透干净不发闷；
+/// - Dark: `(154,154,154)` 在 0.28 面纱下将 `#1e1e1e` 抬至参考中性深灰 `[64~67]`。
+fn veil_color_rgb(kind: &str, dark: bool, _veil_a: f64) -> (u8, u8, u8) {
+    if dark {
+        (154, 154, 154)
+    } else if matches!(kind, "circle" | "capsule" | "dock" | "chrome") {
+        (184, 186, 192)
+    } else {
+        (246, 246, 248)
+    }
 }
 
-/// 原版 faceFill：Light [0.12,0.13,0.16]、Dark [0.09,0.09,0.11]。
-/// 默认区间（Light veilA ≤0.22、Dark 全程除完全着色外）严格使用原版色；
-/// 仅 Light「完全着色」高 veilA 端平滑过渡为亮面纱色，保证 Light 深色主文本在 t=0 高遮盖下 WCAG ≥4.5。
-fn veil_color_rgb(dark: bool, veil_a: f64) -> (u8, u8, u8) {
-    if dark {
-        return (23, 23, 28); // [0.09,0.09,0.11]*255 ≈ (23,23,28)
+/// 按语义档位分配 (blur_sigma, w0, w2)：
+/// 提高模糊半径与模糊底权重，确保高通透度下仍呈温润磨砂液态玻璃（而非锐利背景汽化/重影）；
+/// 仅滑块拇指保留极低模糊（1.0）以便清晰折射轨道与刻度线。
+fn lens_mix_for(kind: &str, dark: bool) -> (f64, f64, f64) {
+    let _ = dark;
+    match kind {
+        "sheet" => (22.0, 0.96, 0.94),
+        "menu" => (18.0, 0.94, 0.90),
+        "panel" => (15.0, 0.90, 0.88),
+        "toast" => (14.0, 0.88, 0.86),
+        "thumb" => (1.0, 0.14, 0.22),
+        _ => (12.0, 0.88, 0.86),
     }
-    let t = smoothstep01(0.24, 0.45, veil_a);
-    let mixc = |a: f64, b: f64| ((a + (b - a) * t) * 255.0).round() as u8;
-    (mixc(0.12, 0.95), mixc(0.13, 0.96), mixc(0.16, 0.98))
 }
 
 fn rgba_to_png_data_url(_doc: &web_sys::Document, canvas: &web_sys::Element, ctx: &js_sys::Object, pw: usize, ph: usize, rgba: &[u8]) -> Option<String> {
@@ -185,24 +209,44 @@ fn rgba_to_png_data_url(_doc: &web_sys::Document, canvas: &web_sys::Element, ctx
         .as_string()
 }
 
-fn get_map_bundle(geom_key: &str, kind: &str, pw: usize, ph: usize, rad: f64, dark: bool) -> Option<MapBundle> {
-    if let Some(hit) = MAP_CACHE.with(|c| c.borrow().0.get(geom_key).map(|b| MapBundle { urls: b.urls.clone(), scale_in: b.scale_in })) {
+fn get_scratch_canvas(doc: &web_sys::Document) -> Option<(web_sys::Element, js_sys::Object)> {
+    if let Some(hit) = SCRATCH_CANVAS.with(|c| c.borrow().clone()) {
         return Some(hit);
     }
-    let doc = web_sys::window()?.document()?;
     let canvas = doc.create_element("canvas").ok()?;
     let ctx: js_sys::Object = method_fn(canvas.as_ref(), "getContext")?
         .call1(&canvas, &JsValue::from_str("2d"))
         .ok()?
         .dyn_into()
         .ok()?;
-    let maps = compute_desk_maps(kind, pw, ph, rad, dark);
+    SCRATCH_CANVAS.with(|c| *c.borrow_mut() = Some((canvas.clone(), ctx.clone())));
+    Some((canvas, ctx))
+}
+
+fn get_map_bundle(geom_key: &str, kind: &str, pw: usize, ph: usize, rad: f64, dark: bool) -> Option<MapBundle> {
+    if let Some(hit) = MAP_CACHE.with(|c| c.borrow().0.get(geom_key).map(|b| MapBundle { urls: b.urls.clone(), scale_in: b.scale_in })) {
+        return Some(hit);
+    }
+    let win = web_sys::window()?;
+    let doc = win.document()?;
+    let (canvas, ctx) = get_scratch_canvas(&doc)?;
+    // 严格省 CPU：仅小尺寸锐边胶囊/圆形/拇指用 2x HiDPI 保证 1px 黑线与高光锐利；
+    // 面板/弹层/菜单及较大表面一律用 1x（CPU 像素计算与 PNG 编码立减 4×）。
+    let scale_px = if matches!(kind, "circle" | "capsule" | "dock" | "thumb")
+        && pw.saturating_mul(ph) <= 24_000
+    {
+        2.0_f64
+    } else {
+        1.0_f64
+    };
+    let tex_w = ((pw as f64) * scale_px).round().max(1.0) as usize;
+    let tex_h = ((ph as f64) * scale_px).round().max(1.0) as usize;
+    let maps = compute_desk_maps_scaled(kind, pw, ph, tex_w, tex_h, rad, dark);
     let urls = [
-        rgba_to_png_data_url(&doc, &canvas, &ctx, pw, ph, &maps.dmap)?,
-        rgba_to_png_data_url(&doc, &canvas, &ctx, pw, ph, &maps.key_map)?,
-        rgba_to_png_data_url(&doc, &canvas, &ctx, pw, ph, &maps.hl_map)?,
-        rgba_to_png_data_url(&doc, &canvas, &ctx, pw, ph, &maps.rim_map)?,
-        rgba_to_png_data_url(&doc, &canvas, &ctx, pw, ph, &maps.cov_map)?,
+        rgba_to_png_data_url(&doc, &canvas, &ctx, tex_w, tex_h, &maps.dmap)?,
+        rgba_to_png_data_url(&doc, &canvas, &ctx, tex_w, tex_h, &maps.key_map)?,
+        rgba_to_png_data_url(&doc, &canvas, &ctx, tex_w, tex_h, &maps.hl_map)?,
+        rgba_to_png_data_url(&doc, &canvas, &ctx, tex_w, tex_h, &maps.cov_map)?,
     ];
     let scale_in = maps.scale_in;
     MAP_CACHE.with(|c| {
@@ -219,9 +263,8 @@ fn get_map_bundle(geom_key: &str, kind: &str, pw: usize, ph: usize, rad: f64, da
 }
 
 fn face_linear_matrix(dark: bool) -> String {
-    // FaceGrade 线性部分：sat=Light1.16/Dark1.25, bright=0.03/0.10, contrast=1.05/1.12；
-    // LuminanceRollOff 非线性压缩以线性矩阵近似（避免中间节点非预乘误差）。
-    let (sat, bright, contrast) = if dark { (1.25, 0.10, 1.12) } else { (1.16, 0.03, 1.05) };
+    // 保持中性色相不偏蓝/不闷暗：Light 轻微提饱和，Dark 轻微提饱和无偏移。
+    let (sat, bright, contrast) = if dark { (1.10, 0.0, 1.0) } else { (1.08, 0.0, 1.0) };
     let k = contrast - bright - sat;
     let lr = 0.2126 * k;
     let lg = 0.7152 * k;
@@ -252,56 +295,306 @@ fn live_defs(doc: &web_sys::Document) -> Option<web_sys::Element> {
     Some(defs)
 }
 
-fn build_filter_xml(id: &str, pw: usize, ph: usize, bundle: &MapBundle, dark: bool, veil_a: f64) -> String {
-    let (w0, w2) = if dark { (0.9_f64, 0.5_f64) } else { (0.28_f64, 0.5_f64) };
-    let (fr, fg, fb) = if dark { (23, 23, 28) } else { (31, 33, 41) };
+fn build_filter_xml(id: &str, kind: &str, pw: usize, ph: usize, bundle: &MapBundle, dark: bool, veil_rgb: (u8, u8, u8), veil_a: f64) -> String {
+    let (blur_sigma, w0, w2) = lens_mix_for(kind, dark);
+    let (fr, fg, fb) = veil_rgb;
     let veil_color = format!("rgb({fr},{fg},{fb})");
     let face = face_linear_matrix(dark);
-    let vibrant = "1.1202 -0.1894 -0.019 0 0.1471  -0.0563 0.9871 -0.0191 0 0.1471  -0.0563 -0.1893 1.1574 0 0.1471  0 0 0 1 0";
     let u = &bundle.urls;
+    // 非拇指表面统一对已模糊的 fill 做折射置换，消除高通透度时的锐利汽化/重影并省去二次模糊 pass。
+    let disp_in = if kind == "thumb" { "SourceGraphic" } else { "fill" };
     format!(
         "<filter id=\"{id}\" filterUnits=\"objectBoundingBox\" primitiveUnits=\"userSpaceOnUse\" x=\"0%\" y=\"0%\" width=\"100%\" height=\"100%\" color-interpolation-filters=\"sRGB\">\
 <feImage href=\"{u0}\" x=\"0\" y=\"0\" width=\"{pw}\" height=\"{ph}\" preserveAspectRatio=\"none\" result=\"dIn\"/>\
 <feImage href=\"{u1}\" x=\"0\" y=\"0\" width=\"{pw}\" height=\"{ph}\" preserveAspectRatio=\"none\" result=\"keyMap\"/>\
 <feImage href=\"{u2}\" x=\"0\" y=\"0\" width=\"{pw}\" height=\"{ph}\" preserveAspectRatio=\"none\" result=\"hlMap\"/>\
-<feImage href=\"{u3}\" x=\"0\" y=\"0\" width=\"{pw}\" height=\"{ph}\" preserveAspectRatio=\"none\" result=\"rimMap\"/>\
-<feImage href=\"{u4}\" x=\"0\" y=\"0\" width=\"{pw}\" height=\"{ph}\" preserveAspectRatio=\"none\" result=\"covMap\"/>\
-<feGaussianBlur in=\"SourceGraphic\" stdDeviation=\"4.5\" result=\"fill\"/>\
-<feDisplacementMap in=\"SourceGraphic\" in2=\"dIn\" scale=\"{scale:.3}\" xChannelSelector=\"R\" yChannelSelector=\"G\" result=\"innerLens\"/>\
+<feImage href=\"{u3}\" x=\"0\" y=\"0\" width=\"{pw}\" height=\"{ph}\" preserveAspectRatio=\"none\" result=\"covMap\"/>\
+<feGaussianBlur in=\"SourceGraphic\" stdDeviation=\"{blur_sigma:.1}\" result=\"fill\"/>\
+<feDisplacementMap in=\"{disp_in}\" in2=\"dIn\" scale=\"{scale:.3}\" xChannelSelector=\"R\" yChannelSelector=\"G\" result=\"innerLens\"/>\
 <feBlend in=\"innerLens\" in2=\"fill\" mode=\"darken\" result=\"lensMin\"/>\
 <feComposite in=\"lensMin\" in2=\"innerLens\" operator=\"arithmetic\" k1=\"0\" k2=\"{w0:.4}\" k3=\"{kw1:.4}\" k4=\"0\" result=\"fillV\"/>\
 <feComposite in=\"fillV\" in2=\"fill\" operator=\"arithmetic\" k1=\"0\" k2=\"{kw2:.4}\" k3=\"{w2:.4}\" k4=\"0\" result=\"filled\"/>\
 <feColorMatrix in=\"filled\" type=\"matrix\" values=\"{face}\" result=\"faceLinear\"/>\
 <feFlood flood-color=\"{veil_color}\" flood-opacity=\"1\" data-veil-color=\"1\" result=\"veilColor\"/>\
 <feComposite in=\"faceLinear\" in2=\"veilColor\" operator=\"arithmetic\" k1=\"0\" k2=\"{vk2:.4}\" k3=\"{vk3:.4}\" k4=\"0\" data-veil-mix=\"1\" result=\"veiled\"/>\
-<feColorMatrix in=\"veiled\" type=\"matrix\" values=\"-0.6 0 0 0 0.9  0 -0.6 0 0 0.9  0 0 -0.6 0 0.9  0 0 0 1 0\" result=\"sB\"/>\
-<feComposite in=\"veiled\" in2=\"sB\" operator=\"arithmetic\" k1=\"1\" k2=\"0\" k3=\"0\" k4=\"0\" result=\"sD\"/>\
-<feComposite in=\"sD\" in2=\"keyMap\" operator=\"arithmetic\" k1=\"1\" k2=\"0\" k3=\"0\" k4=\"0\" result=\"sDk\"/>\
-<feBlend in=\"veiled\" in2=\"sDk\" mode=\"difference\" result=\"sideDone\"/>\
-<feColorMatrix in=\"sideDone\" type=\"matrix\" values=\"{vibrant}\" result=\"V\"/>\
-<feComposite in=\"V\" in2=\"hlMap\" operator=\"in\" result=\"vIn\"/>\
-<feComposite in=\"vIn\" in2=\"sideDone\" operator=\"over\" result=\"hlDone\"/>\
-<feComposite in=\"hlDone\" in2=\"rimMap\" operator=\"arithmetic\" k1=\"0\" k2=\"1\" k3=\"1\" k4=\"0\" result=\"rimSum\"/>\
-<feColorMatrix in=\"rimSum\" type=\"matrix\" values=\"1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1\" result=\"rimFixed\"/>\
-<feComposite in=\"rimFixed\" in2=\"covMap\" operator=\"in\"/>\
+<feComposite in=\"hlMap\" in2=\"veiled\" operator=\"over\" result=\"hlDone\"/>\
+<feComposite in=\"keyMap\" in2=\"hlDone\" operator=\"over\" result=\"edged\"/>\
+<feComposite in=\"edged\" in2=\"covMap\" operator=\"in\"/>\
 </filter>",
-        u0 = u[0], u1 = u[1], u2 = u[2], u3 = u[3], u4 = u[4],
+        u0 = u[0], u1 = u[1], u2 = u[2], u3 = u[3],
         pw = pw, ph = ph, scale = bundle.scale_in,
         kw1 = 1.0 - w0, kw2 = 1.0 - w2, vk2 = 1.0 - veil_a, vk3 = veil_a,
     )
+}
+
+/// 解析 `rgb(...)` / `rgba(...)` / `color(srgb r g b / a)` 为 `(r, g, b, a)`（0..=1）。
+fn parse_rgba_01(raw: &str) -> Option<(f64, f64, f64, f64)> {
+    let s = raw.trim();
+    if s.is_empty() || s == "transparent" {
+        return Some((0.0, 0.0, 0.0, 0.0));
+    }
+    if let Some(rest) = s.strip_prefix("color(srgb ") {
+        let inner = rest.split(')').next()?;
+        let mut parts = inner.split('/');
+        let rgb_part = parts.next()?.trim();
+        let a = parts
+            .next()
+            .and_then(|t| t.trim().parse::<f64>().ok())
+            .unwrap_or(1.0)
+            .clamp(0.0, 1.0);
+        let nums: Vec<f64> = rgb_part
+            .split_whitespace()
+            .filter_map(|t| t.parse::<f64>().ok())
+            .take(3)
+            .collect();
+        if nums.len() == 3 {
+            return Some((nums[0].clamp(0.0, 1.0), nums[1].clamp(0.0, 1.0), nums[2].clamp(0.0, 1.0), a));
+        }
+        return None;
+    }
+    let inner = s
+        .strip_prefix("rgba(")
+        .or_else(|| s.strip_prefix("rgb("))
+        .and_then(|t| t.split(')').next())?;
+    let mut slash = inner.split('/');
+    let main = slash.next()?;
+    let slash_a = slash.next().and_then(|t| t.trim().parse::<f64>().ok());
+    let nums: Vec<f64> = main
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|tok| !tok.is_empty())
+        .filter_map(|tok| tok.parse::<f64>().ok())
+        .collect();
+    if nums.len() < 3 {
+        return None;
+    }
+    let a = slash_a
+        .or_else(|| nums.get(3).copied())
+        .unwrap_or(1.0)
+        .clamp(0.0, 1.0);
+    Some((
+        (nums[0] / 255.0).clamp(0.0, 1.0),
+        (nums[1] / 255.0).clamp(0.0, 1.0),
+        (nums[2] / 255.0).clamp(0.0, 1.0),
+        a,
+    ))
+}
+
+fn srgb_to_linear(c: f64) -> f64 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn rel_luminance(r: f64, g: f64, b: f64) -> f64 {
+    0.2126 * srgb_to_linear(r) + 0.7152 * srgb_to_linear(g) + 0.0722 * srgb_to_linear(b)
+}
+
+fn sample_point_bg_luminance(doc: &web_sys::Document, win: &web_sys::Window, host: &web_sys::Element, x: f64, y: f64) -> Option<f64> {
+    let stack = doc.elements_from_point(x as f32, y as f32);
+    let mut acc_r = 0.0f64;
+    let mut acc_g = 0.0f64;
+    let mut acc_b = 0.0f64;
+    let mut acc_a = 0.0f64;
+    let len = stack.length();
+    for i in 0..len {
+        let Some(el) = stack.get(i).dyn_into::<web_sys::Element>().ok() else { continue };
+        if el == *host || host.contains(Some(&el)) {
+            continue;
+        }
+        // 跳过自身属于顶栏/浮层壳体的透明 wrapper，只采样真正位于胶囊下方的页面内容与背景
+        if el.class_list().contains("c-topbar") || el.class_list().contains("c-topbar__pills") {
+            continue;
+        }
+        let Ok(Some(cs)) = win.get_computed_style(&el) else { continue };
+        let bg = cs.get_property_value("background-color").unwrap_or_default();
+        if let Some((r, g, b, a)) = parse_rgba_01(&bg) {
+            if a > 0.02 {
+                let eff_a = a * (1.0 - acc_a);
+                acc_r += r * eff_a;
+                acc_g += g * eff_a;
+                acc_b += b * eff_a;
+                acc_a += eff_a;
+                if acc_a >= 0.96 {
+                    break;
+                }
+            }
+        }
+    }
+    if acc_a < 0.96 {
+        let fallback = if is_dark_mode() { (0.11, 0.11, 0.13) } else { (0.96, 0.96, 0.97) };
+        let rem = 1.0 - acc_a;
+        acc_r += fallback.0 * rem;
+        acc_g += fallback.1 * rem;
+        acc_b += fallback.2 * rem;
+    }
+    Some(rel_luminance(acc_r, acc_g, acc_b))
+}
+
+fn sync_contrast_for(el: &web_sys::Element) {
+    let kind = el.get_attribute("data-lens-kind").unwrap_or_default();
+    if !matches!(kind.as_str(), "circle" | "capsule" | "dock") {
+        return;
+    }
+    if el.class_list().contains("g-tabbar__prominent-glass") {
+        return;
+    }
+    let (Some(win), Some(doc)) = (web_sys::window(), web_sys::window().and_then(|w| w.document())) else { return };
+    let rect = el.get_bounding_client_rect();
+    if rect.width() < 8.0 || rect.height() < 8.0 {
+        return;
+    }
+    let cy = rect.top() + rect.height() * 0.5;
+    let pts = [
+        rect.left() + rect.width() * 0.25,
+        rect.left() + rect.width() * 0.5,
+        rect.left() + rect.width() * 0.75,
+    ];
+    let mut sum = 0.0f64;
+    let mut n = 0usize;
+    for px in pts {
+        if let Some(l) = sample_point_bg_luminance(&doc, &win, el, px, cy) {
+            sum += l;
+            n += 1;
+        }
+    }
+    if n == 0 {
+        return;
+    }
+    let lum = sum / n as f64;
+    let cur = el.get_attribute("data-gd-contrast").unwrap_or_default();
+    let next = if cur == "dark" {
+        if lum > 0.56 { "light" } else { "dark" }
+    } else if cur == "light" {
+        if lum < 0.42 { "dark" } else { "light" }
+    } else if lum < 0.50 {
+        "dark"
+    } else {
+        "light"
+    };
+    if cur != next {
+        let _ = el.set_attribute("data-gd-contrast", next);
+    }
+}
+
+fn schedule_contrast_sync() {
+    if CONTRAST_RAF_SCHEDULED.with(|f| f.replace(true)) {
+        return;
+    }
+    if let Some(w) = web_sys::window() {
+        let cb = wasm_bindgen::closure::Closure::once(move || {
+            CONTRAST_RAF_SCHEDULED.with(|f| f.set(false));
+            let els = MOUNTED.with(|m| m.borrow().clone());
+            for el in els {
+                if el.is_connected() {
+                    sync_contrast_for(&el);
+                }
+            }
+        });
+        let _ = w.request_animation_frame(cb.as_ref().unchecked_ref());
+        cb.forget();
+    } else {
+        CONTRAST_RAF_SCHEDULED.with(|f| f.set(false));
+    }
+}
+
+/// 解析 CSS rgb()/空格分隔三元组/#hex 为 (r, g, b)。
+fn parse_rgb_triplet(raw: &str) -> Option<(u8, u8, u8)> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    if let Some(hex) = s.strip_prefix('#') {
+        if hex.len() == 6 {
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            return Some((r, g, b));
+        }
+        return None;
+    }
+    let inner = s
+        .strip_prefix("rgb(")
+        .or_else(|| s.strip_prefix("rgba("))
+        .and_then(|t| t.split(')').next())
+        .unwrap_or(s);
+    let inner = inner.split('/').next().unwrap_or(inner);
+    let nums: Vec<u8> = inner
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|tok| !tok.is_empty())
+        .take(3)
+        .filter_map(|tok| tok.parse::<f64>().ok().map(|v| v.round().clamp(0.0, 255.0) as u8))
+        .collect();
+    if nums.len() == 3 {
+        Some((nums[0], nums[1], nums[2]))
+    } else {
+        None
+    }
+}
+
+/// 读取元素的最终面纱颜色与 alpha：
+/// - `.g-tabbar__prominent-glass` 保留主题强调色实心玻璃质感（高 alpha 保白字/白图标对比度）；
+/// - 显式传入非默认 `tint` 的 `GlassSurface` 将色调直接混入 filter veil 节点；
+/// - 其余元素按原版 DeskCanvas `faceFill` + 通透度曲线计算。
+fn resolve_veil_params(el: &web_sys::Element, kind: &str, dark: bool) -> ((u8, u8, u8), f64) {
+    if kind == "thumb" {
+        // 按住滑块拇指透镜必须晶莹剔透，能清晰折射下方强调色进度条与刻度线
+        let veil_rgb = if dark { (210, 214, 222) } else { (248, 248, 250) };
+        let veil_a = if dark { 0.12 } else { 0.10 };
+        return (veil_rgb, veil_a);
+    }
+    let base_a = read_veil_alpha(el);
+    let min_floor = match kind {
+        "sheet" => 0.72,
+        "menu" => 0.66,
+        "toast" => 0.52,
+        "panel" => 0.44,
+        "circle" | "capsule" | "dock" | "chrome" => 0.28,
+        _ => 0.0,
+    };
+    let eff_base = base_a.max(min_floor);
+    let Some(cs) = web_sys::window().and_then(|w| w.get_computed_style(el).ok().flatten()) else {
+        return (veil_color_rgb(kind, dark, eff_base), eff_base);
+    };
+    if el.class_list().contains("g-tabbar__prominent-glass") {
+        let accent = cs
+            .get_property_value("--accent-rgb")
+            .ok()
+            .and_then(|s| parse_rgb_triplet(&s))
+            .unwrap_or((10, 132, 255));
+        return (accent, 0.84);
+    }
+    let default_glass = cs
+        .get_property_value("--glass-rgb")
+        .ok()
+        .and_then(|s| parse_rgb_triplet(&s));
+    let custom_tint = cs
+        .get_property_value("--gd-glass-tint")
+        .ok()
+        .and_then(|s| parse_rgb_triplet(&s));
+    if let Some((tr, tg, tb)) = custom_tint {
+        if default_glass != Some((tr, tg, tb)) {
+            let eff_a = eff_base.max(0.24);
+            return ((tr, tg, tb), eff_a);
+        }
+    }
+    (veil_color_rgb(kind, dark, eff_base), eff_base)
 }
 
 fn sync_veil_for(el: &web_sys::Element) {
     let Some(doc) = web_sys::window().and_then(|w| w.document()) else { return };
     let Some(fid) = el.get_attribute("data-gd-lens-id") else { return };
     let Some(filter) = doc.get_element_by_id(&fid) else { return };
-    let v = (read_veil_alpha(el) * 10000.0).round() / 10000.0;
-    let v_str = format!("{v:.4}");
-    if filter.get_attribute("data-veil-a").as_deref() == Some(v_str.as_str()) {
+    let dark = is_dark_mode();
+    let kind = el.get_attribute("data-lens-kind").unwrap_or_else(|| "panel".to_string());
+    let ((r, g, b), raw_v) = resolve_veil_params(el, &kind, dark);
+    let v = (raw_v * 10000.0).round() / 10000.0;
+    let key = format!("{v:.4}:{r},{g},{b}");
+    if filter.get_attribute("data-veil-key").as_deref() == Some(key.as_str()) {
         return;
     }
-    let dark = is_dark_mode();
-    let (r, g, b) = veil_color_rgb(dark, v);
+    let v_str = format!("{v:.4}");
     let k2 = format!("{:.4}", 1.0 - v);
     if let Ok(Some(node)) = filter.query_selector("[data-veil-mix]") {
         let _ = node.set_attribute("k2", &k2);
@@ -311,6 +604,7 @@ fn sync_veil_for(el: &web_sys::Element) {
         let _ = flood.set_attribute("flood-color", &format!("rgb({r},{g},{b})"));
     }
     let _ = filter.set_attribute("data-veil-a", &v_str);
+    let _ = filter.set_attribute("data-veil-key", &key);
     let _ = el.set_attribute("data-gd-lens-mounted", "true");
 }
 
@@ -351,8 +645,8 @@ fn attach_or_update(el: &web_sys::Element) {
         let _ = el.set_attribute("data-gd-lens-id", &new_id);
         new_id
     });
-    let veil_a = read_veil_alpha(el);
-    let xml = build_filter_xml(&fid, pw as usize, ph as usize, &bundle, dark, veil_a);
+    let (veil_rgb, veil_a) = resolve_veil_params(el, kind, dark);
+    let xml = build_filter_xml(&fid, kind, pw as usize, ph as usize, &bundle, dark, veil_rgb, veil_a);
     let Some(holder) = doc.create_element_ns(Some("http://www.w3.org/2000/svg"), "svg").ok() else { return };
     holder.set_inner_html(&xml);
     let Some(new_filter) = holder.first_element_child() else { return };
@@ -382,6 +676,7 @@ fn attach_or_update(el: &web_sys::Element) {
         }
     }
     sync_veil_for(el);
+    sync_contrast_for(el);
 }
 
 fn prune_disconnected() {
@@ -493,29 +788,51 @@ pub fn install_global_lens() {
 
         if let Ok(mo_ctor) = js_sys::Reflect::get(&window, &JsValue::from_str("MutationObserver")).and_then(|v| v.dyn_into::<js_sys::Function>().map_err(|e| e)) {
             let cb = wasm_bindgen::closure::Closure::<dyn FnMut(js_sys::Array, JsValue)>::new(move |records: js_sys::Array, _obs: JsValue| {
-                // 注意 addedNodes/removedNodes 是 NodeList 不是 Array，必须用 Array.from 转换
-                for i in 0..records.length() {
-                    let record = records.get(i);
-                    if let Ok(added) = js_sys::Reflect::get(&record, &JsValue::from_str("addedNodes")) {
-                        let arr = js_sys::Array::from(&added);
-                        for j in 0..arr.length() {
-                            if let Ok(node) = arr.get(j).dyn_into::<web_sys::Element>() {
-                                attach_matching_in_node(&node);
-                            }
-                        }
-                    }
-                }
-                prune_disconnected();
-                // 兜底扫描未挂载的匹配元素（覆盖 Portal 包裹层内多层嵌套首次插入）
-                if let Some(d) = web_sys::window().and_then(|w| w.document()) {
-                    if let Ok(list) = d.query_selector_all(&format!("{LENS_SELECTOR}:not([data-gd-lens-mounted='true'])")) {
-                        for i in 0..list.length() {
-                            if let Some(n) = list.item(i) {
-                                if let Ok(el) = n.dyn_into::<web_sys::Element>() {
-                                    attach_or_update(&el);
+                // 仅收集新增 Element 节点并合并到下一帧 rAF 处理；
+                // 彻底消除每次拖拽/打字/滚轮引发的全局 query_selector_all CPU 风暴。
+                let mut had_removed = false;
+                let mut added_count = 0usize;
+                MUT_PENDING.with(|q| {
+                    let mut buf = q.borrow_mut();
+                    for i in 0..records.length() {
+                        let record = records.get(i);
+                        if let Ok(added) = js_sys::Reflect::get(&record, &JsValue::from_str("addedNodes")) {
+                            let arr = js_sys::Array::from(&added);
+                            for j in 0..arr.length() {
+                                if let Ok(node) = arr.get(j).dyn_into::<web_sys::Element>() {
+                                    buf.push(node);
+                                    added_count += 1;
                                 }
                             }
                         }
+                        if !had_removed {
+                            if let Ok(removed) = js_sys::Reflect::get(&record, &JsValue::from_str("removedNodes")) {
+                                if js_sys::Array::from(&removed).length() > 0 {
+                                    had_removed = true;
+                                }
+                            }
+                        }
+                    }
+                });
+                if added_count == 0 && !had_removed {
+                    return;
+                }
+                if MUT_RAF_SCHEDULED.with(|f| !f.replace(true)) {
+                    if let Some(w) = web_sys::window() {
+                        let raf_cb = wasm_bindgen::closure::Closure::once(move || {
+                            MUT_RAF_SCHEDULED.with(|f| f.set(false));
+                            let nodes = MUT_PENDING.with(|q| std::mem::take(&mut *q.borrow_mut()));
+                            for node in nodes {
+                                if node.is_connected() {
+                                    attach_matching_in_node(&node);
+                                }
+                            }
+                            prune_disconnected();
+                        });
+                        let _ = w.request_animation_frame(raf_cb.as_ref().unchecked_ref());
+                        raf_cb.forget();
+                    } else {
+                        MUT_RAF_SCHEDULED.with(|f| f.set(false));
                     }
                 }
             });
@@ -539,6 +856,7 @@ pub fn install_global_lens() {
         if let Ok(mo_ctor) = js_sys::Reflect::get(&window, &JsValue::from_str("MutationObserver")).and_then(|v| v.dyn_into::<js_sys::Function>().map_err(|e| e)) {
             let cb = wasm_bindgen::closure::Closure::<dyn FnMut(js_sys::Array, JsValue)>::new(move |_r: js_sys::Array, _o: JsValue| {
                 schedule_veil_sync();
+                schedule_contrast_sync();
             });
             let args = js_sys::Array::of1(cb.as_ref().unchecked_ref());
             if let Ok(obs_val) = js_sys::Reflect::construct(&mo_ctor, &args) {
@@ -551,9 +869,57 @@ pub fn install_global_lens() {
             }
             std::mem::forget(cb);
         }
+
+        // 滚动与窗口缩放时按 rAF 节流重新评估胶囊下方亮度（自动智能反色，零高频 CPU 负担）
+        let scroll_opts = web_sys::AddEventListenerOptions::new();
+        scroll_opts.set_capture(true);
+        scroll_opts.set_passive(true);
+        let on_scroll = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+            schedule_contrast_sync();
+        });
+        let _ = doc_root.add_event_listener_with_callback_and_add_event_listener_options(
+            "scroll",
+            on_scroll.as_ref().unchecked_ref(),
+            &scroll_opts,
+        );
+        on_scroll.forget();
+
+        let on_resize = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+            schedule_contrast_sync();
+        });
+        let _ = window.add_event_listener_with_callback("resize", on_resize.as_ref().unchecked_ref());
+        on_resize.forget();
     }
 
     scan_all();
+}
+
+pub(crate) fn refresh_lens_for(el: &web_sys::Element) {
+    install_global_lens();
+    attach_or_update(el);
+}
+
+pub(crate) fn detach_lens_for(el: &web_sys::Element) {
+    let Some(doc) = web_sys::window().and_then(|w| w.document()) else { return };
+    if let Some(fid) = el.get_attribute("data-gd-lens-id") {
+        if let Some(fnode) = doc.get_element_by_id(&fid) {
+            fnode.remove();
+        }
+        let _ = el.remove_attribute("data-gd-lens-id");
+    }
+    let _ = el.remove_attribute("data-gd-lens-geom");
+    let _ = el.remove_attribute("data-gd-lens-mounted");
+    let _ = el.remove_attribute("data-lens-kind");
+    if let Some(html) = el.dyn_ref::<web_sys::HtmlElement>() {
+        let _ = html.style().remove_property("--gd-lens-filter");
+        let _ = html.style().remove_property("--droplet-clip");
+    }
+    MOUNTED.with(|m| m.borrow_mut().retain(|e| e != el));
+    if let Some(ro) = SHARED_RO.with(|r| r.borrow().clone()) {
+        if let Some(f) = method_fn(&ro, "unobserve") {
+            let _ = f.call1(&ro, el);
+        }
+    }
 }
 
 pub(crate) fn use_lens_hook(node_ref: NodeRef<leptos::html::Div>) {

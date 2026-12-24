@@ -284,11 +284,14 @@
 }
 
 .c-tracklist__row[data-active="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
-.c-tracklist__row[data-active="true"] .c-tracklist__title {
-  color: var(--accent);
+.c-tracklist__row[data-active="true"] .c-tracklist__title,
+.c-tracklist__row[data-active="true"] .c-tracklist__artist,
+.c-tracklist__row[data-active="true"] .c-tracklist__meta {
+  color: var(--text-on-accent);
 }
 
 .c-tracklist--selectable .c-tracklist__row {
@@ -333,11 +336,12 @@
 }
 
 .c-tracklist__row[data-selected="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
 .c-tracklist__row[data-selected="true"]:hover {
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface-hover));
+  background: color-mix(in srgb, var(--accent) 96%, transparent);
 }
 
 .c-tracklist__leading {

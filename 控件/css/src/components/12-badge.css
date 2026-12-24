@@ -20,8 +20,8 @@
 }
 
 .c-badge--accent {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--text-on-accent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
 }
 
 .c-badge--danger {

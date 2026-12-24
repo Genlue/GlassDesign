@@ -95,30 +95,33 @@
 }
 
 .c-traffic__light--close {
-  --tl-rim: #f2001b;
-  --tl-body: #ff5c60;
-  --tl-glyph: #802f31;
-  --tl-rim-down: #cb0518;
-  --tl-body-down: #d44c50;
-  --tl-glyph-down: #6a2728;
+  --tl-rim: #c94d40;
+  --tl-body: #e25c4e;
+  --tl-glyph: #7a2922;
+  --tl-rim-down: #a83c31;
+  --tl-body-down: #c94d40;
+  --tl-glyph-down: #5c1f19;
+  --tl-spec: #f9cec6;
 }
 
 .c-traffic__light--min {
-  --tl-rim: #efae00;
-  --tl-body: #fac800;
-  --tl-glyph: #7e640c;
-  --tl-rim-down: #c89200;
-  --tl-body-down: #d0a505;
-  --tl-glyph-down: #68530b;
+  --tl-rim: #d19d00;
+  --tl-body: #f0b500;
+  --tl-glyph: #7a5b00;
+  --tl-rim-down: #b08400;
+  --tl-body-down: #d19d00;
+  --tl-glyph-down: #5c4400;
+  --tl-spec: #fbf496;
 }
 
 .c-traffic__light--zoom {
-  --tl-rim: #00ac00;
-  --tl-body: #35c759;
-  --tl-glyph: #1e632d;
-  --tl-rim-down: #008f03;
-  --tl-body-down: #2ea44b;
-  --tl-glyph-down: #195225;
+  --tl-rim: #3f9900;
+  --tl-body: #4eb900;
+  --tl-glyph: #1d5a00;
+  --tl-rim-down: #327a00;
+  --tl-body-down: #3f9900;
+  --tl-glyph-down: #144000;
+  --tl-spec: #bbf69a;
 }
 
 /* 未保存：红灯中心一枚实心圆点，悬停让位给叉号 */
@@ -163,10 +166,11 @@
 }
 
 /* ==========================================================================
-   微内凹（soft concave）融合打光覆写（2026-12-23 追加）
-   原则：不用内圈阴影环、不打重黑阴影、不留一圈独立内沿——从最外缘到圆心做连续、低对比的
-   曲率明暗过渡，让明暗差融入按钮本色本身；外描边降透明弱化“凸起外圈”感，外投影压到极轻接触影。
-   不改动原有颜色令牌与图形显隐规则，仅在末尾追加覆盖。
+   SwiftUI 27 实拍对齐打光（微内凹玻璃球 + 上下锐利月牙高光 + 无外环/无外投影）
+   依据实测 2× Retina 样张：
+   - 直径 14px，间距 9px，距窗左/上各 19px（居中于 52px 顶栏）
+   - 左右赤道干净无边，上下两端各有一条 ~1px 贴边亮色月牙高光（::before）
+   - 球体内部柔和微凹过渡，下半部泛出浅亮光腔，无外描边黑环与外投影（::after）
    ========================================================================== */
 .c-traffic {
   filter: none;
@@ -180,31 +184,64 @@
   stroke-opacity: 0;
 }
 
+.c-traffic__light::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 0.9px solid var(--tl-spec, rgb(255 255 255 / 0.72));
+  pointer-events: none;
+  opacity: 0.92;
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.80) 14%,
+    transparent 36%,
+    transparent 64%,
+    rgb(0 0 0 / 0.78) 86%,
+    #000 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.80) 14%,
+    transparent 36%,
+    transparent 64%,
+    rgb(0 0 0 / 0.78) 86%,
+    #000 100%
+  );
+  transition: opacity 110ms var(--ease-out);
+}
+
+.c-traffic__light:active::before,
+.c-traffic__light[data-active="1"]::before {
+  opacity: 0.48;
+}
+
+.c-traffic[data-focused="0"] .c-traffic__light::before {
+  opacity: 0.30;
+  border-color: rgb(255 255 255 / 0.45);
+}
+
 .c-traffic__light::after {
   inset: 0;
   border-radius: 50%;
   box-shadow: none;
-  background: radial-gradient(
-    circle at 50% 64%,
-    rgb(255 255 255 / 0.22) 0%,
-    rgb(255 255 255 / 0.09) 38%,
-    color-mix(in srgb, var(--tl-rim) 14%, transparent) 74%,
-    color-mix(in srgb, var(--tl-rim) 28%, transparent) 100%
-  );
+  background:
+    radial-gradient(ellipse 84% 58% at 50% 80%, rgb(255 255 255 / 0.34) 0%, rgb(255 255 255 / 0.14) 52%, transparent 88%),
+    radial-gradient(ellipse 64% 28% at 50% 8%, rgb(255 255 255 / 0.22) 0%, transparent 100%),
+    radial-gradient(circle at 50% 34%, transparent 0%, color-mix(in srgb, var(--tl-rim) 16%, transparent) 100%);
 }
 
 .c-traffic__light:active::after,
 .c-traffic__light[data-active="1"]::after {
-  background: radial-gradient(
-    circle at 50% 64%,
-    rgb(255 255 255 / 0.10) 0%,
-    rgb(255 255 255 / 0.03) 36%,
-    color-mix(in srgb, var(--tl-rim) 26%, transparent) 74%,
-    color-mix(in srgb, var(--tl-rim) 42%, transparent) 100%
-  );
+  background:
+    radial-gradient(ellipse 84% 58% at 50% 80%, rgb(255 255 255 / 0.12) 0%, transparent 72%),
+    radial-gradient(circle at 50% 50%, transparent 0%, color-mix(in srgb, var(--tl-rim) 28%, transparent) 100%);
 }
 
 .c-traffic[data-focused="0"] .c-traffic__light::after {
-  opacity: 0.6;
+  opacity: 0.45;
 }
 

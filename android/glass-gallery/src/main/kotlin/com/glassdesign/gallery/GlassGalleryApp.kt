@@ -1,7 +1,16 @@
 package com.glassdesign.gallery
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,12 +19,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -27,35 +43,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.glassdesign.components.BadgeVariant
-import com.glassdesign.components.BindCollapsibleCapsuleToScroll
-import com.glassdesign.components.DockItem
-import com.glassdesign.components.DockOrientation
-import com.glassdesign.components.GlassAppShell
 import com.glassdesign.components.GlassBadge
-import com.glassdesign.components.GlassButton
-import com.glassdesign.components.GlassCollapsibleSearchBar
-import com.glassdesign.components.GlassDivider
-import com.glassdesign.components.GlassDrawer
-import com.glassdesign.components.GlassHeadline
-import com.glassdesign.components.GlassTabletNavStyle
-import com.glassdesign.components.rememberGlassCollapsibleCapsuleState
+import com.glassdesign.components.GlassCapsule
+import com.glassdesign.components.GlassFrameworkApp
 import com.glassdesign.components.GlassIconButton
 import com.glassdesign.components.GlassNavColumn
-import com.glassdesign.components.GlassNavDock
 import com.glassdesign.components.GlassNavItem
 import com.glassdesign.components.GlassNavSection
 import com.glassdesign.components.GlassOverlayHost
+import com.glassdesign.components.GlassTabBar
+import com.glassdesign.components.GlassTabBarItem
 import com.glassdesign.components.GlassToastHost
-import com.glassdesign.components.GlassToolbar
-import com.glassdesign.components.DrawerSide
 import com.glassdesign.components.IconButtonVariant
 import com.glassdesign.components.LocalGlassToast
 import com.glassdesign.components.rememberGlassToastState
-import com.glassdesign.components.rememberGlassWidthSizeClass
 import com.glassdesign.ffi.GlassCoreBridge
 import com.glassdesign.gallery.sections.AppearanceScreen
 import com.glassdesign.gallery.sections.BasicsScreen
@@ -67,6 +81,11 @@ import com.glassdesign.gallery.sections.OverlaysScreen
 import com.glassdesign.gallery.sections.PanelsScreen
 import com.glassdesign.gallery.sections.ToolbarsScreen
 import com.glassdesign.gallery.sections.TunerScreen
+import com.glassdesign.glass.GlassSurfacePrimitive
+import com.glassdesign.glass.SurfaceKind
+import com.glassdesign.glass.glassCapsuleShape
+import com.glassdesign.glass.glassShape
+import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassEffectsTier
 import com.glassdesign.theme.GlassLocale
 import com.glassdesign.theme.GlassOpticsRegistry
@@ -74,10 +93,17 @@ import com.glassdesign.theme.GlassTheme
 import com.glassdesign.theme.ThemeMode
 import com.glassdesign.tokens.GlassGeneratedTokens
 
+/**
+ * Pure iOS 27 / iPadOS 27 SwiftUI GlassDesign showcase — zero legacy desktop baggage:
+ * - NO macOS left hamburger drawer on iPhone.
+ * - NO desktop Spotlight command palette modal.
+ * - Real GPU `AppleGlass-17` optical refraction/specular glass across floating capsules,
+ *   bottom `TabView` pill, detached `Tab(role: .search)` button, inline bottom search capsule,
+ *   and adaptive iPadOS `GlassNavColumn` sidebar.
+ */
 @Composable
 fun GlassGalleryApp() {
     var themeMode by remember { mutableStateOf(ThemeMode.System) }
-    // null = follow runtime resource bundle's accentDefault (or SDK default when no bundle active).
     var accentHex by remember { mutableStateOf<String?>(null) }
     var effectsTier by remember { mutableStateOf(GlassEffectsTier.Auto) }
     var locale by remember { mutableStateOf(GlassLocale.ZhCn) }
@@ -85,16 +111,19 @@ fun GlassGalleryApp() {
     var transparency by rememberSaveable { mutableStateOf(0.55f) }
     var reduceTransparency by remember { mutableStateOf(false) }
 
-    var currentPage by remember { mutableStateOf(GalleryPage.Basics) }
-    var drawerOpen by remember { mutableStateOf(false) }
-    var sideNavExpanded by remember { mutableStateOf(true) }
-    var tabletNavStyle by remember { mutableStateOf(GlassTabletNavStyle.FloatingLeft) }
-    var smartSearchQuery by remember { mutableStateOf("") }
-    val smartCapsuleState = rememberGlassCollapsibleCapsuleState(initialExpanded = true)
-
+    var currentPage by remember { mutableStateOf(GalleryPage.Framework) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     val toastState = rememberGlassToastState()
-    val widthSizeClass = rememberGlassWidthSizeClass()
-    val showSideNav = widthSizeClass != WindowWidthSizeClass.Compact
+
+    val tabItems = remember(locale) {
+        listOf(
+            GlassTabBarItem(GalleryPage.Framework.id, tr("概览", "Overview", locale), GalleryPage.Framework.iconKey),
+            GlassTabBarItem(GalleryPage.Basics.id, tr("基础", "Basics", locale), GalleryPage.Basics.iconKey),
+            GlassTabBarItem(GalleryPage.Forms.id, tr("表单", "Forms", locale), GalleryPage.Forms.iconKey),
+            GlassTabBarItem(GalleryPage.Data.id, tr("数据", "Data", locale), GalleryPage.Data.iconKey),
+        )
+    }
 
     GlassTheme(
         themeMode = themeMode,
@@ -119,65 +148,30 @@ fun GlassGalleryApp() {
                     }
                 }
 
-                GlassAppShell(
-                    widthSizeClass = widthSizeClass,
-                    showSideNav = showSideNav,
-                    tabletNavStyle = tabletNavStyle,
-                    sideNavExpanded = sideNavExpanded,
-                    toolbar = {
-                        GlassToolbar(
-                            title = currentPage.title(locale),
-                            subtitle = "GlassDesign v${GlassCoreBridge.version()} · ${if (GlassCoreBridge.isNativeAvailable) "UniFFI" else "Preview Fallback"}",
-                            navigationAction = {
-                                GlassIconButton(
-                                    icon = if (showSideNav && tabletNavStyle == GlassTabletNavStyle.Sidebar && !sideNavExpanded) {
-                                        GlassGeneratedTokens.IconKey.PANEL_RIGHT
-                                    } else {
-                                        GlassGeneratedTokens.IconKey.PANEL_LEFT
-                                    },
-                                    label = if (showSideNav && tabletNavStyle == GlassTabletNavStyle.Sidebar) {
-                                        tr("切换侧边栏", "Toggle Sidebar", locale)
-                                    } else {
-                                        tr("打开导航抽屉", "Open Navigation", locale)
-                                    },
-                                    variant = IconButtonVariant.Plain,
-                                    onClick = {
-                                        if (showSideNav && tabletNavStyle == GlassTabletNavStyle.Sidebar) {
-                                            sideNavExpanded = !sideNavExpanded
-                                        } else {
-                                            drawerOpen = true
-                                        }
-                                    },
-                                )
-                            },
-                            actions = {
-                                if (showSideNav) {
-                                    GlassIconButton(
-                                        icon = GlassGeneratedTokens.IconKey.LAYOUT_GRID,
-                                        label = tr("切换平板导航形态", "Cycle Tablet Dock", locale),
-                                        variant = IconButtonVariant.Plain,
-                                        onClick = {
-                                            tabletNavStyle = when (tabletNavStyle) {
-                                                GlassTabletNavStyle.FloatingLeft -> GlassTabletNavStyle.FloatingBottomLeft
-                                                GlassTabletNavStyle.FloatingBottomLeft -> GlassTabletNavStyle.Sidebar
-                                                GlassTabletNavStyle.Sidebar -> GlassTabletNavStyle.FloatingLeft
-                                            }
-                                            toastState.show(
-                                                when (tabletNavStyle) {
-                                                    GlassTabletNavStyle.FloatingLeft -> tr("平板导航：左侧悬浮", "Tablet Nav: Floating Left", locale)
-                                                    GlassTabletNavStyle.FloatingBottomLeft -> tr("平板导航：左下悬浮", "Tablet Nav: Bottom-Left", locale)
-                                                    GlassTabletNavStyle.Sidebar -> tr("平板导航：侧边栏", "Tablet Nav: Sidebar", locale)
-                                                },
-                                            )
-                                        },
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .width(0.5.dp)
-                                            .height(16.dp)
-                                            .background(colors.lineSoft),
-                                    )
-                                }
+                GlassFrameworkApp(
+                    themeMode = themeMode,
+                    accentHex = accentHex,
+                    effectsTier = effectsTier,
+                    locale = locale,
+                    topBar = {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            // Authentic iOS 27 navigationTitle: bare crisp title typography, NO capsule box.
+                            Text(
+                                text = currentPage.title(locale),
+                                color = colors.textPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+
+                            GlassCapsule {
                                 GlassIconButton(
                                     icon = GlassGeneratedTokens.IconKey.GLOBE,
                                     label = tr("切换语言", "Toggle Locale", locale),
@@ -202,11 +196,14 @@ fun GlassGalleryApp() {
                                     variant = IconButtonVariant.Plain,
                                     onClick = { themeMode = themeMode.next() },
                                 )
-                            },
-                        )
+                            }
+                        }
                     },
-                    navigationRail = {
-                        GlassNavColumn(modifier = Modifier.width(GlassGeneratedTokens.Metrics.navWidth)) {
+                    tabletRail = {
+                        GlassNavColumn(
+                            modifier = Modifier.width(GlassGeneratedTokens.Metrics.navWidth),
+                            applySystemBarsPadding = false,
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -221,10 +218,10 @@ fun GlassGalleryApp() {
                                     text = "GlassDesign",
                                     color = colors.textPrimary,
                                     fontSize = GlassGeneratedTokens.Typography.fs15,
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    fontWeight = FontWeight.Bold,
                                 )
                                 GlassBadge(
-                                    label = GlassTheme.resolvedTier.name,
+                                    label = "v${GlassCoreBridge.version()}",
                                     variant = BadgeVariant.Accent,
                                 )
                             }
@@ -242,171 +239,260 @@ fun GlassGalleryApp() {
                             }
                         }
                     },
-                    bottomDock = {
-                        val dockPages = remember {
-                            listOf(
-                                GalleryPage.Basics,
-                                GalleryPage.Forms,
-                                GalleryPage.Data,
-                                GalleryPage.Overlays,
-                                GalleryPage.Tuner,
-                            )
-                        }
-                        val dockItems = remember(locale) {
-                            dockPages.map { page ->
-                                DockItem(
-                                    id = page.id,
-                                    label = page.title(locale),
-                                    icon = page.iconKey,
-                                    badge = page.badge,
-                                )
-                            }
-                        }
-                        if (showSideNav && tabletNavStyle == GlassTabletNavStyle.FloatingLeft) {
-                            GlassNavDock(
-                                items = dockItems,
+                    bottomNav = {
+                        if (!searchOpen) {
+                            GlassTabBar(
+                                items = tabItems,
                                 selectedId = currentPage.id,
-                                onSelect = { selected -> currentPage = GalleryPage.fromId(selected) },
-                                orientation = DockOrientation.Left,
-                                modifier = Modifier.align(Alignment.CenterStart),
+                                onSelect = { id -> currentPage = GalleryPage.fromId(id) },
+                                prominentIconName = GlassGeneratedTokens.IconKey.SEARCH,
+                                prominentContentDescription = tr("搜索", "Search", locale),
+                                onProminentClick = { searchOpen = true },
                             )
-                            GlassCollapsibleSearchBar(
-                                query = smartSearchQuery,
-                                onQueryChange = { smartSearchQuery = it },
-                                state = smartCapsuleState,
-                                placeholder = tr("搜索组件或参数…", "Search components…", locale),
-                                collapsedAlignment = Alignment.CenterEnd,
-                                expandedMaxWidth = 320.dp,
-                                onSearch = {
-                                    if (smartSearchQuery.isNotBlank()) {
-                                        toastState.show("Search: $smartSearchQuery")
-                                    }
-                                },
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                            )
-                        } else if (showSideNav && tabletNavStyle == GlassTabletNavStyle.FloatingBottomLeft) {
-                            GlassNavDock(
-                                items = dockItems,
-                                selectedId = currentPage.id,
-                                onSelect = { selected -> currentPage = GalleryPage.fromId(selected) },
-                                orientation = DockOrientation.Bottom,
-                                modifier = Modifier.align(Alignment.BottomStart),
-                            )
-                            GlassCollapsibleSearchBar(
-                                query = smartSearchQuery,
-                                onQueryChange = { smartSearchQuery = it },
-                                state = smartCapsuleState,
-                                placeholder = tr("搜索组件或参数…", "Search components…", locale),
-                                collapsedAlignment = Alignment.CenterEnd,
-                                expandedMaxWidth = 280.dp,
-                                onSearch = {
-                                    if (smartSearchQuery.isNotBlank()) {
-                                        toastState.show("Search: $smartSearchQuery")
-                                    }
-                                },
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                            )
-                        } else {
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                GlassCollapsibleSearchBar(
-                                    query = smartSearchQuery,
-                                    onQueryChange = { smartSearchQuery = it },
-                                    state = smartCapsuleState,
-                                    placeholder = tr("搜索组件或参数…", "Search components…", locale),
-                                    collapsedAlignment = Alignment.CenterEnd,
-                                    onSearch = {
-                                        if (smartSearchQuery.isNotBlank()) {
-                                            toastState.show("Search: $smartSearchQuery")
-                                        }
-                                    },
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
-                                GlassNavDock(
-                                    items = dockItems,
-                                    selectedId = currentPage.id,
-                                    onSelect = { selected -> currentPage = GalleryPage.fromId(selected) },
-                                    orientation = DockOrientation.Bottom,
-                                )
-                            }
                         }
                     },
-                    overlayHost = {
+                    overlays = {
+                        // Authentic iOS 27 `Tab(role: .search)` bottom floating Liquid Glass search capsule
+                        // + results tray directly above it (replaces legacy desktop Spotlight modal).
+                        AnimatedVisibility(
+                            visible = searchOpen,
+                            enter = fadeIn(spring(dampingRatio = 0.8f, stiffness = 420f)),
+                            exit = fadeOut(spring(dampingRatio = 0.85f, stiffness = 460f)),
+                        ) {
+                            BackHandler(enabled = searchOpen) {
+                                searchOpen = false
+                                searchQuery = ""
+                            }
+                            val focusRequester = remember { FocusRequester() }
+                            LaunchedEffect(searchOpen) {
+                                if (searchOpen) runCatching { focusRequester.requestFocus() }
+                            }
+                            val matches = remember(searchQuery, locale) {
+                                val q = searchQuery.trim().lowercase()
+                                if (q.isEmpty()) GalleryPage.entries
+                                else GalleryPage.entries.filter {
+                                    it.title(locale).lowercase().contains(q) ||
+                                        it.subtitle(locale).lowercase().contains(q) ||
+                                        it.id.lowercase().contains(q)
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = if (colors.isDark) 0.28f else 0.14f))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = {
+                                            searchOpen = false
+                                            searchQuery = ""
+                                        },
+                                    ),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding()
+                                        .imePadding()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                        .animateEnterExit(
+                                            enter = slideInVertically(
+                                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f),
+                                                initialOffsetY = { it / 2 },
+                                            ),
+                                            exit = slideOutVertically(
+                                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                                                targetOffsetY = { it / 2 },
+                                            ),
+                                        )
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = {},
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    GlassSurfacePrimitive(
+                                        kind = SurfaceKind.Sheet,
+                                        shape = glassShape(GlassGeneratedTokens.Radii.xl),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        LazyColumn(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 320.dp)
+                                                .padding(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            items(matches, key = { it.id }) { page ->
+                                                val isActive = page == currentPage
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 48.dp)
+                                                        .clip(glassShape(GlassGeneratedTokens.Radii.md))
+                                                        .background(
+                                                            if (isActive) colors.accent.copy(alpha = 0.92f)
+                                                            else Color.Transparent,
+                                                        )
+                                                        .clickable {
+                                                            currentPage = page
+                                                            searchOpen = false
+                                                            searchQuery = ""
+                                                        }
+                                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    GlassIcon(
+                                                        key = page.iconKey,
+                                                        size = 17.dp,
+                                                        tint = if (isActive) colors.textOnAccent else colors.textSecondary,
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = page.title(locale),
+                                                            color = if (isActive) colors.textOnAccent else colors.textPrimary,
+                                                            fontSize = 14.sp,
+                                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            text = page.subtitle(locale),
+                                                            color = if (isActive) colors.textOnAccent.copy(alpha = 0.80f) else colors.textTertiary,
+                                                            fontSize = 11.sp,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Bottom floating AppleGlass-17 Search Capsule (exact 52dp height matching TabView).
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        GlassSurfacePrimitive(
+                                            kind = SurfaceKind.Capsule,
+                                            shape = glassCapsuleShape(),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(52.dp),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(horizontal = 16.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                GlassIcon(
+                                                    key = GlassGeneratedTokens.IconKey.SEARCH,
+                                                    size = 18.dp,
+                                                    tint = colors.textSecondary,
+                                                )
+                                                Box(modifier = Modifier.weight(1f)) {
+                                                    if (searchQuery.isEmpty()) {
+                                                        Text(
+                                                            text = tr("搜索全部章节…", "Search all sections…", locale),
+                                                            color = colors.textTertiary,
+                                                            fontSize = 15.sp,
+                                                            maxLines = 1,
+                                                        )
+                                                    }
+                                                    BasicTextField(
+                                                        value = searchQuery,
+                                                        onValueChange = { searchQuery = it },
+                                                        singleLine = true,
+                                                        textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp),
+                                                        cursorBrush = SolidColor(colors.accent),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .focusRequester(focusRequester),
+                                                    )
+                                                }
+                                                if (searchQuery.isNotEmpty()) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(24.dp)
+                                                            .clip(CircleShape)
+                                                            .background(colors.surfaceControl)
+                                                            .clickable { searchQuery = "" },
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        GlassIcon(
+                                                            key = GlassGeneratedTokens.IconKey.X,
+                                                            size = 12.dp,
+                                                            tint = colors.textSecondary,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .size(52.dp)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = {
+                                                        searchOpen = false
+                                                        searchQuery = ""
+                                                    },
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            GlassSurfacePrimitive(
+                                                kind = SurfaceKind.Capsule,
+                                                shape = glassCapsuleShape(),
+                                                interactive = true,
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.size(52.dp),
+                                            ) {
+                                                GlassIcon(
+                                                    key = GlassGeneratedTokens.IconKey.X,
+                                                    size = 19.dp,
+                                                    tint = colors.textPrimary,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         GlassToastHost(
                             state = toastState,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
-
-                        GlassDrawer(
-                            open = drawerOpen,
-                            onDismiss = { drawerOpen = false },
-                            side = DrawerSide.Left,
-                            width = 276.dp,
-                        ) {
-                            GlassHeadline(
-                                title = "GlassDesign",
-                                subtitle = tr("全部展示章节", "All Gallery Sections", locale),
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
-                            ) {
-                                GalleryPageGroup.entries.forEach { group ->
-                                    GlassNavSection(label = group.title(locale))
-                                    GalleryPage.entries.filter { it.group == group }.forEach { page ->
-                                        GlassNavItem(
-                                            icon = page.iconKey,
-                                            label = page.title(locale),
-                                            selected = currentPage == page,
-                                            badge = page.badge,
-                                            onClick = {
-                                                currentPage = page
-                                                drawerOpen = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            GlassButton(
-                                label = GlassTheme.strings.raw.close,
-                                onClick = { drawerOpen = false },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
                     },
                 ) { contentPadding ->
                     val scrollState = rememberScrollState()
-                    BindCollapsibleCapsuleToScroll(state = smartCapsuleState, scrollState = scrollState)
-                    LaunchedEffect(currentPage) {
-                        scrollState.scrollTo(0)
-                        smartCapsuleState.expand()
-                    }
+                    LaunchedEffect(currentPage) { scrollState.scrollTo(0) }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(scrollState)
-                            .padding(contentPadding),
-                        verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s7),
+                            .padding(contentPadding)
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s6),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2)) {
-                            Text(
-                                text = currentPage.subtitle(locale),
-                                color = colors.textSecondary,
-                                fontSize = GlassGeneratedTokens.Typography.fs13,
-                            )
-                        }
+                        Text(
+                            text = currentPage.subtitle(locale),
+                            color = colors.textSecondary,
+                            fontSize = GlassGeneratedTokens.Typography.fs13,
+                        )
 
                         when (currentPage) {
+                            GalleryPage.Framework -> FrameworkDogfoodScreen(locale = locale)
                             GalleryPage.Basics -> BasicsScreen(locale = locale)
                             GalleryPage.Forms -> FormsScreen(locale = locale)
                             GalleryPage.Appearance -> AppearanceScreen(
@@ -434,7 +520,6 @@ fun GlassGalleryApp() {
                             GalleryPage.Panels -> PanelsScreen(locale = locale)
                             GalleryPage.Toolbars -> ToolbarsScreen(locale = locale)
                             GalleryPage.Overlays -> OverlaysScreen(locale = locale)
-                            GalleryPage.Framework -> FrameworkDogfoodScreen(locale = locale)
                             GalleryPage.Tuner -> TunerScreen(
                                 locale = locale,
                                 opticsRegistry = opticsRegistry,

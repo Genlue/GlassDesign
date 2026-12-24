@@ -2,18 +2,39 @@ package com.glassdesign.components
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -179,7 +200,7 @@ private fun SelectOptionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = GlassGeneratedTokens.Metrics.minTouchTarget, minWidth = 180.dp)
             .clip(glassShape(GlassGeneratedTokens.Radii.sm))
-            .background(if (selected) colors.accentSoft else Color.Transparent)
+            .background(if (selected) colors.accent.copy(alpha = 0.92f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = GlassGeneratedTokens.Spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
@@ -187,12 +208,12 @@ private fun SelectOptionRow(
     ) {
         Text(
             text = option.label,
-            color = if (selected) colors.accent else colors.textPrimary,
+            color = if (selected) colors.textOnAccent else colors.textPrimary,
             fontSize = GlassGeneratedTokens.Typography.fs15,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
         if (selected) {
-            GlassIcon(key = GlassGeneratedTokens.IconKey.CHECK, size = 16.dp, tint = colors.accent)
+            GlassIcon(key = GlassGeneratedTokens.IconKey.CHECK, size = 16.dp, tint = colors.textOnAccent)
         }
     }
 }
@@ -461,10 +482,15 @@ fun GlassTimePicker(
     hour12: Boolean = false,
     showSeconds: Boolean = false,
     stepSeconds: Int = 1,
+    wheel: Boolean = false,
 ) {
     val colors = GlassTheme.colors
     val strings = GlassTheme.strings
+    val overlayHost = LocalGlassOverlayHost.current
+    val overlayKey = remember { Any() }
     var open by remember { mutableStateOf(false) }
+    // Active segment for compact macOS/iOS stepper field: 0=hour, 1=minute, 2=second, 3=AM/PM.
+    var activeSeg by remember { mutableIntStateOf(0) }
     val totalSecs = remember(value) { GlassCoreBridge.parseTime(value) ?: 9 * 3600 + 30 * 60 }
     val hours = totalSecs / 3600
     val mins = (totalSecs / 60) % 60
@@ -487,13 +513,370 @@ fun GlassTimePicker(
         onValueChange(GlassCoreBridge.formatTime(snapped, showSeconds))
     }
 
-    val shape = glassShape(GlassGeneratedTokens.Radii.sm)
+    fun bumpActive(delta: Int) {
+        when (activeSeg) {
+            0 -> emit(hours + delta, mins, secs)
+            1 -> emit(hours, mins + delta, secs)
+            2 -> if (showSeconds) emit(hours, mins, secs + delta * stepSeconds.coerceIn(1, 60)) else emit(hours + delta, mins, secs)
+            3 -> if (hour12) emit(hours + 12, mins, secs) else emit(hours + delta, mins, secs)
+            else -> emit(hours + delta, mins, secs)
+        }
+    }
+
+    val hourValues = remember(hour12) { if (hour12) (1..12).toList() else (0..23).toList() }
+    val hourIdx = if (hour12) ((hours % 12).let { if (it == 0) 11 else it - 1 }) else hours
+    val minValues = remember { (0..59).toList() }
+    val secStep = stepSeconds.coerceIn(1, 60)
+    val secValues = remember(secStep) { (0 until 60 step secStep).toList() }
+    val secIdx = secValues.indexOfFirst { it >= secs }.coerceAtLeast(0)
+
+    @Composable
+    fun WheelPickerBody(inGlassSheet: Boolean) {
+        val accentFill = colors.accent.copy(alpha = 0.92f)
+        val bandFill = if (colors.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.075f)
+        val bandRim = if (colors.isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.55f)
+        val bandShape = glassCapsuleShape()
+        val drumWidth = if (showSeconds) 68.dp else 80.dp
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = GlassGeneratedTokens.Spacing.s6, vertical = GlassGeneratedTokens.Spacing.s5),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s4),
+        ) {
+            if (inGlassSheet) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.18f)),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (strings.raw.hour.contains("时")) "选择时间" else "Select Time",
+                    color = colors.textPrimary,
+                    fontSize = GlassGeneratedTokens.Typography.fs15,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = formatted,
+                    color = colors.accent,
+                    fontSize = GlassGeneratedTokens.Typography.fs15,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Continuous neutral translucent glass selection lens across all drum columns.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (showSeconds) 0.94f else 0.78f)
+                        .padding(top = 24.dp)
+                        .height(40.dp)
+                        .clip(bandShape)
+                        .background(bandFill, bandShape)
+                        .border(0.5.dp, bandRim, bandShape),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (showSeconds) 6.dp else 10.dp),
+                ) {
+                    WheelDrumColumn(
+                        title = strings.raw.hour,
+                        values = hourValues,
+                        selectedIndex = hourIdx,
+                        columnWidth = drumWidth,
+                        onSelectIndex = { idx ->
+                            val chosen = hourValues[idx]
+                            val nextH24 = if (hour12) (chosen % 12) + (if (isPm) 12 else 0) else chosen
+                            emit(nextH24, mins, secs)
+                        },
+                    )
+                    Text(
+                        text = ":",
+                        color = colors.textPrimary,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+                    WheelDrumColumn(
+                        title = strings.raw.minute,
+                        values = minValues,
+                        selectedIndex = mins,
+                        columnWidth = drumWidth,
+                        onSelectIndex = { idx -> emit(hours, minValues[idx], secs) },
+                    )
+                    if (showSeconds) {
+                        Text(
+                            text = ":",
+                            color = colors.textPrimary,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 24.dp),
+                        )
+                        WheelDrumColumn(
+                            title = strings.raw.second,
+                            values = secValues,
+                            selectedIndex = secIdx,
+                            columnWidth = drumWidth,
+                            onSelectIndex = { idx -> emit(hours, mins, secValues[idx]) },
+                        )
+                    }
+                }
+            }
+
+            if (hour12) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f), CircleShape)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(false to strings.raw.am, true to strings.raw.pm).forEach { (pmChoice, label) ->
+                        val active = isPm == pmChoice
+                        Box(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .defaultMinSize(minWidth = 64.dp)
+                                .clip(CircleShape)
+                                .background(if (active) accentFill else Color.Transparent, CircleShape)
+                                .clickable {
+                                    if (pmChoice && !isPm) emit(hours + 12, mins, secs)
+                                    if (!pmChoice && isPm) emit(hours - 12, mins, secs)
+                                }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) colors.textOnAccent else colors.textPrimary,
+                                fontSize = GlassGeneratedTokens.Typography.fs13,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            val cal = java.util.Calendar.getInstance()
+                            emit(
+                                cal.get(java.util.Calendar.HOUR_OF_DAY),
+                                cal.get(java.util.Calendar.MINUTE),
+                                if (showSeconds) cal.get(java.util.Calendar.SECOND) else 0,
+                            )
+                        }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (strings.raw.hour.contains("时")) "此刻" else "Now",
+                        color = colors.accent,
+                        fontSize = GlassGeneratedTokens.Typography.fs13,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .background(accentFill, CircleShape)
+                        .clickable { open = false }
+                        .padding(horizontal = 22.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (strings.raw.hour.contains("时")) "完成" else "Done",
+                        color = colors.textOnAccent,
+                        fontSize = GlassGeneratedTokens.Typography.fs13,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+
+    // Mount real GPU-refracted AppleGlass-17 sheet inside GlassFrameworkApp overlay host when available.
+    if (overlayHost != null) {
+        DisposableEffect(overlayHost, overlayKey) {
+            onDispose { overlayHost.remove(overlayKey) }
+        }
+        LaunchedEffect(open, value, hour12, showSeconds, stepSeconds, colors.isDark, strings) {
+            if (open) {
+                overlayHost.put(overlayKey) {
+                    val sheetShape = glassShape(28.dp)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.22f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { open = false },
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 14.dp)
+                                .fillMaxWidth()
+                                .glassSurface(surface = SurfaceKind.Sheet, shape = sheetShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {},
+                        ) {
+                            WheelPickerBody(inGlassSheet = true)
+                        }
+                    }
+                }
+            } else {
+                overlayHost.remove(overlayKey)
+            }
+        }
+    } else if (open) {
+        ModalBottomSheet(
+            onDismissRequest = { open = false },
+            containerColor = colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.88f else 0.90f),
+        ) {
+            WheelPickerBody(inGlassSheet = false)
+            Spacer(Modifier.height(GlassGeneratedTokens.Spacing.s5))
+        }
+    }
+
+    if (!wheel) {
+        // Default mode: concentric pill compact segmented stepper [ 🕒  09 : 30  ▲▼ ]
+        // Tap clock button (or tap an already-selected digit) to open the AppleGlass-17 dual-wheel sheet.
+        val pill = CircleShape
+        Row(
+            modifier = modifier
+                .height(34.dp)
+                .clip(pill)
+                .background(colors.surfaceControl, pill)
+                .border(0.5.dp, colors.lineSoft, pill)
+                .padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(pill)
+                    .background(if (open) colors.accent.copy(alpha = 0.92f) else Color.Transparent, pill)
+                    .semantics { contentDescription = if (strings.raw.hour.contains("时")) "打开滚轮时间选择器" else "Open wheel time picker" }
+                    .testTag("time_picker_wheel_btn")
+                    .clickable { open = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                GlassIcon(
+                    key = GlassGeneratedTokens.IconKey.CLOCK,
+                    size = 14.dp,
+                    tint = if (open) colors.textOnAccent else colors.textSecondary,
+                )
+            }
+
+            @Composable
+            fun Seg(text: String, idx: Int, minW: androidx.compose.ui.unit.Dp = 28.dp) {
+                val selected = activeSeg == idx
+                Box(
+                    modifier = Modifier
+                        .size(width = minW, height = 28.dp)
+                        .clip(pill)
+                        .background(if (selected) colors.accent.copy(alpha = 0.92f) else Color.Transparent, pill)
+                        .clickable {
+                            if (idx == 3 && hour12) {
+                                activeSeg = 3
+                                emit(hours + 12, mins, secs)
+                            } else if (selected) {
+                                open = true
+                            } else {
+                                activeSeg = idx
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = text,
+                        color = if (selected) colors.textOnAccent else colors.textPrimary,
+                        fontSize = GlassGeneratedTokens.Typography.fs13,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Seg(text = "%02d".format(displayH), idx = 0)
+            Text(text = ":", color = colors.textTertiary, fontSize = GlassGeneratedTokens.Typography.fs13)
+            Seg(text = "%02d".format(mins), idx = 1)
+            if (showSeconds) {
+                Text(text = ":", color = colors.textTertiary, fontSize = GlassGeneratedTokens.Typography.fs13)
+                Seg(text = "%02d".format(secs), idx = 2)
+            }
+            if (hour12) {
+                Seg(text = if (isPm) strings.raw.pm else strings.raw.am, idx = 3, minW = 38.dp)
+            }
+
+            Spacer(Modifier.width(2.dp))
+            Column(
+                modifier = Modifier
+                    .size(width = 22.dp, height = 28.dp)
+                    .clip(pill)
+                    .background(colors.surfaceControlActive.copy(alpha = 0.55f), pill)
+                    .border(0.5.dp, colors.lineSoft, pill),
+                verticalArrangement = Arrangement.SpaceEvenly,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clickable { bumpActive(1) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlassIcon(key = GlassGeneratedTokens.IconKey.CHEVRON_UP, size = 10.dp, tint = colors.textSecondary)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clickable { bumpActive(-1) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlassIcon(key = GlassGeneratedTokens.IconKey.CHEVRON_DOWN, size = 10.dp, tint = colors.textSecondary)
+                }
+            }
+        }
+        return
+    }
+
+    val shape = CircleShape
     Row(
         modifier = modifier
             .defaultMinSize(minHeight = GlassGeneratedTokens.Metrics.minTouchTarget)
             .clip(shape)
             .background(colors.surfaceControl, shape)
-            .border(0.5.dp, colors.line, shape)
+            .border(0.5.dp, colors.lineSoft, shape)
             .clickable { open = true }
             .padding(horizontal = GlassGeneratedTokens.Spacing.s6),
         verticalAlignment = Alignment.CenterVertically,
@@ -507,111 +890,6 @@ fun GlassTimePicker(
             fontWeight = FontWeight.Medium,
         )
     }
-
-    if (open) {
-        val hourValues = remember(hour12) { if (hour12) (1..12).toList() else (0..23).toList() }
-        val hourIdx = if (hour12) ((hours % 12).let { if (it == 0) 11 else it - 1 }) else hours
-        val minValues = remember { (0..59).toList() }
-        val secStep = stepSeconds.coerceIn(1, 60)
-        val secValues = remember(secStep) { (0 until 60 step secStep).toList() }
-        val secIdx = secValues.indexOfFirst { it >= secs }.coerceAtLeast(0)
-
-        ModalBottomSheet(
-            onDismissRequest = { open = false },
-            containerColor = colors.surfaceElevated,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = GlassGeneratedTokens.Spacing.s7, vertical = GlassGeneratedTokens.Spacing.s4),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s5),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    // 横跨各拨号滚轮的连续选中高亮带
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(if (showSeconds) 0.92f else 0.72f)
-                            .padding(top = 24.dp)
-                            .height(40.dp)
-                            .clip(glassShape(GlassGeneratedTokens.Radii.sm))
-                            .background(colors.accentSoft)
-                            .border(1.dp, colors.accent.copy(alpha = 0.65f), glassShape(GlassGeneratedTokens.Radii.sm)),
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3),
-                    ) {
-                        WheelDrumColumn(
-                            title = strings.raw.hour,
-                            values = hourValues,
-                            selectedIndex = hourIdx,
-                            onSelectIndex = { idx ->
-                                val chosen = hourValues[idx]
-                                val nextH24 = if (hour12) (chosen % 12) + (if (isPm) 12 else 0) else chosen
-                                emit(nextH24, mins, secs)
-                            },
-                        )
-                        Text(
-                            text = ":",
-                            color = colors.textPrimary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 24.dp),
-                        )
-                        WheelDrumColumn(
-                            title = strings.raw.minute,
-                            values = minValues,
-                            selectedIndex = mins,
-                            onSelectIndex = { idx -> emit(hours, minValues[idx], secs) },
-                        )
-                        if (showSeconds) {
-                            Text(
-                                text = ":",
-                                color = colors.textPrimary,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 24.dp),
-                            )
-                            WheelDrumColumn(
-                                title = strings.raw.second,
-                                values = secValues,
-                                selectedIndex = secIdx,
-                                onSelectIndex = { idx -> emit(hours, mins, secValues[idx]) },
-                            )
-                        }
-                    }
-                }
-
-                if (hour12) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3)) {
-                        GlassButton(
-                            label = strings.raw.am,
-                            variant = if (!isPm) ButtonVariant.Tonal else ButtonVariant.Plain,
-                            onClick = { if (isPm) emit(hours - 12, mins, secs) },
-                        )
-                        GlassButton(
-                            label = strings.raw.pm,
-                            variant = if (isPm) ButtonVariant.Tonal else ButtonVariant.Plain,
-                            onClick = { if (!isPm) emit(hours + 12, mins, secs) },
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    GlassButton(
-                        label = strings.raw.close,
-                        variant = ButtonVariant.Primary,
-                        onClick = { open = false },
-                    )
-                }
-                Spacer(Modifier.height(GlassGeneratedTokens.Spacing.s5))
-            }
-        }
-    }
 }
 
 @Composable
@@ -620,16 +898,58 @@ private fun WheelDrumColumn(
     values: List<Int>,
     selectedIndex: Int,
     onSelectIndex: (Int) -> Unit,
+    columnWidth: androidx.compose.ui.unit.Dp = 80.dp,
 ) {
     val colors = GlassTheme.colors
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val count = values.size.coerceAtLeast(1)
-    val offsets = remember { listOf(-2, -1, 0, 1, 2) }
-    var dragAccum by remember { mutableStateOf(0f) }
+    val rowHeight = 40.dp
+    val visibleRows = 5
+    val totalHeight = rowHeight * visibleRows
+    val repeatCount = 120
+    val totalVirtual = count * repeatCount
+    val midCycleBase = (repeatCount / 2) * count
+    val initialVirtual = midCycleBase + selectedIndex.coerceIn(0, count - 1)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialVirtual - 2)
+    val snapBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+
+    // Keep track of whether our own scroll emitted the current selectedIndex so we don't fight flings.
+    var lastEmittedIdx by remember { mutableIntStateOf(selectedIndex.coerceIn(0, count - 1)) }
+
+    LaunchedEffect(selectedIndex, count) {
+        val target = selectedIndex.coerceIn(0, count - 1)
+        if (target != lastEmittedIdx && !listState.isScrollInProgress) {
+            lastEmittedIdx = target
+            val curCenter = listState.firstVisibleItemIndex + 2
+            val curBase = (curCenter / count) * count
+            val targetVirtual = (curBase + target).coerceIn(2, totalVirtual - 3)
+            listState.scrollToItem(targetVirtual - 2)
+        }
+    }
+
+    LaunchedEffect(listState, count) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+            val closest = info.visibleItemsInfo.minByOrNull { item ->
+                abs((item.offset + item.size / 2f) - viewportCenter)
+            }
+            closest?.index?.mod(count) ?: selectedIndex
+        }
+            .distinctUntilChanged()
+            .collect { centeredMod ->
+                if (centeredMod != lastEmittedIdx) {
+                    lastEmittedIdx = centeredMod
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectIndex(centeredMod)
+                }
+            }
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s1),
     ) {
         Text(
             text = title,
@@ -637,65 +957,76 @@ private fun WheelDrumColumn(
             fontSize = GlassGeneratedTokens.Typography.fs12,
             fontWeight = FontWeight.Medium,
         )
-        Column(
+        Box(
             modifier = Modifier
-                .width(72.dp)
-                .clip(glassShape(GlassGeneratedTokens.Radii.md))
-                .background(colors.surfaceWell.copy(alpha = 0.65f))
-                .border(0.5.dp, colors.lineSoft, glassShape(GlassGeneratedTokens.Radii.md))
-                .pointerInput(selectedIndex, count) {
-                    detectVerticalDragGestures(
-                        onDragEnd = { dragAccum = 0f },
-                        onDragCancel = { dragAccum = 0f },
-                    ) { change, dragAmount ->
-                        change.consume()
-                        dragAccum += dragAmount
-                        val stepPx = 32.dp.toPx()
-                        while (dragAccum >= stepPx) {
-                            dragAccum -= stepPx
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectIndex((selectedIndex - 1).mod(count))
-                        }
-                        while (dragAccum <= -stepPx) {
-                            dragAccum += stepPx
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectIndex((selectedIndex + 1).mod(count))
+                .width(columnWidth)
+                .height(totalHeight)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.22f to Color.Black,
+                            0.78f to Color.Black,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+        ) {
+            LazyColumn(
+                state = listState,
+                flingBehavior = snapBehavior,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(vertical = 0.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                items(totalVirtual, key = { it }) { virtualIdx ->
+                    val valMod = virtualIdx.mod(count)
+                    val v = values[valMod]
+                    val distFactor by remember {
+                        derivedStateOf {
+                            val info = listState.layoutInfo
+                            val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                            val item = info.visibleItemsInfo.firstOrNull { it.index == virtualIdx }
+                            if (item == null) {
+                                2f
+                            } else {
+                                abs((item.offset + item.size / 2f) - viewportCenter) / item.size.coerceAtLeast(1)
+                            }
                         }
                     }
-                }
-                .padding(vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            offsets.forEach { offset ->
-                val idx = (selectedIndex + offset).mod(count)
-                val v = values[idx]
-                val absOff = abs(offset)
-                val itemAlpha = when (absOff) {
-                    0 -> 1f
-                    1 -> 0.58f
-                    else -> 0.28f
-                }
-                val itemScale = when (absOff) {
-                    0 -> 1f
-                    1 -> 0.92f
-                    else -> 0.82f
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .clickable { if (offset != 0) onSelectIndex(idx) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "%02d".format(v),
-                        color = colors.textPrimary,
-                        fontSize = if (absOff == 0) 20.sp else 17.sp,
-                        fontWeight = if (absOff == 0) FontWeight.SemiBold else FontWeight.Normal,
+                    val alpha = (1f - distFactor * 0.36f).coerceIn(0.22f, 1f)
+                    val scale = (1f - distFactor * 0.10f).coerceIn(0.78f, 1f)
+                    val isCenter = distFactor < 0.45f
+
+                    Box(
                         modifier = Modifier
-                            .alpha(itemAlpha)
-                            .scale(itemScale),
-                    )
+                            .fillMaxWidth()
+                            .height(rowHeight)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                scope.launch {
+                                    listState.animateScrollToItem((virtualIdx - 2).coerceIn(0, totalVirtual - 1))
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "%02d".format(v),
+                            color = colors.textPrimary,
+                            fontSize = if (isCenter) 22.sp else 19.sp,
+                            fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.graphicsLayer {
+                                this.alpha = alpha
+                                scaleX = scale
+                                scaleY = scale
+                            },
+                        )
+                    }
                 }
             }
         }

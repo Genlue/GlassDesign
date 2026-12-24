@@ -69,14 +69,17 @@
   outline-offset: -2px;
 }
 
-/* 选中：强调色淡底 + 主文字。不用实心强调色 —— 列表里往往有副标题和图标，
-   实心底会把它们一起吃掉，读不出层次。 */
+/* 选中：几乎纯强调色（92%）+ 高对比反白前景，与全局胶囊/列表规范统一 */
 .c-list__row[aria-selected="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
-.c-list__row[aria-selected="true"] .c-list__icon {
-  color: var(--accent);
+.c-list__row[aria-selected="true"] .c-list__icon,
+.c-list__row[aria-selected="true"] .c-list__leading,
+.c-list__row[aria-selected="true"] .c-list__subtitle,
+.c-list__row[aria-selected="true"] .c-list__meta {
+  color: color-mix(in srgb, var(--text-on-accent) 88%, transparent);
 }
 
 .c-list__leading {

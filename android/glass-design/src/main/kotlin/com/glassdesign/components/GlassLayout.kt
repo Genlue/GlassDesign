@@ -85,7 +85,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassdesign.glass.GlassBackdropStage
+import com.glassdesign.glass.LocalAdaptiveGlassContentColor
 import com.glassdesign.glass.LocalCrystalBackdrop
+import com.glassdesign.glass.rememberAdaptiveGlassContentColor
 import com.glassdesign.glass.LocalInsideGlassSurface
 import com.glassdesign.glass.NativeBackdropBlur
 import com.glassdesign.glass.SurfaceKind
@@ -212,9 +214,16 @@ fun GlassCapsule(
     content: @Composable RowScope.() -> Unit,
 ) {
     val pressState = rememberLiquidPressState()
+    var capsuleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val adaptiveFg = rememberAdaptiveGlassContentColor(
+        backdrop = LocalCrystalBackdrop.current,
+        targetCoords = capsuleCoords,
+        fallback = GlassTheme.colors.textPrimary,
+    )
     Row(
         modifier = modifier
             .defaultMinSize(minHeight = minHeight)
+            .onGloballyPositioned { capsuleCoords = it }
             .interactiveHighlight(state = pressState, shape = glassCapsuleShape())
             .glassSurface(
                 surface = SurfaceKind.Capsule,
@@ -227,6 +236,7 @@ fun GlassCapsule(
         CompositionLocalProvider(
             LocalToolbarCapsuleMode provides true,
             LocalInsideGlassSurface provides true,
+            LocalAdaptiveGlassContentColor provides adaptiveFg,
         ) {
             content()
         }

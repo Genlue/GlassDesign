@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -44,8 +46,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -54,9 +58,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.GlassCoreBridge
+import com.glassdesign.glass.SurfaceKind
+import com.glassdesign.glass.crystalBackdropSource
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
-import com.glassdesign.glass.liquidGlassSurface
+import com.glassdesign.glass.glassSurface
+import com.glassdesign.glass.rememberCrystalLayerBackdrop
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassTheme
 import com.glassdesign.tokens.GlassGeneratedTokens
@@ -278,6 +285,29 @@ fun GlassFormActions(
     }
 }
 
+private fun snapFractionToTicks(
+    fraction: Float,
+    min: Double,
+    max: Double,
+    ticks: List<Float>,
+    threshold: Float,
+): Float {
+    val span = (max - min).coerceAtLeast(1e-6)
+    if (ticks.isEmpty() || threshold <= 0f) return fraction.coerceIn(0f, 1f)
+    var bestFrac = fraction.coerceIn(0f, 1f)
+    var bestDist = threshold
+    for (tk in ticks) {
+        if (!tk.isFinite() || tk < min - 1e-6 || tk > max + 1e-6) continue
+        val tf = ((tk - min) / span).toFloat().coerceIn(0f, 1f)
+        val d = abs(fraction - tf)
+        if (d <= bestDist) {
+            bestDist = d
+            bestFrac = tf
+        }
+    }
+    return bestFrac
+}
+
 @Composable
 fun GlassSlider(
     value: Double,
@@ -287,6 +317,9 @@ fun GlassSlider(
     max: Double = 100.0,
     step: Double = 1.0,
     label: String? = null,
+    ticks: List<Float> = emptyList(),
+    snapToTicks: Boolean = true,
+    snapThreshold: Float = 0.035f,
 ) {
     val colors = GlassTheme.colors
     val isDark = colors.isDark
@@ -294,47 +327,62 @@ fun GlassSlider(
     val fraction = ((value - min) / span).toFloat().coerceIn(0f, 1f)
     var isDragging by remember { mutableStateOf(false) }
 
+    // Matches SwiftUI 27 / Windows proportions: idle satin 24x16dp, held crystal AppleGlass 38x25dp (~1.6x).
     val thumbWidth by animateDpAsState(
-        targetValue = if (isDragging) 28.dp else 20.dp,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+        targetValue = if (isDragging) 38.dp else 24.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
         label = "sliderThumbW",
     )
     val thumbHeight by animateDpAsState(
-        targetValue = if (isDragging) 22.dp else 16.dp,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+        targetValue = if (isDragging) 25.dp else 16.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
         label = "sliderThumbH",
     )
     val dragProgress by animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 400f),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
         label = "sliderDragProg",
     )
 
-    BoxWithConstraints(
+    val density = LocalDensity.current
+    var containerWidthPx by remember { mutableStateOf(0f) }
+    val restThumbWidthPx = with(density) { 24.dp.toPx() }
+    val trackWidthPx = (containerWidthPx - restThumbWidthPx).coerceAtLeast(1f)
+    val thumbCenterPx = restThumbWidthPx * 0.5f + fraction * trackWidthPx
+    val thumbLeftPx = (thumbCenterPx - with(density) { thumbWidth.toPx() } * 0.5f).roundToInt()
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val trackCrystalBackdrop = rememberCrystalLayerBackdrop()
+
+    fun updateFromPx(xPx: Float) {
+        val rawFrac = (xPx / trackWidthPx).coerceIn(0f, 1f)
+        val effFrac = if (snapToTicks && ticks.isNotEmpty()) {
+            snapFractionToTicks(rawFrac, min, max, ticks, snapThreshold)
+        } else {
+            rawFrac
+        }
+        val raw = min + effFrac * span
+        currentOnValueChange(GlassCoreBridge.quantize(raw, min, max, step))
+    }
+
+    // Use normal Box + onSizeChanged instead of SubcomposeLayout (BoxWithConstraints) to avoid
+    // Compose owner-attachment crashes when navigating inside verticalScroll columns.
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = GlassGeneratedTokens.Metrics.minTouchTarget),
+            .defaultMinSize(minHeight = GlassGeneratedTokens.Metrics.minTouchTarget)
+            .onSizeChanged { containerWidthPx = it.width.toFloat() },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val density = LocalDensity.current
-        val restThumbWidthPx = with(density) { 20.dp.toPx() }
-        val trackWidthPx = with(density) { (maxWidth - thumbWidth).coerceAtLeast(1.dp).toPx() }
-        val thumbXPx = (fraction * trackWidthPx).roundToInt()
-        val currentOnValueChange by rememberUpdatedState(onValueChange)
-
-        fun updateFromPx(xPx: Float) {
-            val frac = (xPx / trackWidthPx).coerceIn(0f, 1f)
-            val raw = min + frac * span
-            currentOnValueChange(GlassCoreBridge.quantize(raw, min, max, step))
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(GlassGeneratedTokens.Metrics.minTouchTarget)
-                // Only horizontal drags past touch slop engage the slider so vertical page scrolling
-                // and accidental scroll-stopping taps never jump the slider value.
-                .pointerInput(min, max, step, trackWidthPx) {
+                .pointerInput(min, max, step, ticks, snapToTicks, snapThreshold, trackWidthPx) {
+                    detectTapGestures { offset ->
+                        updateFromPx(offset.x - restThumbWidthPx * 0.5f)
+                    }
+                }
+                .pointerInput(min, max, step, ticks, snapToTicks, snapThreshold, trackWidthPx) {
                     detectHorizontalDragGestures(
                         onDragStart = { start ->
                             isDragging = true
@@ -349,58 +397,88 @@ fun GlassSlider(
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
+            // Record track + detent ticks into a local GPU layer so the held crystal thumb refracts
+            // the live blue progress bar and tick marks directly underneath it.
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(CircleShape)
-                    .liquidGlassSurface(
+                    .fillMaxSize()
+                    .crystalBackdropSource(backdrop = trackCrystalBackdrop, enabled = true, staticKey = null),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceControlActive, CircleShape),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        lerp(colors.accent, Color.White, 0.20f),
+                                        colors.accent,
+                                    ),
+                                ),
+                            ),
+                    )
+                }
+
+                // Optional vertical detent ticks directly beneath the track (below held glass thumb so lens refracts them).
+                if (ticks.isNotEmpty()) {
+                    ticks.forEach { tk ->
+                        if (tk.isFinite() && tk >= min - 1e-6 && tk <= max + 1e-6) {
+                            val tf = ((tk - min) / span).toFloat().coerceIn(0f, 1f)
+                            val isActive = abs(fraction - tf) <= 0.008f
+                            val tickX = (restThumbWidthPx * 0.5f + tf * trackWidthPx - with(density) { 1.dp.toPx() }).roundToInt()
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(tickX, with(density) { 9.dp.roundToPx() }) }
+                                    .size(width = 2.dp, height = 5.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            isActive && isDark -> Color.White.copy(alpha = 0.90f)
+                                            isActive -> Color.Black.copy(alpha = 0.65f)
+                                            isDark -> Color.White.copy(alpha = 0.40f)
+                                            else -> Color.Black.copy(alpha = 0.28f)
+                                        },
+                                    ),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Thumb: crystal-clear AppleGlass lens (SurfaceKind.Thumb) with satin-white idle mask fading out on hold.
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(thumbLeftPx, 0) }
+                    .size(width = thumbWidth, height = thumbHeight)
+                    .glassSurface(
+                        surface = SurfaceKind.Thumb,
                         shape = CircleShape,
-                        tint = if (isDark) Color.White.copy(alpha = 0.13f) else Color(0xFF0F172A).copy(alpha = 0.11f),
-                        highlightAlpha = 0.7f,
-                        borderWidth = 0.65.dp,
-                        innerGlow = false,
+                        crystalBackdrop = trackCrystalBackdrop,
+                        elevationShadow = true,
                     ),
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .fillMaxHeight()
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = 1f - dragProgress }
                         .clip(CircleShape)
                         .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    colors.accent.copy(alpha = 0.80f),
-                                    lerp(colors.accent, Color.White, 0.12f),
-                                ),
+                            Brush.verticalGradient(
+                                colors = listOf(Color(0xFFFAFBFC), Color(0xFFF1F2F5), Color(0xFFE4E6EB)),
                             ),
                         ),
                 )
             }
-
-            val thumbTint = lerp(
-                Color.White.copy(alpha = 0.96f),
-                lerp(Color.White, colors.accent, 0.14f).copy(alpha = 0.68f),
-                dragProgress,
-            )
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(thumbXPx, 0) }
-                    .size(width = thumbWidth, height = thumbHeight)
-                    .shadow(
-                        elevation = (3f + 5f * dragProgress).dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.20f),
-                        spotColor = Color.Black.copy(alpha = 0.26f),
-                    )
-                    .liquidGlassSurface(
-                        shape = CircleShape,
-                        tint = thumbTint,
-                        highlightAlpha = 1.4f + 0.35f * dragProgress,
-                        borderWidth = (0.95f + 0.3f * dragProgress).dp,
-                    ),
-            )
         }
     }
 }
@@ -413,6 +491,9 @@ fun GlassRangeSlider(
     min: Double = 0.0,
     max: Double = 100.0,
     step: Double = 1.0,
+    ticks: List<Float> = emptyList(),
+    snapToTicks: Boolean = true,
+    snapThreshold: Float = 0.035f,
 ) {
     val colors = GlassTheme.colors
     val isDark = colors.isDark
@@ -423,41 +504,43 @@ fun GlassRangeSlider(
     var draggingLow by remember { mutableStateOf(true) }
 
     val thumbW by animateDpAsState(
-        targetValue = if (isDragging) 26.dp else 20.dp,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+        targetValue = if (isDragging) 38.dp else 24.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
         label = "rangeThumbW",
     )
     val thumbH by animateDpAsState(
-        targetValue = if (isDragging) 21.dp else 16.dp,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+        targetValue = if (isDragging) 25.dp else 16.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
         label = "rangeThumbH",
     )
     val dragProgress by animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 400f),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
         label = "rangeDragProg",
     )
 
-    BoxWithConstraints(
+    val density = LocalDensity.current
+    var containerWidthPx by remember { mutableStateOf(0f) }
+    val restThumbWidthPx = with(density) { 24.dp.toPx() }
+    val trackWidthPx = (containerWidthPx - restThumbWidthPx).coerceAtLeast(1f)
+    val loCenter = restThumbWidthPx * 0.5f + loFrac * trackWidthPx
+    val hiCenter = restThumbWidthPx * 0.5f + hiFrac * trackWidthPx
+    val currentValues by rememberUpdatedState(values)
+    val currentOnValuesChange by rememberUpdatedState(onValuesChange)
+    val rangeTrackBackdrop = rememberCrystalLayerBackdrop()
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = GlassGeneratedTokens.Metrics.minTouchTarget),
+            .defaultMinSize(minHeight = GlassGeneratedTokens.Metrics.minTouchTarget)
+            .onSizeChanged { containerWidthPx = it.width.toFloat() },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val density = LocalDensity.current
-        val restThumbWidthPx = with(density) { 20.dp.toPx() }
-        val trackWidthPx = with(density) { (maxWidth - thumbW).coerceAtLeast(1.dp).toPx() }
-        val loX = (loFrac * trackWidthPx).roundToInt()
-        val hiX = (hiFrac * trackWidthPx).roundToInt()
-        val currentValues by rememberUpdatedState(values)
-        val currentOnValuesChange by rememberUpdatedState(onValuesChange)
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(GlassGeneratedTokens.Metrics.minTouchTarget)
-                // Horizontal-only drag avoids stealing vertical scroll gestures from parent containers.
-                .pointerInput(min, max, step, trackWidthPx) {
+                .pointerInput(min, max, step, ticks, snapToTicks, snapThreshold, trackWidthPx) {
                     detectHorizontalDragGestures(
                         onDragStart = { start ->
                             isDragging = true
@@ -470,7 +553,12 @@ fun GlassRangeSlider(
                         onDragCancel = { isDragging = false },
                     ) { change, _ ->
                         change.consume()
-                        val x = ((change.position.x - restThumbWidthPx * 0.5f) / trackWidthPx).coerceIn(0f, 1f)
+                        val rawFrac = ((change.position.x - restThumbWidthPx * 0.5f) / trackWidthPx).coerceIn(0f, 1f)
+                        val x = if (snapToTicks && ticks.isNotEmpty()) {
+                            snapFractionToTicks(rawFrac, min, max, ticks, snapThreshold)
+                        } else {
+                            rawFrac
+                        }
                         val target = min + x * span
                         val cur = currentValues
                         val pair = if (draggingLow) {
@@ -485,58 +573,88 @@ fun GlassRangeSlider(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(CircleShape)
-                    .liquidGlassSurface(
-                        shape = CircleShape,
-                        tint = if (isDark) Color.White.copy(alpha = 0.13f) else Color(0xFF0F172A).copy(alpha = 0.11f),
-                        highlightAlpha = 0.7f,
-                        borderWidth = 0.65.dp,
-                        innerGlow = false,
-                    ),
+                    .fillMaxSize()
+                    .crystalBackdropSource(backdrop = rangeTrackBackdrop, enabled = true, staticKey = null),
+                contentAlignment = Alignment.CenterStart,
             ) {
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(loX + with(density) { (thumbW * 0.5f).roundToPx() }, 0) }
-                        .width(with(density) { ((hiX - loX).coerceAtLeast(0)).toDp() })
-                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .height(8.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    colors.accent.copy(alpha = 0.80f),
-                                    lerp(colors.accent, Color.White, 0.12f),
+                        .background(colors.surfaceControlActive, CircleShape),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset((loFrac * trackWidthPx).roundToInt(), 0) }
+                            .width(with(density) { (((hiFrac - loFrac) * trackWidthPx).coerceAtLeast(0f)).toDp() })
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        lerp(colors.accent, Color.White, 0.20f),
+                                        colors.accent,
+                                    ),
                                 ),
                             ),
-                        ),
-                )
+                    )
+                }
+
+                if (ticks.isNotEmpty()) {
+                    ticks.forEach { tk ->
+                        if (tk.isFinite() && tk >= min - 1e-6 && tk <= max + 1e-6) {
+                            val tf = ((tk - min) / span).toFloat().coerceIn(0f, 1f)
+                            val isActive = abs(loFrac - tf) <= 0.008f || abs(hiFrac - tf) <= 0.008f
+                            val tickX = (restThumbWidthPx * 0.5f + tf * trackWidthPx - with(density) { 1.dp.toPx() }).roundToInt()
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(tickX, with(density) { 9.dp.roundToPx() }) }
+                                    .size(width = 2.dp, height = 5.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            isActive && isDark -> Color.White.copy(alpha = 0.90f)
+                                            isActive -> Color.Black.copy(alpha = 0.65f)
+                                            isDark -> Color.White.copy(alpha = 0.40f)
+                                            else -> Color.Black.copy(alpha = 0.28f)
+                                        },
+                                    ),
+                            )
+                        }
+                    }
+                }
             }
 
-            val thumbTint = lerp(
-                Color.White.copy(alpha = 0.96f),
-                lerp(Color.White, colors.accent, 0.14f).copy(alpha = 0.68f),
-                dragProgress,
-            )
-            listOf(loX, hiX).forEach { thumbOffsetX ->
+            listOf(loCenter to true, hiCenter to false).forEach { (centerPx, isLow) ->
+                val isActiveThumb = isDragging && draggingLow == isLow
+                val curW = if (isActiveThumb) thumbW else 24.dp
+                val curH = if (isActiveThumb) thumbH else 16.dp
+                val curAlpha = if (isActiveThumb) 1f - dragProgress else 1f
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(thumbOffsetX, 0) }
-                        .size(width = thumbW, height = thumbH)
-                        .shadow(
-                            elevation = (3f + 5f * dragProgress).dp,
+                        .offset { IntOffset((centerPx - with(density) { curW.toPx() } * 0.5f).roundToInt(), 0) }
+                        .size(width = curW, height = curH)
+                        .glassSurface(
+                            surface = SurfaceKind.Thumb,
                             shape = CircleShape,
-                            clip = false,
-                            ambientColor = Color.Black.copy(alpha = 0.20f),
-                            spotColor = Color.Black.copy(alpha = 0.26f),
-                        )
-                        .liquidGlassSurface(
-                            shape = CircleShape,
-                            tint = thumbTint,
-                            highlightAlpha = 1.4f + 0.35f * dragProgress,
-                            borderWidth = (0.95f + 0.3f * dragProgress).dp,
+                            crystalBackdrop = rangeTrackBackdrop,
+                            elevationShadow = true,
                         ),
-                )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = curAlpha }
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color(0xFFFAFBFC), Color(0xFFF1F2F5), Color(0xFFE4E6EB)),
+                                ),
+                            ),
+                    )
+                }
             }
         }
     }

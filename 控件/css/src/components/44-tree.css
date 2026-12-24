@@ -49,13 +49,13 @@
 }
 
 .c-tree__row[aria-selected="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
 .c-tree__row[aria-selected="true"] .c-tree__icon,
 .c-tree__row[aria-selected="true"] .c-tree__twisty {
-  color: var(--accent);
+  color: var(--text-on-accent);
 }
 
 .c-tree__row[aria-disabled="true"]:not(.c-tree__row--state) {

@@ -200,9 +200,14 @@
   flex: none;
 }
 
-/* 只装一个按钮时才是正圆（34×34）。多按钮一律回到短胶囊 —— 一排气泡不是"胶囊" */
+/* 只装一个按钮时才是正圆（34×34），强制 flex: none + aspect-ratio: 1 / 1，
+   禁止在任何 flex 容器里被兄弟节点挤扁成竖向椭圆。 */
 .c-capsule--circle {
   width: var(--capsule-h, 34px);
+  min-width: var(--capsule-h, 34px);
+  height: var(--capsule-h, 34px);
+  aspect-ratio: 1 / 1;
+  flex: none;
   padding: 0;
   justify-content: center;
 }
@@ -326,20 +331,78 @@
   opacity: 0;
 }
 
-/* 导航栏里的均匀模糊条：从头部下沿开始，只压住滚出可视区的那一行。
-   z-index 必须低于 .l-nav__head（2），否则会糊到红绿灯上。 */
+/* 导航栏顶部渐进式模糊条：从头部下沿（.l-nav__head 下方）开始，双层递增 blur
+   随滚动自然淡入（由 scrollbar::enhance 写入 .l-nav[data-scrolled="1"]），无硬底线。
+   z-index 必须低于 .l-nav__head（2），否则会糊到红绿灯与收起按钮上。 */
 .c-topveil--nav {
   top: var(--nav-head-h, 52px);
-  height: var(--veil-h, 26px);
+  height: var(--nav-veil-h, 52px);
   z-index: 1;
-  background: color-mix(in srgb, var(--surface-sunken) 78%, transparent);
-  backdrop-filter: blur(var(--veil-blur, 6px)) saturate(135%);
-  -webkit-backdrop-filter: blur(var(--veil-blur, 6px)) saturate(135%);
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.c-topveil--nav::before,
+.c-topveil--nav::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 宽柔浅模糊层：自上而下长距离渐隐 */
+.c-topveil--nav::before {
+  backdrop-filter: blur(5px) saturate(135%);
+  -webkit-backdrop-filter: blur(5px) saturate(135%);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.78) 38%,
+    rgb(0 0 0 / 0.34) 70%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.78) 38%,
+    rgb(0 0 0 / 0.34) 70%,
+    transparent 100%
+  );
+}
+
+/* 紧致强模糊层：贴近顶缘糊得更深，纯折射模糊不叠加异色底，与头部零接缝融合 */
+.c-topveil--nav::after {
+  background: none;
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.85) 26%,
+    rgb(0 0 0 / 0.32) 58%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.85) 26%,
+    rgb(0 0 0 / 0.32) 58%,
+    transparent 100%
+  );
+}
+
+.l-nav[data-scrolled="1"] > .c-topveil--nav,
+.c-topveil--nav[data-on="1"] {
+  opacity: 1;
   box-shadow: none;
 }
 
-.l-nav[data-scrolled="1"] > .c-topveil--nav {
-  box-shadow: inset 0 -0.5px 0 rgb(0 0 0 / 0.08);
+.c-topveil--nav[data-on="0"] {
+  opacity: 0;
 }
 
 /* SwiftUI 风格：胶囊内没有选中态实心填充背景，保持无底色仅保留清晰前景色 */

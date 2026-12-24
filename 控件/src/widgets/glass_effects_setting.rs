@@ -1,12 +1,12 @@
 use leptos::prelude::*;
-use wasm_bindgen::JsCast;
 
 use crate::base::i18n::t;
 use crate::base::install::{effects, save_effects_preference, GlassEffects};
 use crate::base::theme::Theme;
 use crate::widgets::select::{Select, SelectOption};
+use crate::widgets::slider::Slider;
 
-/// 玻璃效果设置项：三档玻璃效果 Select + 唯一一个全局「通透度」滑块。
+/// 玻璃效果设置项：三档玻璃效果 Select + 唯一一个全局「通透度」滑块（使用库内 Liquid Glass Slider）。
 ///
 /// 玻璃效果档受控边界在 `localStorage`（键 `glass-design:effects`）；
 /// 通透度与全局 [`Theme`] context 共享同一个 `RwSignal<f32>`（默认 0.55），写入
@@ -60,26 +60,22 @@ pub fn GlassEffectsSetting() -> impl IntoView {
                                 {move || format!("{:.0}%", theme.get_transparency() * 100.0)}
                             </span>
                         </div>
-                        <input
-                            type="range"
-                            class="c-glass-effects-setting__range"
+                        <div
+                            class="c-glass-effects-setting__slider"
                             data-gd-transparency-slider="true"
-                            aria-label=label
-                            min="0"
-                            max="1"
-                            step="0.01"
-                            prop:value=move || format!("{:.3}", theme.transparency.get())
-                            on:input=move |ev| {
-                                if let Some(input) = ev
-                                    .target()
-                                    .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
-                                {
-                                    if let Ok(v) = input.value().parse::<f32>() {
-                                        theme.set_transparency(v);
-                                    }
-                                }
-                            }
-                        />
+                        >
+                            <Slider
+                                value=Signal::derive(move || theme.transparency.get() as f64)
+                                min=0.0
+                                max=1.0
+                                step=0.01
+                                ticks=vec![0.55]
+                                label=label
+                                on_input=Callback::new(move |v: f64| {
+                                    theme.set_transparency(v as f32);
+                                })
+                            />
+                        </div>
                         <div class="c-glass-effects-setting__transparency-ends" aria-hidden="true">
                             <span>{tinted}</span>
                             <span>{clear}</span>

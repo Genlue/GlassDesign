@@ -19,11 +19,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -31,15 +33,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.glassdesign.glass.CrystalLayerBackdrop
 import com.glassdesign.glass.CachedCrystalOutline
-import com.glassdesign.glass.computeAppleGlassBgOffsetPx
 import com.glassdesign.glass.computeAppleGlassFieldSpec
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Read-only diagnostics for instrumented verification that the AppleGlass AGSL shader compiled
@@ -120,13 +123,18 @@ internal object AppleGlassDiagnostics {
  * (`rimWidthDp = 1.6`) and side thickness darkening (`sideDarkenDepthDp = 2.5`, `colorBias`).
  */
 internal object AppleGlassOpticalTuning {
+    // Exact 1:1 constants from Hyper Apple Glass (AppleGlass-17) webroot/glass-preview.js.
     const val refractionLensHeightDp: Float = 12.5f
-    const val highlightBandDp: Float = 2.0f
-    const val highlightHaloDp: Float = 4.0f
-    const val rimWidthDp: Float = 1.6f
-    const val rimScale: Float = 0.7f
-    const val highlightScale: Float = 0.42f
-    const val sideDarkenDepthDp: Float = 2.5f
+    const val innerAmountDp: Float = 25.0f
+    const val outerHeightDp: Float = 16.0f
+    const val outerAmountDp: Float = 16.0f
+    const val outerOpacity: Float = 0.60f
+    const val highlightBandDp: Float = 1.6f
+    const val highlightHaloDp: Float = 3.2f
+    const val rimWidthDp: Float = 1.15f
+    const val rimScale: Float = 0.52f
+    const val highlightScale: Float = 0.34f
+    const val sideDarkenDepthDp: Float = 2.0f
     const val colorBias: Float = -0.22f
 }
 
@@ -145,6 +153,7 @@ internal object AppleGlassOpticalTuning {
 internal const val APPLE_GLASS_AGSL: String = """
 uniform shader content;
 uniform float2 size;
+uniform float2 uOriginOffset;
 uniform float2 uBgOffsetPx;
 uniform float cornerRadius;
 uniform float pointScale;
@@ -167,18 +176,25 @@ uniform float4 nativeAtlasLensParameters;
 uniform float nativeRimScale;
 uniform float nativeHighlightScale;
 uniform float nativeColorBias;
+uniform float uKind; // 0=rect/panel/menu/sheet, 1=capsule/dock/toast, 2=circle, 3=thumb
+uniform float uIsDark;
 
 float2 nativeGlassSafeNormal(float2 v) {
     return v / max(length(v), 0.000001);
 }
 
-// Exact rounded-rectangle SDF in component-local [0, size] px for panel/menu/sheet/chrome.
+// AppleGlass-17 continuous rounded-rectangle SDF (ported from HyperAppleGlass webroot/glass-preview.js)
 float3 nativeGlassRoundedBoxField(float2 localPoint) {
     float2 halfExtent = size * 0.5;
     float r = clamp(cornerRadius, 0.0, min(halfExtent.x, halfExtent.y));
     float2 centered = localPoint - halfExtent;
-    float2 q = abs(centered) - (halfExtent - float2(r));
-    float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    // Continuous corner curvature matching AppleGlass-17: expandedRadius = r * 1.5286649
+    float expandedRadius = r * 1.5286649465560913;
+    float2 curvature = clamp(2.8915570351735034 -
+        1.4457785175867517 * (halfExtent * 2.0) / max(expandedRadius, 0.001), 0.0, 1.0);
+    float effR = clamp(mix(expandedRadius, r, max(curvature.x, curvature.y)), 0.0, min(halfExtent.x, halfExtent.y));
+    float2 q = abs(centered) - (halfExtent - float2(effR));
+    float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - effR;
     float2 cornerNormal = (q.x > 0.0 && q.y > 0.0)
         ? nativeGlassSafeNormal(max(q, float2(0.000001)))
         : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
@@ -186,42 +202,35 @@ float3 nativeGlassRoundedBoxField(float2 localPoint) {
     return float3(distance, cornerNormal * signs);
 }
 
-// Exact distance to one bounded circular arc segment: (signedDist, outwardNx, outwardNy, dist).
-float4 nativeGlassDropletArc(float2 p, float4 circle, float4 se) {
-    float r = max(circle.z, 0.0001);
-    float2 u0 = (se.xy - circle.xy) / r;
-    float2 u1 = (se.zw - circle.xy) / r;
-    float2 bis = u0 + u1;
-    bis = bis / max(length(bis), 0.000001);
-    float cosHalf = circle.w;
-    float2 v = p - circle.xy;
-    float lenV = length(v);
-    float2 u = lenV > 0.000001 ? v / lenV : bis;
-    float2 q = (u.x * bis.x + u.y * bis.y) >= cosHalf
-        ? circle.xy + u * r
-        : (dot(p - se.xy, p - se.xy) <= dot(p - se.zw, p - se.zw) ? se.xy : se.zw);
-    float2 n = (q - circle.xy) / r;
-    float2 diff = p - q;
-    float dist = length(diff);
-    float signedD = dot(diff, n) >= 0.0 ? dist : -dist;
-    return float4(signedD, n.x, n.y, dist);
+// Exact circular-ended capsule SDF (n = 2.0): straight top/bottom + exact semi-circle ends.
+float3 nativeGlassCapsuleField(float2 localPoint) {
+    float2 halfExtent = size * 0.5;
+    float r = min(halfExtent.x, halfExtent.y);
+    float2 centered = localPoint - halfExtent;
+    float2 q = abs(centered) - float2(max(halfExtent.x - r, 0.0), max(halfExtent.y - r, 0.0));
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    float2 n = (q.x > 0.0 && q.y > 0.0)
+        ? nativeGlassSafeNormal(q)
+        : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+    float2 signs = float2(centered.x < 0.0 ? -1.0 : 1.0, centered.y < 0.0 ? -1.0 : 1.0);
+    return float3(dist, n * signs);
 }
 
-float3 nativeGlassDropletField(float2 localPoint) {
-    float4 c0 = nativeGlassDropletArc(localPoint, uDropletCircle0, uDropletEnds0);
-    float4 c1 = nativeGlassDropletArc(localPoint, uDropletCircle1, uDropletEnds1);
-    float4 c2 = nativeGlassDropletArc(localPoint, uDropletCircle2, uDropletEnds2);
-    float4 c3 = nativeGlassDropletArc(localPoint, uDropletCircle3, uDropletEnds3);
-    float4 best = c0;
-    if (c1.w < best.w) best = c1;
-    if (c2.w < best.w) best = c2;
-    if (c3.w < best.w) best = c3;
-    return float3(best.x, best.y, best.z);
+// Exact 1:1 pure circle SDF (zero pinch, balanced 360° optics).
+float3 nativeGlassCircleField(float2 localPoint) {
+    float2 halfExtent = size * 0.5;
+    float r = min(halfExtent.x, halfExtent.y);
+    float2 v = localPoint - halfExtent;
+    float d = length(v);
+    return float3(d - r, d > 0.000001 ? v / d : float2(0.0, -1.0));
 }
 
 float3 glassField(float2 p) {
-    if (uDropletMode > 0.5) {
-        return nativeGlassDropletField(p);
+    if (uKind > 1.5 && uKind < 2.5) {
+        return nativeGlassCircleField(p);
+    }
+    if (uDropletMode > 0.5 || uKind > 0.5) {
+        return nativeGlassCapsuleField(p);
     }
     return nativeGlassRoundedBoxField(p);
 }
@@ -323,32 +332,88 @@ float nativeAppleHighlightCoverage(float signedDistance, float2 gradient, float 
 }
 
 half4 main(float2 fragCoord) {
-    // fragCoord is component-local px (drawn directly with Paint on component canvas).
-    float2 p = fragCoord;
+    // fragCoord is in padded GPU layer px; subtract uOriginOffset to get component-local [0, size] px.
+    float2 p = fragCoord - uOriginOffset;
     float3 field = glassField(p);
-    float coverage = nativeGlassShapeCoverage(field);
+    // Euclidean AA coverage (no Manhattan distortion on arcs or pure circles).
+    float coverage = clamp(0.5 - field.x, 0.0, 1.0);
     if (coverage <= 0.0001) return half4(0.0);
 
     float d = field.x;
+    float depth = -d;
     float2 n = field.yz;
     float2 bgLocal = fragCoord + uBgOffsetPx;
-    float innerDisp = nativeGlassDisplacement(d, nativeAtlasLensParameters.x, nativeAtlasLensParameters.y);
-    float3 baseColor = nativeGlassBlur9(bgLocal + n * innerDisp, 5.5 * pointScale);
+    bool isCircle = (uKind > 1.5 && uKind < 2.5);
+    bool isThumb = (uKind > 2.5);
 
-    float outerBand = pointScale;
-    if (-d < outerBand + pointScale) {
-        float outerDisp = nativeGlassDisplacement(d, nativeAtlasLensParameters.z, nativeAtlasLensParameters.w);
-        float outerW = clamp(-d / max(outerBand, 0.0001), 0.0, 1.0) * 0.35;
-        baseColor = mix(baseColor, nativeGlassTap(bgLocal + n * outerDisp), outerW);
+    // Real AppleGlass-17 dual-ray refraction (inner -25dp + outer bevel +16dp @ 0.60 opacity).
+    // Low optical pre-blur (2.5-3.5dp) keeps glass crystal-clear instead of milky frosted blur.
+    float innerDisp = nativeGlassDisplacement(d, nativeAtlasLensParameters.x, nativeAtlasLensParameters.y);
+    float4 bgSample = float4(content.eval(bgLocal + n * innerDisp));
+    float3 baseColor = (bgSample.a > 0.001) ? (bgSample.rgb / bgSample.a) : float3(0.0);
+
+    if (!isThumb) {
+        float outerOpacity = 0.60 * clamp((d + pointScale) / max(pointScale, 0.0001), 0.0, 1.0);
+        if (outerOpacity > 0.001) {
+            float outerDisp = nativeGlassDisplacement(d, nativeAtlasLensParameters.z, nativeAtlasLensParameters.w);
+            baseColor = mix(baseColor, nativeGlassTap(bgLocal + n * outerDisp), outerOpacity);
+        }
     }
 
-    float3 faceColor = appleGlassFaceColor(baseColor);
-    faceColor *= clamp(1.0 + nativeColorBias * nativeGlassSideDarken(field, pointScale), 0.0, 1.0);
-    float hl = nativeAppleHighlightCoverage(d, n, pointScale);
-    faceColor = mix(faceColor, float3(1.0), clamp(hl * 0.5, 0.0, 0.42));
-    faceColor = clamp(faceColor + float3(nativeGlassRimLine(d, n, pointScale) * 0.32 * nativeRimScale), 0.0, 1.0);
+    float3 faceColor = isThumb ? mix(baseColor, faceFill.rgb, faceFill.a * bgSample.a) : appleGlassFaceColor(baseColor);
 
-    float alpha = clamp(coverage, 0.0, 1.0);
+    // Smooth C1 perimeter edge darkening (aligned with SwiftUI 27 & Windows droplet.rs):
+    // - Pure circle Dark: NO side black lines (eliminates vertical-oval pinch illusion).
+    // - Pure circle Light: uniform 360° whisper gray hairline.
+    // - Capsule/Rect/Thumb: soft side arcs, minimal top/bottom.
+    float sideW = smoothstep(0.28, 0.95, abs(n.x));
+    float edgeIn = smoothstep(-0.9 * pointScale, 0.2 * pointScale, depth);
+    float edgeOut = 1.0 - smoothstep(0.55 * pointScale, 1.65 * pointScale, depth);
+    float rimSmooth = edgeIn * edgeOut;
+    float edgeAlpha = 0.0;
+    if (isCircle) {
+        edgeAlpha = (uIsDark > 0.5) ? 0.0 : (rimSmooth * 0.14);
+    } else if (isThumb) {
+        edgeAlpha = (uIsDark > 0.5) ? (rimSmooth * (0.28 + 0.44 * sideW)) : (rimSmooth * (0.14 + 0.24 * sideW));
+    } else if (uIsDark > 0.5) {
+        edgeAlpha = rimSmooth * sideW * 0.42;
+    } else {
+        edgeAlpha = rimSmooth * (0.09 + 0.09 * sideW);
+    }
+    faceColor = mix(faceColor, float3(0.0), clamp(edgeAlpha, 0.0, 0.85));
+
+    // Smooth C1 edge-hugging specular highlight (top & bottom crescent, or 360° balanced on circle).
+    float topBotW = isCircle
+        ? (0.48 + 0.52 * smoothstep(0.0, 0.90, abs(n.y)))
+        : (isThumb ? smoothstep(0.0, 0.72, abs(n.y)) : smoothstep(0.0, 0.85, abs(n.y)));
+    float hlAlpha = 0.0;
+    if (isThumb) {
+        float hlIn = smoothstep(-0.6 * pointScale, 0.28 * pointScale, depth);
+        float hlDecay = exp(-max(depth - 0.28 * pointScale, 0.0) / (1.35 * pointScale));
+        float peak = (uIsDark > 0.5) ? 0.68 : 0.76;
+        hlAlpha = hlIn * peak * hlDecay * topBotW;
+    } else if (uIsDark > 0.5) {
+        float hlIn = smoothstep(-0.8 * pointScale, 0.25 * pointScale, depth);
+        float hlDecay = exp(-max(depth - 0.25 * pointScale, 0.0) / (1.05 * pointScale));
+        float peak = isCircle ? 0.24 : 0.28;
+        hlAlpha = hlIn * peak * hlDecay * topBotW;
+    } else {
+        float hlIn = smoothstep(0.25 * pointScale, 1.15 * pointScale, depth);
+        float hlDecay = exp(-max(depth - 1.15 * pointScale, 0.0) / (0.85 * pointScale));
+        hlAlpha = hlIn * 0.48 * hlDecay * topBotW;
+    }
+    faceColor = mix(faceColor, float3(1.0), clamp(hlAlpha, 0.0, 0.88));
+
+    float outAlpha = isThumb
+        ? clamp(max(bgSample.a, max(faceFill.a, max(edgeAlpha, hlAlpha))), 0.0, 1.0)
+        : 1.0;
+    // Where Thumb has empty backdrop (bgSample.a == 0), tint with whisper veil/rim/specular only.
+    if (isThumb && bgSample.a <= 0.001) {
+        float3 glassTint = mix(faceFill.rgb, float3(0.0), clamp(edgeAlpha, 0.0, 0.85));
+        glassTint = mix(glassTint, float3(1.0), clamp(hlAlpha, 0.0, 0.88));
+        faceColor = glassTint;
+    }
+    float alpha = clamp(coverage * outAlpha, 0.0, 1.0);
     half3 premul = half3(faceColor) * half(alpha);
     return half4(premul, half(alpha));
 }
@@ -361,6 +426,7 @@ internal class AppleGlassShaderInstance private constructor(
     private var seedBitmap: Bitmap?,
 ) {
     private var boundBitmap: Bitmap? = null
+    private var boundRevision: Long = -1L
     private var bitmapShader: BitmapShader? = null
 
     companion object {
@@ -387,13 +453,16 @@ internal class AppleGlassShaderInstance private constructor(
         }
     }
 
-    /** Binds the captured backdrop Bitmap as child shader `"content"` with TileMode.CLAMP. */
-    fun bindBackdropBitmap(bitmap: Bitmap): Boolean {
+    /** Binds the captured backdrop Bitmap as child shader `"content"` with TileMode.CLAMP.
+     *  Recreates [BitmapShader] whenever [revision] changes so HWUI re-uploads updated pixels
+     *  even when the underlying software [Bitmap] buffer is reused across frames. */
+    fun bindBackdropBitmap(bitmap: Bitmap, revision: Long): Boolean {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return false
-        if (bitmap !== boundBitmap || bitmapShader == null) {
+        if (bitmap !== boundBitmap || revision != boundRevision || bitmapShader == null) {
             val bs = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             bitmapShader = bs
             boundBitmap = bitmap
+            boundRevision = revision
             runtimeShader.setInputShader(INPUT_SHADER_NAME, bs)
         } else {
             runtimeShader.setInputShader(INPUT_SHADER_NAME, bitmapShader!!)
@@ -401,9 +470,25 @@ internal class AppleGlassShaderInstance private constructor(
         return true
     }
 
+    fun createRenderEffect(blurRadiusPx: Float = 0f): android.graphics.RenderEffect {
+        val shaderEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(runtimeShader, INPUT_SHADER_NAME)
+        return if (blurRadiusPx > 0.5f) {
+            val blurEffect = android.graphics.RenderEffect.createBlurEffect(
+                blurRadiusPx,
+                blurRadiusPx,
+                Shader.TileMode.CLAMP,
+            )
+            android.graphics.RenderEffect.createChainEffect(shaderEffect, blurEffect)
+        } else {
+            shaderEffect
+        }
+    }
+
     fun updateUniforms(
         widthPx: Float,
         heightPx: Float,
+        originOffsetXPx: Float = 0f,
+        originOffsetYPx: Float = 0f,
         bgOffsetXPx: Float,
         bgOffsetYPx: Float,
         cornerRadiusPx: Float,
@@ -412,6 +497,7 @@ internal class AppleGlassShaderInstance private constructor(
         veilAlpha: Float,
         veilColor: Color,
         dropletMode: Boolean,
+        kindCode: Float = if (dropletMode) 1f else 0f,
     ) {
         val shader = runtimeShader
         val spec = computeAppleGlassFieldSpec(
@@ -422,11 +508,14 @@ internal class AppleGlassShaderInstance private constructor(
             dropletMode = dropletMode,
         )
         shader.setFloatUniform("size", spec.widthPx, spec.heightPx)
+        shader.setFloatUniform("uOriginOffset", originOffsetXPx, originOffsetYPx)
         shader.setFloatUniform("uBgOffsetPx", bgOffsetXPx, bgOffsetYPx)
         shader.setFloatUniform("cornerRadius", spec.cornerRadiusPx)
         val d = density.coerceAtLeast(0.5f)
         shader.setFloatUniform("pointScale", d)
         shader.setFloatUniform("uDropletMode", spec.dropletMode)
+        shader.setFloatUniform("uKind", kindCode)
+        shader.setFloatUniform("uIsDark", if (isDark) 1.0f else 0.0f)
         if (dropletMode) {
             val c = spec.dropletCircles
             val e = spec.dropletEnds
@@ -439,23 +528,36 @@ internal class AppleGlassShaderInstance private constructor(
             shader.setFloatUniform("uDropletEnds2", e[8], e[9], e[10], e[11])
             shader.setFloatUniform("uDropletEnds3", e[12], e[13], e[14], e[15])
         }
+        val isThumb = kindCode > 2.5f
+        val halfHPx = (min(spec.widthPx, spec.heightPx) * 0.5f).coerceAtLeast(1f)
+        // Exact AppleGlass-17 refraction lens parameters (12.5dp inner @ -25dp, 16dp outer @ +16dp).
+        // Thumb stays bounded (< halfH) so slider tracks/ticks never fold or tear.
+        val innerH = if (isThumb) (halfHPx * 0.72f) else (AppleGlassOpticalTuning.refractionLensHeightDp * d)
+        val innerAmt = if (isThumb) {
+            -(halfHPx * 0.46f).coerceIn(2.5f * d, 4.2f * d)
+        } else {
+            -(AppleGlassOpticalTuning.innerAmountDp * d).coerceAtMost(halfHPx * 1.15f)
+        }
         shader.setFloatUniform(
             "nativeAtlasLensParameters",
-            1f / (AppleGlassOpticalTuning.refractionLensHeightDp * d),
-            -25f * d,
-            1f / (16f * d),
-            16f * d,
+            1f / innerH.coerceAtLeast(1f),
+            innerAmt,
+            1f / (AppleGlassOpticalTuning.outerHeightDp * d),
+            AppleGlassOpticalTuning.outerAmountDp * d,
         )
         shader.setFloatUniform("materialOpacity", 1.0f)
+        // Exact AppleGlass-17 face grading from webroot/glass-preview.js:
+        // Dark:  sat=1.30, lift=0.125, gain=1.125, rollOff=0.40
+        // Light: sat=1.20, lift=0.400, gain=1.030, rollOff=0.00
         shader.setFloatUniform(
             "face",
-            if (isDark) 1.3f else 1.2f,
-            if (isDark) 0.125f else 0.4f,
-            if (isDark) 1.125f else 1.03f,
+            if (isDark) 1.30f else 1.20f,
+            if (isDark) 0.125f else 0.400f,
+            if (isDark) 1.125f else 1.030f,
             1.0f,
         )
-        shader.setFloatUniform("faceFill", veilColor.red, veilColor.green, veilColor.blue, veilAlpha.coerceIn(0f, 0.95f))
-        shader.setFloatUniform("luminanceRollOff", if (isDark) 0.4f else 0.0f)
+        shader.setFloatUniform("faceFill", veilColor.red, veilColor.green, veilColor.blue, veilAlpha.coerceIn(0f, 0.96f))
+        shader.setFloatUniform("luminanceRollOff", if (isDark) 0.40f else 0.0f)
         shader.setFloatUniform("nativeRimScale", AppleGlassOpticalTuning.rimScale)
         shader.setFloatUniform("nativeHighlightScale", AppleGlassOpticalTuning.highlightScale)
         shader.setFloatUniform("nativeColorBias", AppleGlassOpticalTuning.colorBias)
@@ -463,10 +565,12 @@ internal class AppleGlassShaderInstance private constructor(
 }
 
 /**
- * API 33+ AppleGlass material modifier using direct `Paint` + `RuntimeShader` + `BitmapShader`
- * (`TileMode.CLAMP`) drawn into the component-local canvas via `drawPath` BEFORE `drawContent()`.
- * Draw order: elevation shadow (outer modifier) -> AppleGlass shader bottom -> outline hairline ->
- * component content (`drawContent()`, e.g. text/children) drawn on top of glass.
+ * API 33+ AppleGlass material modifier backed by a live GPU [GraphicsLayer] +
+ * `RenderEffect.createRuntimeShaderEffect(APPLE_GLASS_AGSL, "content")`.
+ *
+ * Unlike software `Bitmap` snapshots, this references `crystalBackdrop.graphicsLayer` directly
+ * on the RenderThread (zero CPU copy, zero frozen scroll ghosts, 60/120Hz live refraction for
+ * `verticalScroll`, page switches, and held `GlassSlider` thumbs).
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal fun Modifier.appleGlassSurface(
@@ -482,11 +586,12 @@ internal fun Modifier.appleGlassSurface(
     shadowElevation: Dp,
     shadowColor: Color,
     edgeFillColor: Color,
+    kindCode: Float = if (capsuleCorner) 1f else 0f,
 ): Modifier = composed {
     val outlineCache = remember { CachedCrystalOutline() }
+    val contentLayer = rememberGraphicsLayer()
     val density = LocalDensity.current
     var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var positionInRoot by remember { mutableStateOf(Offset.Zero) }
 
     val shadowModifier = if (elevationShadow && shadowElevation > 0.dp) {
         Modifier.shadow(
@@ -505,16 +610,11 @@ internal fun Modifier.appleGlassSurface(
         .onGloballyPositioned { coords ->
             if (coords.isAttached) {
                 selfCoords = coords
-                positionInRoot = coords.positionInRoot()
             }
         }
         .drawWithContent {
-            @Suppress("UNUSED_EXPRESSION")
-            positionInRoot
             val instance = shaderInstance
             val dstCoords = selfCoords
-            // Bitmap snapshot is produced synchronously by backdrop's own draw pass with plain
-            // non-State fields; this draw pass only reads the cached Bitmap reference.
 
             if (size.width <= 1f || size.height <= 1f) {
                 AppleGlassDiagnostics.markFallbackDraw("size too small: ${size.width}x${size.height}")
@@ -532,58 +632,88 @@ internal fun Modifier.appleGlassSurface(
                 else -> with(density) { fallbackCornerRadius.toPx() }
             }
 
-            val bmp = crystalBackdrop.bitmapSnapshot
-            val drewShader = if (bmp != null && dstCoords != null && dstCoords.isAttached) {
+            val canSampleGpu = dstCoords != null && dstCoords.isAttached &&
+                crystalBackdrop.layerCoordinates?.isAttached == true &&
+                !crystalBackdrop.isRecording
+
+            val drewShader = if (canSampleGpu) {
                 try {
-                    if (instance.bindBackdropBitmap(bmp)) {
-                        val rootPos = dstCoords.positionInRoot()
-                        val origin = crystalBackdrop.bitmapOriginInRoot
-                        val bgOff = computeAppleGlassBgOffsetPx(rootPos.x, rootPos.y, origin.x, origin.y)
-                        instance.updateUniforms(
-                            widthPx = size.width,
-                            heightPx = size.height,
-                            bgOffsetXPx = bgOff[0],
-                            bgOffsetYPx = bgOff[1],
-                            cornerRadiusPx = cornerPx,
-                            density = density.density,
-                            isDark = isDark,
-                            veilAlpha = veilAlpha,
-                            veilColor = veilColor,
-                            dropletMode = capsuleCorner,
-                        )
-                        drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.drawPath(outlineCache.androidPath, instance.paint)
+                    val isThumb = kindCode > 2.5f
+                    val isSheet = kindCode < 0.5f && min(size.width, size.height) > 120f * density.density
+                    // Full 26dp margin so AppleGlass-17's -25dp refraction displacement samples real backdrop pixels.
+                    val padPx = ceil((if (isThumb) 8f else 26f) * density.density).coerceAtLeast(4f)
+                    val paddedSize = IntSize(
+                        width = (size.width + padPx * 2f).roundToInt().coerceAtLeast(2),
+                        height = (size.height + padPx * 2f).roundToInt().coerceAtLeast(2),
+                    )
+                    val drawDensity = this
+                    contentLayer.clip = false
+                    contentLayer.record(paddedSize) {
+                        val prevDensity = drawContext.density
+                        drawContext.density = drawDensity
+                        try {
+                            if (!isThumb) {
+                                drawRect(edgeFillColor)
+                            }
+                            with(crystalBackdrop) {
+                                drawSourceAt(dstCoords, padPx)
+                            }
+                        } finally {
+                            drawContext.density = prevDensity
                         }
-                        AppleGlassDiagnostics.markAppleGlassRendered(
-                            "mode=PaintPath sizePx=${size.width}x${size.height} " +
-                                "bgBmp=${bmp.width}x${bmp.height} bgOffset=(${bgOff[0]},${bgOff[1]}) " +
-                                "droplet=$capsuleCorner cornerPx=$cornerPx",
-                        )
-                        true
-                    } else {
-                        false
                     }
+
+                    val isCircleShape = (capsuleCorner && kotlin.math.abs(size.width - size.height) <= 1.5f)
+                    val resolvedKind = if (isThumb) 3f else if (isCircleShape || kindCode in 1.5f..2.5f) 2f else kindCode
+                    instance.updateUniforms(
+                        widthPx = size.width,
+                        heightPx = size.height,
+                        originOffsetXPx = padPx,
+                        originOffsetYPx = padPx,
+                        bgOffsetXPx = 0f,
+                        bgOffsetYPx = 0f,
+                        cornerRadiusPx = cornerPx,
+                        density = density.density,
+                        isDark = isDark,
+                        veilAlpha = veilAlpha,
+                        veilColor = veilColor,
+                        dropletMode = capsuleCorner,
+                        kindCode = resolvedKind,
+                    )
+                    // Crisp AppleGlass-17 optical blur (NOT heavy 8.5dp milky frosted blur!):
+                    // Capsules/tab bar: 2.6dp crystal clarity; Panels/sheets: 4.2dp legible glass; Thumb: 0f razor sharp.
+                    val hwBlurPx = when {
+                        isThumb -> 0f
+                        isSheet -> 4.2f * density.density
+                        else -> 2.6f * density.density
+                    }
+                    contentLayer.renderEffect = instance.createRenderEffect(hwBlurPx).asComposeRenderEffect()
+                    clipPath(outlinePath) {
+                        translate(left = -padPx, top = -padPx) {
+                            drawLayer(contentLayer)
+                        }
+                    }
+                    AppleGlassDiagnostics.markAppleGlassRendered(
+                        "mode=GpuRenderEffect sizePx=${size.width}x${size.height} " +
+                            "padPx=$padPx droplet=$capsuleCorner cornerPx=$cornerPx kind=$resolvedKind",
+                    )
+                    true
                 } catch (error: Throwable) {
-                    AppleGlassDiagnostics.markDrawError("paintShaderDraw", error)
-                    throw error
+                    AppleGlassDiagnostics.markDrawError("gpuRenderEffectDraw", error)
+                    false
                 }
             } else {
                 false
             }
 
             if (!drewShader) {
-                // Temporary soft tint only while first backdrop Bitmap snapshot is being captured.
-                AppleGlassDiagnostics.markFallbackDraw("awaiting backdrop bitmap snapshot or dstCoords")
+                AppleGlassDiagnostics.markFallbackDraw("awaiting live GPU backdrop layer or dstCoords")
                 clipPath(outlinePath) {
                     drawRect(edgeFillColor.copy(alpha = 0.45f))
                     drawRect(veilColor.copy(alpha = veilAlpha))
                 }
             }
-            drawOutline(
-                outline = outline,
-                color = Color.White.copy(alpha = if (isDark) 0.28f else 0.38f),
-                style = Stroke(width = (0.8.dp).toPx()),
-            )
+            // No duplicate flat white Compose Stroke here: AGSL shader renders the exact rim & specular arcs.
             drawContent()
         }
 }

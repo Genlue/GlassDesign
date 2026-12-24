@@ -252,8 +252,22 @@ fun FormsScreen(locale: GlassLocale) {
                 }
                 GlassFormField(label = tr("折射滑块 (GlassThumb)", "Sliders with GlassThumb", locale)) {
                     Column(verticalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s3)) {
-                        GlassSlider(value = sliderVal, onValueChange = { sliderVal = it }, min = 0.0, max = 100.0, step = 1.0)
-                        GlassRangeSlider(values = rangeVal, onValuesChange = { rangeVal = it }, min = 0.0, max = 100.0, step = 2.0)
+                        GlassSlider(
+                            value = sliderVal,
+                            onValueChange = { sliderVal = it },
+                            min = 0.0,
+                            max = 100.0,
+                            step = 1.0,
+                            ticks = listOf(0f, 50f, 100f),
+                        )
+                        GlassRangeSlider(
+                            values = rangeVal,
+                            onValuesChange = { rangeVal = it },
+                            min = 0.0,
+                            max = 100.0,
+                            step = 2.0,
+                            ticks = listOf(0f, 25f, 50f, 75f, 100f),
+                        )
                     }
                 }
                 GlassFormField(label = tr("分词标签", "Tokens", locale)) {

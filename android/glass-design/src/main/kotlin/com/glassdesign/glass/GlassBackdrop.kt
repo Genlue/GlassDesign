@@ -510,9 +510,9 @@ fun Modifier.glassSurface(
         }
         if (isTranslucentWindowFallback) {
             val fallbackAlpha = when (surface) {
-                SurfaceKind.Sheet -> if (colors.isDark) 0.86f else 0.84f
-                SurfaceKind.Menu -> if (colors.isDark) 0.84f else 0.82f
-                else -> if (colors.isDark) 0.74f else 0.72f
+                SurfaceKind.Sheet -> if (colors.isDark) 0.94f else 0.92f
+                SurfaceKind.Menu -> if (colors.isDark) 0.88f else 0.86f
+                else -> if (colors.isDark) 0.78f else 0.76f
             }
             return this
                 .then(
@@ -622,20 +622,53 @@ fun Modifier.glassSurface(
     }
 
     val crystalLayerBackdrop = crystalBackdrop as? CrystalLayerBackdrop
-    val appleShaderInstance = if (isFullRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && crystalLayerBackdrop != null) {
-        remember { AppleGlassShaderInstance.createOrNull() }
-    } else {
-        null
+    val canUseAppleGlass = isFullRefraction &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        crystalLayerBackdrop != null
+    val appleShaderInstance = remember(surface, canUseAppleGlass) {
+        if (canUseAppleGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            AppleGlassShaderInstance.createOrNull()
+        } else {
+            null
+        }
     }
     if (appleShaderInstance != null && crystalLayerBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val veilColor = tint ?: if (isDark) Color(0.125f, 0.125f, 0.125f, 1f) else Color(1f, 1f, 1f, 1f)
+        val isThumb = surface == SurfaceKind.Thumb
+        // Neutral veil aligned with SwiftUI 27 & Windows svg_lens calibration (zero blue cast).
+        val isSheetOrPanel = surface == SurfaceKind.Sheet || surface == SurfaceKind.Panel || surface == SurfaceKind.Menu
+        // True AppleGlass-17 faceFill tint (NOT heavy milky frosted paint!):
+        // Dark:  nearly clear neutral smoked tint (0.04 on capsules/dock, 0.42 on sheets/panels)
+        // Light: whisper crisp white glass (0.20 on capsules/dock, 0.52 on sheets/panels)
+        val defaultVeil = when {
+            isThumb && isDark -> Color(210f / 255f, 214f / 255f, 222f / 255f, 1f)
+            isThumb -> Color(248f / 255f, 248f / 255f, 250f / 255f, 1f)
+            isSheetOrPanel && isDark -> Color(30f / 255f, 32f / 255f, 36f / 255f, 1f)
+            isSheetOrPanel -> Color(255f / 255f, 255f / 255f, 255f / 255f, 1f)
+            else -> Color(255f / 255f, 255f / 255f, 255f / 255f, 1f)
+        }
+        val veilColor = tint ?: defaultVeil
+        val effectiveVeilAlpha = when {
+            isThumb -> if (isDark) 0.12f else 0.10f
+            tint != null -> tint.alpha
+            surface == SurfaceKind.Sheet -> if (isDark) 0.42f else 0.52f
+            surface == SurfaceKind.Menu -> if (isDark) 0.36f else 0.44f
+            surface == SurfaceKind.Panel -> if (isDark) 0.28f else 0.36f
+            surface == SurfaceKind.Toast -> if (isDark) 0.30f else 0.38f
+            // Capsules, Dock, Chrome: true AppleGlass-17 clear lens (0.00 Dark / 0.20 Light!)
+            else -> if (isDark) 0.04f else 0.20f
+        }
+        val kindCode = when {
+            isThumb -> 3f
+            surface.defaultUsesCapsule() || shape is GlassDropletCapsuleShape -> 1f
+            else -> 0f
+        }
         val edgeFill = colors.wallpaperStops.firstOrNull() ?: colors.surfaceWindow
         return this.appleGlassSurface(
             shaderInstance = appleShaderInstance,
             shape = resolvedShape,
             crystalBackdrop = crystalLayerBackdrop,
             isDark = isDark,
-            veilAlpha = tintAlpha,
+            veilAlpha = effectiveVeilAlpha,
             veilColor = veilColor,
             capsuleCorner = surface.defaultUsesCapsule() || shape is GlassDropletCapsuleShape,
             fallbackCornerRadius = cornerRadius,
@@ -643,6 +676,7 @@ fun Modifier.glassSurface(
             shadowElevation = shadowSpec?.radius ?: 0.dp,
             shadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.12f),
             edgeFillColor = edgeFill,
+            kindCode = kindCode,
         )
     }
 

@@ -232,7 +232,7 @@
   /* 顶栏的横向节奏。放在 :root，而不是只挂在 .l-app 上：
      宿主可以自己装外壳（Vaulta 就是），不该因为没套 AppShell 就丢掉
      「红绿灯↔开关↔标题组↔胶囊」的同一套 16px 间距。 */
-  --topbar-pad-l: var(--s-7);   /* 16 */
+  --topbar-pad-l: 19px;         /* 19 · 对齐 SwiftUI 27 红绿灯左缘实测 */
   --topbar-pad-r: var(--s-7);   /* 16 · 与左侧严格对称 */
   --topbar-gap: var(--s-7);     /* 16 */
 
@@ -248,9 +248,7 @@
   --r-round-window: 20px;
   --corner-round: round;
 
-  /* 连续平滑圆角套组（逼近纯圆角弧度，仅在切点处柔和过渡 · superellipse 1.15）
-     —— macOS 27（Golden Gate）把所有窗口统一到同一个、更小的圆角半径上：
-     Tahoe 的大圆角在新系统里收窄了。这里跟着收，保持与系统窗口同心。 */
+  /* 统一圆角曲线：矩形统一使用纯圆角 round，胶囊/药丸/圆形统一由四弧水滴曲线驱动 */
   --r-xs: 9px;
   --r-sm: 13px;
   --r-md: 17px;
@@ -258,7 +256,7 @@
   --r-xl: 26px;
   --r-window: 22px;
   --r-pill: 999px;
-  --corner-shape: superellipse(1.15);
+  --corner-shape: round;
 
   /* ---------------------------------------------------------------------
      8.5 控件尺寸阶梯
@@ -315,8 +313,8 @@
        --chrome-lights-w = 3 × --tl-dot + 2 × --tl-gap
        --chrome-btn-w    = --capsule-h
      改这三个数，圆点、圆点间距、胶囊、开关的落点一起动。 */
-  --tl-dot: 13px;
-  --tl-gap: 8px;
+  --tl-dot: 14px;
+  --tl-gap: 9px;
   --capsule-h: 34px;
 
   --nav-w: 224px;
@@ -495,86 +493,80 @@
   --corner-shape: var(--corner-round, round);
 }
 
-@supports (corner-shape: superellipse(1.15)) {
-  /* 仅矩形容器与矩形控件启用连续圆角；圆形按钮、胶囊药丸、布局裁切壳与渐进面纱维持纯 round */
-  .c-card,
-  .c-glass-panel,
-  .c-glass-panel::before,
-  .c-glass-sheet,
-  .c-glass-sheet::before,
-  .c-glass-chrome,
-  .c-glass-chrome::before,
-  .c-menu,
-  .c-menu__item,
-  .c-popover,
-  .c-dialog,
-  .c-dialog__icon,
-  .c-sheet,
-  .c-btn,
-  .c-iconbtn,
-  .c-seg,
-  .c-seg__ind,
-  .c-seg__opt,
-  .c-field,
-  .c-search,
-  .c-textarea,
-  .c-select__btn,
-  .c-combobox__box,
-  .c-numberfield,
-  .c-stepper,
-  .c-check,
-  .c-kbd,
-  .c-nav__item,
-  .c-navcard,
-  .c-navgroup,
-  .c-doctab,
-  .c-tab,
-  .c-tree__row,
-  .c-table,
-  .c-datatable,
-  .c-collection__item,
-  .c-cover:not([data-spinning="true"]),
-  .c-avatar--square,
-  .c-playerbar,
-  .c-expandcard,
-  .g-glass-surface[data-glass-kind="panel"],
-  .g-glass-surface[data-glass-kind="chrome"],
-  .g-glass-surface[data-glass-kind="menu"],
-  .g-glass-surface[data-glass-kind="sheet"] {
-    corner-shape: var(--corner-shape, superellipse(1.15));
-  }
-
-  /* 单个圆形、圆形按钮、药丸胶囊与全圆控件严禁使用超椭圆，强制使用纯圆角 */
-  .c-capsule,
-  .c-capsule::before,
-  .c-capsule--round,
-  .c-capsule--round::before,
-  .c-capsule--circle,
-  .c-capsule--circle::before,
-  .c-collapsible-capsule,
-  .c-collapsible-capsule::before,
-  .c-collapsible-capsule__trigger,
-  .c-avatar:not(.c-avatar--square),
-  .c-toast,
-  .c-toast::before,
-  .c-dock__pill,
-  .c-dock__pill::before,
-  .c-btn--pill,
-  .c-iconbtn--circle,
-  .g-glass-surface[data-glass-kind="capsule"],
-  .g-glass-surface[data-glass-kind="dock"],
-  .g-glass-surface[data-glass-kind="toast"],
-  .g-glass-surface[data-glass-kind="thumb"],
-  .g-glass-surface--circle,
-  .g-concentric[data-concentric-circle="true"],
-  .g-tabbar__indicator,
-  .g-tabbar__item,
-  [data-corner="round"],
-  [data-corner="round"] *,
-  .c-round,
-  .c-round * {
-    corner-shape: var(--corner-round, round);
-  }
+/* 全库统一圆角曲率：矩形容器/控件统一 corner-shape: round，胶囊/药丸/圆形由水滴四弧曲线接管，不再混用超椭圆 */
+.c-card,
+.c-glass-panel,
+.c-glass-panel::before,
+.c-glass-sheet,
+.c-glass-sheet::before,
+.c-glass-chrome,
+.c-glass-chrome::before,
+.c-menu,
+.c-menu__item,
+.c-popover,
+.c-dialog,
+.c-dialog__icon,
+.c-sheet,
+.c-btn,
+.c-iconbtn,
+.c-seg,
+.c-seg__ind,
+.c-seg__opt,
+.c-field,
+.c-search,
+.c-textarea,
+.c-select__btn,
+.c-combobox__box,
+.c-numberfield,
+.c-stepper,
+.c-check,
+.c-kbd,
+.c-nav__item,
+.c-navcard,
+.c-navgroup,
+.c-doctab,
+.c-tab,
+.c-tree__row,
+.c-table,
+.c-datatable,
+.c-collection__item,
+.c-cover:not([data-spinning="true"]),
+.c-avatar--square,
+.c-playerbar,
+.c-expandcard,
+.c-sticky-bar__pill,
+.c-morph-sheet__surface,
+.c-tip,
+.c-switch,
+.c-switch__knob,
+.g-glass-surface,
+.c-capsule,
+.c-capsule::before,
+.c-capsule--round,
+.c-capsule--round::before,
+.c-capsule--circle,
+.c-capsule--circle::before,
+.c-collapsible-capsule,
+.c-collapsible-capsule::before,
+.c-collapsible-capsule__trigger,
+.c-avatar:not(.c-avatar--square),
+.c-toast,
+.c-toast::before,
+.c-dock__pill,
+.c-dock__pill::before,
+.c-slider__thumb,
+.c-rangeslider__thumb,
+.c-btn--pill,
+.c-iconbtn--circle,
+.g-glass-surface--circle,
+.g-concentric[data-concentric-circle="true"],
+.g-tabbar__indicator,
+.g-tabbar__item,
+[data-corner="round"],
+[data-corner="round"] *,
+.c-round,
+.c-round * {
+  corner-shape: var(--corner-round, round);
 }
 
 html,
@@ -1854,12 +1846,49 @@ html[data-shell="host"] .l-app {
   top: 50%;
   left: calc(var(--thumb-w) / 2);
   right: calc(var(--thumb-w) / 2);
+  z-index: 1;
   height: 8px;
   transform: translateY(-50%);
   border-radius: var(--r-pill);
   background: var(--surface-control-active);
   box-shadow: inset 0 0.5px 1.5px rgb(0 0 0 / calc(0.18 * var(--shadow-k))), inset 0 -0.5px 0 rgb(255 255 255 / 0.45);
   overflow: hidden;
+}
+
+/* 可选吸附刻度：在轨道下方绘制竖向小刻线（对齐 SwiftUI 27 吸附提示），
+   层级低于按住放大的玻璃拇指，这样拖过刻度时拇指透镜能折射下方刻线。 */
+.c-slider__ticks {
+  position: absolute;
+  top: calc(50% + 6px);
+  left: calc(var(--thumb-w) / 2);
+  right: calc(var(--thumb-w) / 2);
+  height: 6px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.c-slider__tick {
+  position: absolute;
+  top: 0;
+  left: calc(var(--tick-p, 0) * 100%);
+  width: 2px;
+  height: 5px;
+  border-radius: var(--r-pill);
+  transform: translateX(-50%);
+  background: rgb(0 0 0 / 0.28);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.c-slider__tick[data-active="1"] {
+  background: rgb(0 0 0 / 0.65);
+}
+
+[data-theme="dark"] .c-slider__tick {
+  background: rgb(255 255 255 / 0.40);
+}
+
+[data-theme="dark"] .c-slider__tick[data-active="1"] {
+  background: rgb(255 255 255 / 0.90);
 }
 
 /* 进度：末端是凸向右的半圆。宽度多给半个轨道高，目的不是多画一点颜色，
@@ -1902,6 +1931,7 @@ html[data-shell="host"] .l-app {
      兜底写在 var() 的第二个参数里（见 transform）。 */
   position: absolute;
   top: 50%;
+  z-index: 2;
   /* 位置只有这一处：轨道左缘（= 拇指宽的一半）+ 轨道宽 × p。
      轨道宽是 `100% - --thumb-w`（见 .c-slider__track 的左右内缩），
      和进度条 `.c-slider__fill` 的 `100% * var(--p)` 同一个参照 —— 两者必须共用
@@ -1927,51 +1957,31 @@ html[data-shell="host"] .l-app {
      直线渐变会在玻璃里留下一条竖直硬边，正是「分界平直」的来源。
      颜色优先读 --slider-fill-rgb（默认回落到 --accent-rgb），
      自定义白/浅色进度条时拇指折射色不会继续伪装成主题强调色。 */
-  background:
-    /* 基础涂层：与其它七个面同一套 coating/coatingColor，0 = 完全无白膜。
-       原生接管时 [data-glass] 会整层清掉，不再与滤镜的 flood 叠加。 */
-    linear-gradient(
-      color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent),
-      color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent)
-    ),
-    radial-gradient(
-      115% 150% at 4% 50%,
-      rgb(255 255 255 / 0) 44%,
-      rgb(255 255 255 / calc(0.8 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--rf, 1))) 53%,
-      rgb(255 255 255 / 0) 63%
-    ),
-    radial-gradient(
-      115% 150% at 4% 50%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 0%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 38%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / 0) 56%
-    ),
-    radial-gradient(
-      130% 115% at 50% 120%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76))),
-      transparent 64%
-    );
-  /* 纯模糊兜底；支持 SVG 时由 63-glass-svg.css 附加 url(#gd-glass-thumb) */
+  --gd-c0: 0.08;
+  --gd-m1: -0.04;
+  --gd-dm: 0.08;
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.14)) * 100%), transparent);
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.14) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.12) calc(100% - 1px),
+    rgb(255 255 255 / 0.22) 100%
+  );
+  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
   backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
-  /* 过渡的是「模糊半径」这个变量，不是 backdrop-filter 本身 ——
-     滤镜列表里带 url() 时不可插值，直接过渡 backdrop-filter 会变成硬切。
-     transform 只承载**缩放**（按下/松手的弹簧），位移在 left 里，不参与过渡。 */
   transition:
     left var(--thumb-snap),
     transform var(--thumb-press-out),
     --thumb-blur-px var(--thumb-fade-in);
   box-shadow:
-    /* 环境接触影 + 触点影 */
-    0 1.5px 4px rgb(0 0 0 / calc(0.26 * var(--shadow-k))),
-    0 0.5px 1px rgb(0 0 0 / calc(0.18 * var(--shadow-k))),
-    0 0 0 0.75px rgb(0 0 0 / calc(0.16 * var(--shadow-k))),
-    /* 涂层内部：上下对称。高光为 0 时两条一起消失 */
-    inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
-    inset 0 -1px 2px rgb(0 0 0 / calc(0.12 * var(--shadow-k)));
+    0 2px 6px rgb(0 0 0 / calc(0.22 * var(--shadow-k))),
+    0 0.5px 1.5px rgb(0 0 0 / calc(0.14 * var(--shadow-k)));
   /* 位置由上面的 `left` 与 `translate: -50% -50%` 负责，这里只做缩放（基础档位 × 按压弹放）。
      缩放留在 transform 上才有过渡；位移不放进 transform 是因为那条
      200ms 的按压过渡会连位移一起缓动（拖拽时每帧重起一次，拇指追不上指针）。 */
@@ -3115,8 +3125,8 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 }
 
 .c-badge--accent {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--text-on-accent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
 }
 
 .c-badge--danger {
@@ -3414,18 +3424,15 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   font-weight: 500;
   letter-spacing: var(--tracking-body);
   color: var(--text-glass-1);
-  background-image:
-    /* 上下对称的两道贴边内高光，下方乘 --hl-bottom */
-    radial-gradient(
-      140% 52% at 50% -18%,
-      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-      rgb(255 255 255 / 0) 68%
-    ),
-    radial-gradient(
-      140% 52% at 50% 118%,
-      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 68%
-    );
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.14) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.12) calc(100% - 1px),
+    rgb(255 255 255 / 0.22) 100%
+  );
   --gd-c0: 0.78;
   --gd-m1: -1.2;
   --gd-dm: 1.12;
@@ -3436,9 +3443,7 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
     0 10px 30px -10px rgb(0 0 0 / calc(0.28 * var(--shadow-k))),
-    0 2px 6px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
-    inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom)));
+    0 2px 6px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
   will-change: transform, opacity;
 }
 
@@ -3448,7 +3453,7 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   --gd-dm: 0.8;
 }
 
-/* 两侧本色乘性压暗（替代旧盒外纯黑线） */
+/* 两侧本色乘性压暗（仅 blur / fallback 模式生效，镜片模式下由 69-framework.css 隐藏） */
 .c-toast::before {
   content: "";
   position: absolute;
@@ -3461,32 +3466,9 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   z-index: 2;
 }
 
-/* 顶部镜面：高光必须由**形状本身**裁出来，不是一块浮在里面的小圆角矩形。
-   旧写法是 `inset: 0.5px 12px auto; height: 42%` —— 那是一个 14px 高、
-   横向内缩 12px 的独立药丸：它的左右直边切在提示条自己的圆角上，
-   看起来就像额头贴了一道刘海。
-   现在改成 `inset: 0` + `border-radius: inherit`：渐变直接长在提示条上，
-   顶边自然跟着药丸的弧走；再用横向遮罩把两端收掉，
-   免得高光沿弧线竖着一刀切下去（那还是刘海，只是换了方向）。 */
+/* 镜片模式下高光完全由 DeskCanvas SVG filter 生成，此处不再叠旧白色半覆盖层 */
 .c-toast::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / calc(0.5 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-    rgb(255 255 255 / 0) 52%
-  );
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    #000 12%,
-    #000 88%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
-  pointer-events: none;
+  content: none;
 }
 
 /* ---- 入场 / 退场 ----
@@ -4298,9 +4280,14 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   flex: none;
 }
 
-/* 只装一个按钮时才是正圆（34×34）。多按钮一律回到短胶囊 —— 一排气泡不是"胶囊" */
+/* 只装一个按钮时才是正圆（34×34），强制 flex: none + aspect-ratio: 1 / 1，
+   禁止在任何 flex 容器里被兄弟节点挤扁成竖向椭圆。 */
 .c-capsule--circle {
   width: var(--capsule-h, 34px);
+  min-width: var(--capsule-h, 34px);
+  height: var(--capsule-h, 34px);
+  aspect-ratio: 1 / 1;
+  flex: none;
   padding: 0;
   justify-content: center;
 }
@@ -4424,20 +4411,78 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   opacity: 0;
 }
 
-/* 导航栏里的均匀模糊条：从头部下沿开始，只压住滚出可视区的那一行。
-   z-index 必须低于 .l-nav__head（2），否则会糊到红绿灯上。 */
+/* 导航栏顶部渐进式模糊条：从头部下沿（.l-nav__head 下方）开始，双层递增 blur
+   随滚动自然淡入（由 scrollbar::enhance 写入 .l-nav[data-scrolled="1"]），无硬底线。
+   z-index 必须低于 .l-nav__head（2），否则会糊到红绿灯与收起按钮上。 */
 .c-topveil--nav {
   top: var(--nav-head-h, 52px);
-  height: var(--veil-h, 26px);
+  height: var(--nav-veil-h, 52px);
   z-index: 1;
-  background: color-mix(in srgb, var(--surface-sunken) 78%, transparent);
-  backdrop-filter: blur(var(--veil-blur, 6px)) saturate(135%);
-  -webkit-backdrop-filter: blur(var(--veil-blur, 6px)) saturate(135%);
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.c-topveil--nav::before,
+.c-topveil--nav::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 宽柔浅模糊层：自上而下长距离渐隐 */
+.c-topveil--nav::before {
+  backdrop-filter: blur(5px) saturate(135%);
+  -webkit-backdrop-filter: blur(5px) saturate(135%);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.78) 38%,
+    rgb(0 0 0 / 0.34) 70%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.78) 38%,
+    rgb(0 0 0 / 0.34) 70%,
+    transparent 100%
+  );
+}
+
+/* 紧致强模糊层：贴近顶缘糊得更深，纯折射模糊不叠加异色底，与头部零接缝融合 */
+.c-topveil--nav::after {
+  background: none;
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.85) 26%,
+    rgb(0 0 0 / 0.32) 58%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.85) 26%,
+    rgb(0 0 0 / 0.32) 58%,
+    transparent 100%
+  );
+}
+
+.l-nav[data-scrolled="1"] > .c-topveil--nav,
+.c-topveil--nav[data-on="1"] {
+  opacity: 1;
   box-shadow: none;
 }
 
-.l-nav[data-scrolled="1"] > .c-topveil--nav {
-  box-shadow: inset 0 -0.5px 0 rgb(0 0 0 / 0.08);
+.c-topveil--nav[data-on="0"] {
+  opacity: 0;
 }
 
 /* SwiftUI 风格：胶囊内没有选中态实心填充背景，保持无底色仅保留清晰前景色 */
@@ -4737,30 +4782,33 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 }
 
 .c-traffic__light--close {
-  --tl-rim: #f2001b;
-  --tl-body: #ff5c60;
-  --tl-glyph: #802f31;
-  --tl-rim-down: #cb0518;
-  --tl-body-down: #d44c50;
-  --tl-glyph-down: #6a2728;
+  --tl-rim: #c94d40;
+  --tl-body: #e25c4e;
+  --tl-glyph: #7a2922;
+  --tl-rim-down: #a83c31;
+  --tl-body-down: #c94d40;
+  --tl-glyph-down: #5c1f19;
+  --tl-spec: #f9cec6;
 }
 
 .c-traffic__light--min {
-  --tl-rim: #efae00;
-  --tl-body: #fac800;
-  --tl-glyph: #7e640c;
-  --tl-rim-down: #c89200;
-  --tl-body-down: #d0a505;
-  --tl-glyph-down: #68530b;
+  --tl-rim: #d19d00;
+  --tl-body: #f0b500;
+  --tl-glyph: #7a5b00;
+  --tl-rim-down: #b08400;
+  --tl-body-down: #d19d00;
+  --tl-glyph-down: #5c4400;
+  --tl-spec: #fbf496;
 }
 
 .c-traffic__light--zoom {
-  --tl-rim: #00ac00;
-  --tl-body: #35c759;
-  --tl-glyph: #1e632d;
-  --tl-rim-down: #008f03;
-  --tl-body-down: #2ea44b;
-  --tl-glyph-down: #195225;
+  --tl-rim: #3f9900;
+  --tl-body: #4eb900;
+  --tl-glyph: #1d5a00;
+  --tl-rim-down: #327a00;
+  --tl-body-down: #3f9900;
+  --tl-glyph-down: #144000;
+  --tl-spec: #bbf69a;
 }
 
 /* 未保存：红灯中心一枚实心圆点，悬停让位给叉号 */
@@ -4805,10 +4853,11 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 }
 
 /* ==========================================================================
-   微内凹（soft concave）融合打光覆写（2026-12-23 追加）
-   原则：不用内圈阴影环、不打重黑阴影、不留一圈独立内沿——从最外缘到圆心做连续、低对比的
-   曲率明暗过渡，让明暗差融入按钮本色本身；外描边降透明弱化“凸起外圈”感，外投影压到极轻接触影。
-   不改动原有颜色令牌与图形显隐规则，仅在末尾追加覆盖。
+   SwiftUI 27 实拍对齐打光（微内凹玻璃球 + 上下锐利月牙高光 + 无外环/无外投影）
+   依据实测 2× Retina 样张：
+   - 直径 14px，间距 9px，距窗左/上各 19px（居中于 52px 顶栏）
+   - 左右赤道干净无边，上下两端各有一条 ~1px 贴边亮色月牙高光（::before）
+   - 球体内部柔和微凹过渡，下半部泛出浅亮光腔，无外描边黑环与外投影（::after）
    ========================================================================== */
 .c-traffic {
   filter: none;
@@ -4822,32 +4871,65 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   stroke-opacity: 0;
 }
 
+.c-traffic__light::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 0.9px solid var(--tl-spec, rgb(255 255 255 / 0.72));
+  pointer-events: none;
+  opacity: 0.92;
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.80) 14%,
+    transparent 36%,
+    transparent 64%,
+    rgb(0 0 0 / 0.78) 86%,
+    #000 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.80) 14%,
+    transparent 36%,
+    transparent 64%,
+    rgb(0 0 0 / 0.78) 86%,
+    #000 100%
+  );
+  transition: opacity 110ms var(--ease-out);
+}
+
+.c-traffic__light:active::before,
+.c-traffic__light[data-active="1"]::before {
+  opacity: 0.48;
+}
+
+.c-traffic[data-focused="0"] .c-traffic__light::before {
+  opacity: 0.30;
+  border-color: rgb(255 255 255 / 0.45);
+}
+
 .c-traffic__light::after {
   inset: 0;
   border-radius: 50%;
   box-shadow: none;
-  background: radial-gradient(
-    circle at 50% 64%,
-    rgb(255 255 255 / 0.22) 0%,
-    rgb(255 255 255 / 0.09) 38%,
-    color-mix(in srgb, var(--tl-rim) 14%, transparent) 74%,
-    color-mix(in srgb, var(--tl-rim) 28%, transparent) 100%
-  );
+  background:
+    radial-gradient(ellipse 84% 58% at 50% 80%, rgb(255 255 255 / 0.34) 0%, rgb(255 255 255 / 0.14) 52%, transparent 88%),
+    radial-gradient(ellipse 64% 28% at 50% 8%, rgb(255 255 255 / 0.22) 0%, transparent 100%),
+    radial-gradient(circle at 50% 34%, transparent 0%, color-mix(in srgb, var(--tl-rim) 16%, transparent) 100%);
 }
 
 .c-traffic__light:active::after,
 .c-traffic__light[data-active="1"]::after {
-  background: radial-gradient(
-    circle at 50% 64%,
-    rgb(255 255 255 / 0.10) 0%,
-    rgb(255 255 255 / 0.03) 36%,
-    color-mix(in srgb, var(--tl-rim) 26%, transparent) 74%,
-    color-mix(in srgb, var(--tl-rim) 42%, transparent) 100%
-  );
+  background:
+    radial-gradient(ellipse 84% 58% at 50% 80%, rgb(255 255 255 / 0.12) 0%, transparent 72%),
+    radial-gradient(circle at 50% 50%, transparent 0%, color-mix(in srgb, var(--tl-rim) 28%, transparent) 100%);
 }
 
 .c-traffic[data-focused="0"] .c-traffic__light::after {
-  opacity: 0.6;
+  opacity: 0.45;
 }
 
 
@@ -5163,14 +5245,17 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   outline-offset: -2px;
 }
 
-/* 选中：强调色淡底 + 主文字。不用实心强调色 —— 列表里往往有副标题和图标，
-   实心底会把它们一起吃掉，读不出层次。 */
+/* 选中：几乎纯强调色（92%）+ 高对比反白前景，与全局胶囊/列表规范统一 */
 .c-list__row[aria-selected="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
-.c-list__row[aria-selected="true"] .c-list__icon {
-  color: var(--accent);
+.c-list__row[aria-selected="true"] .c-list__icon,
+.c-list__row[aria-selected="true"] .c-list__leading,
+.c-list__row[aria-selected="true"] .c-list__subtitle,
+.c-list__row[aria-selected="true"] .c-list__meta {
+  color: color-mix(in srgb, var(--text-on-accent) 88%, transparent);
 }
 
 .c-list__leading {
@@ -5298,7 +5383,8 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 }
 
 .c-table tbody tr[aria-selected="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
 .c-table--dense td {
@@ -5621,7 +5707,7 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
 
 .c-chip[aria-pressed="true"],
 .c-chip[aria-selected="true"] {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
   color: var(--text-on-accent);
 }
 
@@ -6218,12 +6304,15 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
      胶囊那条 130% 的径向渐变铺到 400px 高的药丸上会拉成一片白雾。 */
   /* 用长写，不用 background 简写：简写里把 color-mix() 放在最后一层，
      Chrome 会整条判无效（.c-capsule 那条就是这么静默失效的）。 */
-  background-image:
-    radial-gradient(
-      140% 24px at 50% 0%,
-      rgb(255 255 255 / calc(0.20 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-      rgb(255 255 255 / 0) 100%
-    );
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.14) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.12) calc(100% - 1px),
+    rgb(255 255 255 / 0.22) 100%
+  );
   --gd-c0: 0.52;
   --gd-m1: -0.93;
   --gd-dm: 0.84;
@@ -6237,9 +6326,6 @@ html:not([data-focused="0"]) .c-nav:focus-within .c-nav__item[aria-selected="tru
   -webkit-backdrop-filter: blur(calc(var(--m-dock-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-stroke-alpha))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-stroke-alpha) * var(--hl-bottom))),
-    /* 外影比胶囊重一档：它离内容更远，要读成「浮着」而不是「贴着」 */
     0 10px 28px -10px rgb(0 0 0 / calc(0.24 * var(--shadow-k))),
     0 3px 8px -3px rgb(0 0 0 / calc(0.14 * var(--shadow-k)));
 }
@@ -7042,13 +7128,13 @@ html[data-resizing] {
 }
 
 .c-tree__row[aria-selected="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
 .c-tree__row[aria-selected="true"] .c-tree__icon,
 .c-tree__row[aria-selected="true"] .c-tree__twisty {
-  color: var(--accent);
+  color: var(--text-on-accent);
 }
 
 .c-tree__row[aria-disabled="true"]:not(.c-tree__row--state) {
@@ -7313,7 +7399,8 @@ html[data-resizing] {
 /* 选中放在 hover 之后：悬停中的已选项不能丢掉选中底色。
    淡底而不是实心强调色 —— 项里往往还有副标题和图标，实心底会把层次吃掉。 */
 .c-collection__item[aria-selected="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
 /* 禁用：整体降透明度，并且彻底断掉指针命中（键盘由 roving tabindex 退出） */
@@ -8656,37 +8743,132 @@ html[data-resizing] {
 }
 
 /* ==========================================================================
-   时间 TimePicker
+   时间 TimePicker（macOS 原生紧凑分段步进器）
 
-   时间和日期并排出现时，两者高度必须一致（28），否则表单行会齐不齐。
+   与日期触发器等高（28px）：左侧为独立分段数字（时 : 分 [: 秒] [AM/PM]），
+   右侧为一体化 macOS 微步进器（▲ / ▼）。激活段采用强调色高亮药丸。
    ========================================================================== */
 
 .c-timepicker {
   display: inline-flex;
   align-items: center;
+  gap: 2px;
   height: 28px;
-  padding: 0 var(--s-3);
-  border-radius: var(--r-sm);
+  padding: 3px;
+  border-radius: var(--r-pill);
   background: var(--surface-control);
+  box-shadow: inset 0 0 0 0.5px var(--line-soft);
   color: var(--text-primary);
   font-size: var(--fs-13);
   font-variant-numeric: tabular-nums;
-  transition: background-color var(--dur-1) var(--ease-out);
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 
 .c-timepicker:hover {
   background: var(--surface-control-hover);
 }
 
-.c-timepicker__seg {
-  display: grid;
+.c-timepicker__wheel-btn {
+  flex: none;
+  display: inline-grid;
   place-items: center;
-  min-width: 22px;
+  width: 22px;
   height: 22px;
   padding: 0;
-  border-radius: var(--r-xs);
+  border: none;
+  border-radius: var(--r-pill);
+  corner-shape: round;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.c-timepicker__wheel-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
   color: var(--text-primary);
-  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.c-timepicker__wheel-btn[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
+}
+
+.c-timepicker__wheel-btn:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: -1px;
+}
+
+.c-timepicker__wheel-btn .ic {
+  width: 13px;
+  height: 13px;
+}
+
+.c-timepicker__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 22px;
+}
+
+.c-timepicker__seg {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  color: var(--text-primary);
+  cursor: default;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.c-timepicker__seg:hover:not(:focus) {
+  background: var(--surface-hover);
+}
+
+.c-timepicker__stepper {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 20px;
+  height: 22px;
+  margin-left: 2px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--surface-control-active) 55%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--line-soft);
+  overflow: hidden;
+}
+
+.c-timepicker__step {
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  line-height: 1;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.c-timepicker__step:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.c-timepicker__step:active:not(:disabled) {
+  background: var(--surface-control-active);
+}
+
+.c-timepicker__step .ic {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.2;
 }
 
 /* —— 可编辑形态 ——
@@ -8730,15 +8912,19 @@ html[data-resizing] {
   color: var(--danger);
 }
 
-/* 当前编辑段用淡强调底，不用整块强调色 —— 时间和日期面板挨着时，
-   两处实心蓝会互相抢注意力 */
+/* 当前编辑段对齐 macOS 原生强调色高亮块（清晰、克制、不抢行） */
 .c-timepicker__seg:focus {
-  background: var(--accent-soft);
+  outline: none;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-weight: 500;
 }
 
 .c-timepicker__seg:focus-visible {
-  outline: 2px solid var(--accent-ring);
-  outline-offset: 0;
+  outline: none;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-weight: 500;
 }
 
 .c-timepicker__colon {
@@ -8925,12 +9111,14 @@ html[data-resizing] {
   color: var(--text-tertiary);
 }
 
-.c-timepicker__wheel-panel {
+/* 玻璃材质完全由统一原语 `.g-glass-surface[data-glass-kind="sheet"]` + `svg_lens` 镜片管线提供，
+   严禁在此手写 backdrop-filter / 半透明底色 / 伪高光边框。 */
+.g-glass-surface.c-timepicker__wheel-panel {
   position: fixed;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   padding: var(--s-5);
-  border-radius: var(--r-md);
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-popover);
   color: var(--text-primary);
   user-select: none;
   -webkit-user-select: none;
@@ -8941,14 +9129,12 @@ html[data-resizing] {
   outline: none;
 }
 
-.c-timepicker--wheel-inline {
+.g-glass-surface.c-timepicker--wheel-inline {
   display: inline-flex;
   flex-direction: column;
+  align-items: stretch;
   height: auto;
   padding: var(--s-4);
-  border-radius: var(--r-md);
-  background: var(--surface-elevated);
-  box-shadow: inset 0 0 0 0.5px var(--line-soft);
 }
 
 .c-timepicker__wheel-stage {
@@ -8958,18 +9144,28 @@ html[data-resizing] {
   justify-content: center;
 }
 
-/* 横跨所有拨号滚轮的连续选中高亮带（精准对齐中间第 3 行） */
+/* 横跨所有拨号滚轮的 macOS 柔和中性选中带（不再画刺眼蓝框） */
 .c-timepicker__wheel-band {
   position: absolute;
-  left: -2px;
-  right: -2px;
-  top: calc(22px + 4px + 64px);
+  left: -4px;
+  right: -4px;
+  top: calc(22px + 64px);
   height: 32px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent);
+  border-radius: var(--r-pill);
+  corner-shape: round;
+  background: rgb(120 120 128 / 0.13);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.55),
+    inset 0 0 0 0.5px rgb(0 0 0 / 0.06);
   pointer-events: none;
   z-index: 2;
+}
+
+[data-theme="dark"] .c-timepicker__wheel-band {
+  background: rgb(255 255 255 / 0.11);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.20),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.06);
 }
 
 .c-timepicker__wheel-cols {
@@ -8995,16 +9191,21 @@ html[data-resizing] {
 }
 
 .c-timepicker__drum {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 56px;
-  padding: 4px 0;
+  position: relative;
+  width: 58px;
+  height: 160px;
+  overflow: hidden;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--surface-well) 72%, transparent);
-  box-shadow: inset 0 0 0 0.5px var(--line-soft);
-  cursor: ns-resize;
+  background: transparent;
+  cursor: grab;
   touch-action: none;
+  contain: layout style;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 22%, black 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 22%, black 78%, transparent 100%);
+}
+
+.c-timepicker__drum:active {
+  cursor: grabbing;
 }
 
 .c-timepicker__drum:focus-visible {
@@ -9013,6 +9214,10 @@ html[data-resizing] {
 }
 
 .c-timepicker__drum-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
   display: grid;
   place-items: center;
   width: 100%;
@@ -9021,38 +9226,21 @@ html[data-resizing] {
   border: none;
   background: transparent;
   font-family: inherit;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
   cursor: pointer;
-  transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
-}
-
-.c-timepicker__drum-row[data-offset="0"] {
-  font-size: 18px;
-  font-weight: 600;
-  opacity: 1;
-  transform: scale(1);
-}
-
-.c-timepicker__drum-row[data-offset="-1"],
-.c-timepicker__drum-row[data-offset="1"] {
-  opacity: 0.56;
-  transform: scale(0.92);
-}
-
-.c-timepicker__drum-row[data-offset="-2"],
-.c-timepicker__drum-row[data-offset="2"] {
-  opacity: 0.26;
-  transform: scale(0.82);
+  will-change: transform, opacity;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .c-timepicker__wheel-colon {
   display: grid;
   place-items: center;
   height: 32px;
-  margin-top: calc(22px + 4px + 64px);
+  margin-top: calc(22px + 64px);
   font-size: 18px;
   font-weight: 600;
   color: var(--text-primary);
@@ -9077,8 +9265,8 @@ html[data-resizing] {
 }
 
 .c-timepicker__mer-btn[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
 .c-timepicker__wheel-foot {
@@ -9093,11 +9281,12 @@ html[data-resizing] {
 .c-timepicker__done {
   height: 24px;
   padding: 0 var(--s-4);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-pill);
+  corner-shape: round;
   font-size: var(--fs-12);
   font-weight: 500;
   color: var(--text-on-accent);
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
 }
 
 .c-timepicker__done:hover {
@@ -9504,7 +9693,10 @@ html[data-resizing] {
 
 /* 选中放在 hover 之后：悬停中的已选行不能丢掉选中底 */
 .c-datatable__row[aria-selected="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+}
+.c-datatable__row[aria-selected="true"] .c-datatable__cell {
+  color: var(--text-on-accent);
 }
 
 .c-datatable__cell {
@@ -10830,24 +11022,37 @@ html[data-resizing] {
   transition: none;
 }
 
-/* 刻度：和轨道同起同止，所以第 0 / 最后一根正好压在两端的拇指下面 */
+/* 刻度：位于轨道正下方，与轨道同起同止，层级低于按住放大的玻璃拇指 */
 .c-rangeslider__ticks {
   position: absolute;
-  top: 50%;
+  top: calc(50% + 6px);
   inset-inline: 0;
-  height: 0;
-  z-index: 3;
+  height: 6px;
+  z-index: 1;
   pointer-events: none;
 }
 
 .c-rangeslider__tick {
   position: absolute;
-  top: 50%;
-  width: 1px;
-  height: calc(var(--thumb-h) * 0.5);
-  transform: translate(-50%, -50%);
+  top: 0;
+  width: 2px;
+  height: 5px;
+  transform: translateX(-50%);
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--text-tertiary) 60%, transparent);
+  background: rgb(0 0 0 / 0.28);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.c-rangeslider__tick[data-active="1"] {
+  background: rgb(0 0 0 / 0.65);
+}
+
+[data-theme="dark"] .c-rangeslider__tick {
+  background: rgb(255 255 255 / 0.40);
+}
+
+[data-theme="dark"] .c-rangeslider__tick[data-active="1"] {
+  background: rgb(255 255 255 / 0.90);
 }
 
 /* 拇指的模糊半径要能过渡。注册成 <length> 才能插值 ——
@@ -10872,43 +11077,28 @@ html[data-resizing] {
   translate: -50% -50%;
   border-radius: var(--r-pill);
   overflow: hidden;
-  background:
-    /* 基础涂层：与其它七个面同一套 coating/coatingColor */
-    linear-gradient(
-      color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent),
-      color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent)
-    ),
-    radial-gradient(
-      115% 150% at var(--thumb-arc-x) 50%,
-      rgb(255 255 255 / 0) 44%,
-      rgb(255 255 255 / calc(0.8 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--rf, 1))) 53%,
-      rgb(255 255 255 / 0) 63%
-    ),
-    radial-gradient(
-      115% 150% at var(--thumb-arc-x) 50%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 0%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 38%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / 0) 56%
-    ),
-    radial-gradient(
-      130% 115% at 50% 120%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76))),
-      transparent 64%
-    );
-  /* 纯模糊兜底；支持 SVG 时由 63-glass-svg.css 附加 url(#gd-glass-rthumb) */
+  --gd-c0: 0.08;
+  --gd-m1: -0.04;
+  --gd-dm: 0.08;
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.14)) * 100%), transparent);
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.14) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.12) calc(100% - 1px),
+    rgb(255 255 255 / 0.22) 100%
+  );
+  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
   backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    /* 触点影用令牌，和按钮 / 单值滑块同一档 */
     var(--shadow-thumb),
-    0 1.5px 4px rgb(0 0 0 / calc(0.26 * var(--shadow-k))),
-    0 0.5px 1px rgb(0 0 0 / calc(0.18 * var(--shadow-k))),
-    0 0 0 0.75px rgb(0 0 0 / calc(0.16 * var(--shadow-k))),
-    inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
-    inset 0 -1px 2px rgb(0 0 0 / calc(0.12 * var(--shadow-k)));
+    0 2px 6px rgb(0 0 0 / calc(0.22 * var(--shadow-k))),
+    0 0.5px 1.5px rgb(0 0 0 / calc(0.14 * var(--shadow-k)));
   transform-origin: 50% 50%;
   transform: scale(calc(var(--thumb-s, 1) * var(--thumb-scale, 1)));
   transition:
@@ -12750,11 +12940,14 @@ html[data-resizing] {
 }
 
 .c-tracklist__row[data-active="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
-.c-tracklist__row[data-active="true"] .c-tracklist__title {
-  color: var(--accent);
+.c-tracklist__row[data-active="true"] .c-tracklist__title,
+.c-tracklist__row[data-active="true"] .c-tracklist__artist,
+.c-tracklist__row[data-active="true"] .c-tracklist__meta {
+  color: var(--text-on-accent);
 }
 
 .c-tracklist--selectable .c-tracklist__row {
@@ -12799,11 +12992,12 @@ html[data-resizing] {
 }
 
 .c-tracklist__row[data-selected="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
 .c-tracklist__row[data-selected="true"]:hover {
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface-hover));
+  background: color-mix(in srgb, var(--accent) 96%, transparent);
 }
 
 .c-tracklist__leading {
@@ -13469,17 +13663,14 @@ html[data-resizing] {
   color: var(--text-secondary);
 }
 
-.c-glass-effects-setting__range {
+.c-glass-effects-setting__slider {
   width: 100%;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
+  padding-inline: 2px;
+  box-sizing: border-box;
 }
 
-.c-glass-effects-setting__range:focus-visible {
-  outline: 2px solid var(--accent-ring);
-  outline-offset: 2px;
-  border-radius: var(--r-pill);
+.c-glass-effects-setting__slider .c-slider {
+  width: 100%;
 }
 
 
@@ -13751,61 +13942,49 @@ html[data-resizing] {
   margin-left: auto;
 }
 
-/* 准备吸顶 → 化身为一行悬浮液态玻璃长胶囊，内部控件同心胶囊化 */
+/* 准备吸顶 → 化身为一行悬浮液态玻璃长胶囊，内部控件同心胶囊化（镜片由 svg_lens.rs 统一挂载） */
 .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill {
   --ctl-h: 28px;
   --ctl-ic: 14px;
   --ctl-r: var(--r-pill);
   --seg-pad: 0;
+  --gd-c0: 0.55;
+  --gd-m1: -0.98;
+  --gd-dm: 0.88;
   min-height: 38px;
   margin: 0 var(--s-3);
   padding: 4px var(--s-4);
   border-radius: var(--r-pill);
-  background:
-    radial-gradient(
-      150% 130% at 50% -34%,
-      rgb(255 255 255 / calc(0.22 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-      rgb(255 255 255 / 0) 62%
-    ),
-    radial-gradient(
-      150% 130% at 50% 134%,
-      rgb(255 255 255 / calc(0.15 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 62%
-    ),
-    color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent);
+  corner-shape: round;
+  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.14) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.12) calc(100% - 1px),
+    rgb(255 255 255 / 0.22) 100%
+  );
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.14)) * 100%), transparent);
   backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--m-popover-blur) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / calc(0.32 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -0.5px 0 rgb(255 255 255 / calc(0.24 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
     0 8px 24px -8px rgb(0 0 0 / calc(0.22 * var(--shadow-k))),
-    0 2px 6px -1px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
-    0 0 0 0.5px rgb(0 0 0 / calc(0.06 * var(--shadow-k)));
+    0 2px 6px -1px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
   animation: gd-sticky-q-in 480ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
+[data-theme="dark"] .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill {
+  --gd-c0: 0.56;
+  --gd-m1: -0.9;
+  --gd-dm: 0.7;
+}
+
 .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 0.65px;
-  background: linear-gradient(
-    168deg,
-    rgb(255 255 255 / 0.72) 0%,
-    rgb(255 255 255 / 0.14) 36%,
-    rgb(255 255 255 / 0) 64%,
-    rgb(255 255 255 / calc(0.52 * var(--hl-bottom))) 100%
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  opacity: calc(0.52 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)));
-  pointer-events: none;
-  z-index: 2;
+  content: none;
 }
 
 /* 吸顶长胶囊内子控件同步同心圆角 */
@@ -14015,7 +14194,10 @@ html[data-resizing] {
   .c-glass-sheet,
   .c-toast,
   .c-dock__pill,
-  .c-combobox__panel
+  .c-combobox__panel,
+  .c-slider__thumb,
+  .c-rangeslider__thumb,
+  .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill
 ) {
   --gd-veil-a: calc(
     var(--gd-c0, 0.14) +
@@ -14401,16 +14583,25 @@ html[data-resizing] {
    2. GlassFrameworkApp / GlassScreen / GlassSettingsGroup / GlassLoadable
    -------------------------------------------------------------------------- */
 
-/* 侧栏在 Golden Gate 语义：选中图标+文字走 accent，未选中图标克制单色 */
+/* 侧栏选中态：几乎纯强调色（92%），高对比前景图标与文字 */
 .l-glass-app .c-nav__icon {
   color: var(--text-secondary);
 }
 .l-glass-app .c-nav__item[aria-selected="true"] {
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
+}
+.l-glass-app .c-nav__item[aria-selected="true"]:hover {
+  background: color-mix(in srgb, var(--accent) 96%, transparent);
 }
 .l-glass-app .c-nav__item[aria-selected="true"] .c-nav__icon,
-.l-glass-app .c-nav__item[aria-selected="true"] .c-nav__label {
-  color: var(--accent);
+.l-glass-app .c-nav__item[aria-selected="true"] .c-nav__label,
+.l-glass-app .c-nav__item[aria-selected="true"] .c-nav__count {
+  color: var(--text-on-accent);
+}
+.l-glass-app .c-nav__item[aria-selected="true"] .c-nav__badge {
+  background: rgb(255 255 255 / 0.24);
+  color: var(--text-on-accent);
 }
 .l-glass-app .c-nav__item[aria-selected="true"] .c-nav__label {
   font-weight: 500;
@@ -14420,7 +14611,7 @@ html[data-resizing] {
   inset: 0;
   z-index: 1;
 }
-.l-glass-app .c-topveil {
+.l-glass-app .c-topveil:not(.c-topveil--nav) {
   z-index: 2;
 }
 
@@ -14890,11 +15081,11 @@ html[data-resizing] {
   transform: translateX(var(--gd-ind-x, 0px));
   border-radius: var(--r-pill);
   corner-shape: round;
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface-control));
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
   box-shadow:
-    inset 0 1px 0 var(--line-highlight),
-    inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 28%, transparent),
-    0 1px 3px rgb(0 0 0 / 0.08);
+    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16),
+    0 2px 6px -2px rgb(var(--accent-rgb, 10 132 255) / 0.42);
   opacity: 0;
   transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
     width 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
@@ -14903,6 +15094,10 @@ html[data-resizing] {
 }
 .g-tabbar__list[data-ind-ready="true"] .g-tabbar__indicator {
   opacity: 1;
+}
+/* 展开/收起过渡期间关闭滑块自身的滞后 transition，改由 rAF 逐帧像素级锁定当前选中项，杜绝左右乱飘 */
+.g-tabbar__list[data-ind-tracking="true"] .g-tabbar__indicator {
+  transition: opacity 180ms ease !important;
 }
 .g-tabbar__item {
   position: relative;
@@ -14933,8 +15128,11 @@ html[data-resizing] {
 }
 .g-tabbar__item[aria-selected="true"] {
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text-on-accent);
   font-weight: 600;
+}
+.g-tabbar__item[aria-selected="true"]:hover {
+  color: var(--text-on-accent);
 }
 .g-tabbar__icon {
   display: inline-flex;
@@ -14963,7 +15161,7 @@ html[data-resizing] {
 .g-tabbar[data-minimized="true"] .g-tabbar__item {
   padding: 0 9px;
 }
-/* 右侧主强调动作：accent tint 玻璃纯圆 44×44 */
+/* 右侧主强调动作：accent tint 玻璃纯圆 44×44（保留强调色底与高亮光学，不被镜片透明规则清空） */
 .g-glass-surface.g-tabbar__prominent-glass {
   width: 44px;
   height: 44px;
@@ -14971,17 +15169,19 @@ html[data-resizing] {
   padding: 0;
   border-radius: 50% !important;
   corner-shape: round !important;
-  background-color: color-mix(in srgb, var(--accent) 88%, white 12%);
-  background-image: radial-gradient(
-    130% 80% at 50% 0%,
-    rgb(255 255 255 / 0.34),
-    transparent 70%
+  background-color: color-mix(in srgb, var(--accent) 90%, white 10%);
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.12) 2px,
+    transparent 6px,
+    transparent calc(100% - 4px),
+    rgb(255 255 255 / 0.14) 100%
   );
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.42),
-    inset 0 -1px 0 rgb(0 0 0 / 0.14),
-    0 0 0 0.5px rgb(0 0 0 / 0.10),
-    0 6px 18px -6px rgb(var(--accent-rgb, 10 132 255) / 0.5);
+    inset 0 1px 0 rgb(255 255 255 / 0.36),
+    inset 0 -1px 0 rgb(0 0 0 / 0.12),
+    0 6px 18px -6px rgb(var(--accent-rgb, 10 132 255) / 0.48);
   color: var(--text-on-accent);
 }
 .g-tabbar__prominent {
@@ -15017,6 +15217,7 @@ html[data-resizing] {
   width: 100%;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   overflow: hidden;
   border-radius: var(--r-xl);
   corner-shape: round;
@@ -15025,6 +15226,8 @@ html[data-resizing] {
   display: flex;
   align-items: center;
   gap: var(--s-3);
+  width: 100%;
+  box-sizing: border-box;
   padding: 0 var(--s-5);
   border-bottom: 0.5px solid var(--line);
   flex: none;
@@ -15178,11 +15381,21 @@ html[data-resizing] {
    正常 SVG 镜片模式下 CSS 表面完全透明（透明涂层在 filter 内部 FaceGrade 后、暗弧与高光前混合），
    不在 backdrop-filter 输出上盖任何半透漆或 inset 亮线；blur / solid 模式走下方原 CSS 曲线涂层兜底。
    ========================================================================== */
-:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .c-topveil {
-  /* 顶栏模糊/染纱若夹在胶囊与内容之间，胶囊会采到已模糊底而「一坨」；正常镜片模式下移除它，直接采贯穿内容 */
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .c-topveil:not(.c-topveil--nav) {
+  /* 未滚动时完全透明；滚动后由下方 [data-scrolled="1"] 浮现全高横向均匀模糊栏 */
+  height: var(--veil-h, var(--toolbar-h, 52px));
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .c-topveil:not(.c-topveil--nav)[data-scrolled="1"],
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .l-main[data-scrolled="1"] > .c-topveil:not(.c-topveil--nav) {
+  height: var(--veil-h, var(--toolbar-h, 52px));
+  background: rgb(var(--topveil-rgb) / var(--veil-tint, var(--topveil-a, 0.72)));
+  backdrop-filter: blur(var(--veil-blur, 8px)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--veil-blur, 8px)) saturate(150%);
+  mask-image: none;
+  -webkit-mask-image: none;
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .l-app .l-main {
   /* .l-main 实色底（如 #1e1e20）会挡住壁纸，让镜片折射不到底层彩色内容 */
@@ -15194,32 +15407,88 @@ html[data-resizing] {
   background-image: none;
   box-shadow: 0 10px 26px -14px rgb(0 0 0 / calc(0.24 * var(--shadow-k, 1)));
   corner-shape: round;
+  /* 正常镜片模式下由 SVG filter 内的 covMap 精确裁切四弧水滴/圆角矩形，
+     移除外层 CSS clip-path: path(...) 以避免 Chromium/Skia 在大弧半径下静默丢弃整层 backdrop-filter。 */
+  clip-path: none !important;
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:is(
   .g-glass-surface, .c-menu, .c-combobox__panel, .c-popover, .c-glass-sheet,
-  .c-glass-panel, .c-glass-chrome, .c-toast, .c-dock__pill
+  .c-glass-panel, .c-glass-chrome, .c-toast, .c-dock__pill,
+  .c-slider__thumb, .c-rangeslider__thumb, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill
 ) {
   backdrop-filter: var(--gd-lens-filter, blur(6px));
   -webkit-backdrop-filter: var(--gd-lens-filter, blur(6px));
+  backface-visibility: hidden;
+  will-change: backdrop-filter;
+}
+/* 独立 GPU 合成层：严禁覆盖滑块拇指的 `translate: -50% -50%` 居中定位 */
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:is(
+  .g-glass-surface, .c-menu, .c-combobox__panel, .c-popover, .c-glass-sheet,
+  .c-glass-panel, .c-glass-chrome, .c-toast, .c-dock__pill,
+  .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill
+):not(.c-slider__thumb, .c-rangeslider__thumb) {
+  translate: 0 0 0;
+}
+
+/* 胶囊智能反色（依据其下方真实背景亮度，仅反转前景图标/文字，不改变深浅模式与胶囊玻璃材质） */
+[data-gd-lens-mounted="true"][data-gd-contrast="dark"]:is(
+  .c-capsule,
+  .g-glass-surface[data-glass-kind="capsule"],
+  .g-glass-surface[data-glass-kind="dock"],
+  .c-dock__pill
+):not(.g-tabbar__prominent-glass) {
+  --text-primary: rgb(255 255 255 / 0.94);
+  --text-secondary: rgb(255 255 255 / 0.78);
+  --text-tertiary: rgb(255 255 255 / 0.56);
+  color: rgb(255 255 255 / 0.94);
+}
+[data-gd-lens-mounted="true"][data-gd-contrast="light"]:is(
+  .c-capsule,
+  .g-glass-surface[data-glass-kind="capsule"],
+  .g-glass-surface[data-glass-kind="dock"],
+  .c-dock__pill
+):not(.g-tabbar__prominent-glass) {
+  --text-primary: rgb(20 20 22 / 0.92);
+  --text-secondary: rgb(20 20 22 / 0.70);
+  --text-tertiary: rgb(20 20 22 / 0.50);
+  color: rgb(20 20 22 / 0.92);
+}
+[data-gd-lens-mounted="true"][data-gd-contrast] :is(.c-btn:not(.c-btn--primary), .c-iconbtn, .c-seg__item:not([aria-checked="true"]), .g-tabbar__item:not([aria-selected="true"])) {
+  color: var(--text-primary);
+}
+[data-gd-lens-mounted="true"][data-gd-contrast] .c-divider {
+  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].c-capsule {
-  box-shadow: 0 6px 20px -8px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  box-shadow: 0 2px 10px -4px rgb(0 0 0 / calc(0.10 * var(--shadow-k, 1)));
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:is(.c-slider__thumb, .c-rangeslider__thumb) {
+  box-shadow: 0 2px 10px -2px rgb(0 0 0 / calc(0.28 * var(--shadow-k, 1)));
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].c-capsule::before {
   backdrop-filter: var(--gd-lens-filter, blur(6px));
   -webkit-backdrop-filter: var(--gd-lens-filter, blur(6px));
+  translate: 0 0 0;
+  backface-visibility: hidden;
+  will-change: backdrop-filter;
   background-color: transparent;
   background-image: none;
   box-shadow: none;
   border-radius: 0;
-  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
+  /* 精确四弧水滴轮廓由滤镜末尾 in covMap 负责；避免大弧 radius path() 触发 Skia 丢层 */
+  clip-path: none !important;
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].c-capsule::after {
   opacity: 0 !important;
 }
-:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:not(.c-capsule)::before {
-  /* 隐藏旧 ::before 外黑线/乘性压暗层，不在滤镜输出上叠旧层 */
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:not(.c-capsule):not(.g-glass-surface--interactive)::before {
+  /* 隐藏旧 ::before 外黑线/乘性压暗层，但保留交互式镜片的指针微光 shimmer */
   opacity: 0 !important;
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].g-tabbar__prominent-glass {
+  /* 主强调圆钮保持 accent 实心质感，同时保留镜片内折射与高光 */
+  color: var(--text-on-accent);
+  box-shadow: 0 6px 18px -6px rgb(var(--accent-rgb, 10 132 255) / 0.52);
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"] .c-menu__arrow {
   display: none;
@@ -15464,14 +15733,19 @@ html[data-resizing] {
   backdrop-filter: none !important;
 }
 
-:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil) {
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil:not(.c-topveil--nav)) {
   background: var(--surface-content) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 
 :is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil--nav) {
-  background: var(--surface-sunken) !important;
+  background: linear-gradient(to bottom, var(--surface-sunken), transparent) !important;
+}
+
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil--nav)::before,
+:is([data-gd-solid], [data-gd-solid] *, :root[data-gd-effects="solid"] *):is(.c-topveil--nav)::after {
+  display: none !important;
 }
 
 /* 封面上那排跳动柱靠后景模糊保证白色可见；没有后景处理时换成黑底。 */
@@ -15491,13 +15765,17 @@ html[data-resizing] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  .c-topveil {
+  .c-topveil:not(.c-topveil--nav) {
     background: var(--surface-content) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
   .c-topveil--nav {
-    background: var(--surface-sunken) !important;
+    background: linear-gradient(to bottom, var(--surface-sunken), transparent) !important;
+  }
+  .c-topveil--nav::before,
+  .c-topveil--nav::after {
+    display: none !important;
   }
   .c-cover__eq {
     background: #000 !important;
@@ -15512,11 +15790,15 @@ html[data-resizing] {
   .l-app > .l-nav {
     background: var(--surface-sunken);
   }
-  .c-topveil {
+  .c-topveil:not(.c-topveil--nav) {
     background: var(--surface-content);
   }
   .c-topveil--nav {
-    background: var(--surface-sunken);
+    background: linear-gradient(to bottom, var(--surface-sunken), transparent);
+  }
+  .c-topveil--nav::before,
+  .c-topveil--nav::after {
+    display: none;
   }
   .c-cover__eq {
     background: #000;

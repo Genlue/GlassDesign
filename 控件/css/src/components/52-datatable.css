@@ -189,7 +189,10 @@
 
 /* 选中放在 hover 之后：悬停中的已选行不能丢掉选中底 */
 .c-datatable__row[aria-selected="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+}
+.c-datatable__row[aria-selected="true"] .c-datatable__cell {
+  color: var(--text-on-accent);
 }
 
 .c-datatable__cell {

@@ -227,7 +227,7 @@
   /* 顶栏的横向节奏。放在 :root，而不是只挂在 .l-app 上：
      宿主可以自己装外壳（Vaulta 就是），不该因为没套 AppShell 就丢掉
      「红绿灯↔开关↔标题组↔胶囊」的同一套 16px 间距。 */
-  --topbar-pad-l: var(--s-7);   /* 16 */
+  --topbar-pad-l: 19px;         /* 19 · 对齐 SwiftUI 27 红绿灯左缘实测 */
   --topbar-pad-r: var(--s-7);   /* 16 · 与左侧严格对称 */
   --topbar-gap: var(--s-7);     /* 16 */
 
@@ -243,9 +243,7 @@
   --r-round-window: 20px;
   --corner-round: round;
 
-  /* 连续平滑圆角套组（逼近纯圆角弧度，仅在切点处柔和过渡 · superellipse 1.15）
-     —— macOS 27（Golden Gate）把所有窗口统一到同一个、更小的圆角半径上：
-     Tahoe 的大圆角在新系统里收窄了。这里跟着收，保持与系统窗口同心。 */
+  /* 统一圆角曲线：矩形统一使用纯圆角 round，胶囊/药丸/圆形统一由四弧水滴曲线驱动 */
   --r-xs: 9px;
   --r-sm: 13px;
   --r-md: 17px;
@@ -253,7 +251,7 @@
   --r-xl: 26px;
   --r-window: 22px;
   --r-pill: 999px;
-  --corner-shape: superellipse(1.15);
+  --corner-shape: round;
 
   /* ---------------------------------------------------------------------
      8.5 控件尺寸阶梯
@@ -310,8 +308,8 @@
        --chrome-lights-w = 3 × --tl-dot + 2 × --tl-gap
        --chrome-btn-w    = --capsule-h
      改这三个数，圆点、圆点间距、胶囊、开关的落点一起动。 */
-  --tl-dot: 13px;
-  --tl-gap: 8px;
+  --tl-dot: 14px;
+  --tl-gap: 9px;
   --capsule-h: 34px;
 
   --nav-w: 224px;

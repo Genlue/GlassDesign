@@ -154,7 +154,7 @@ fun GlassList(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 52.dp)
-                    .background(if (selected) colors.surfaceSelection else Color.Transparent)
+                    .background(if (selected) colors.accent.copy(alpha = 0.92f) else Color.Transparent)
                     .clickable {
                         if (selectionMode != ListSelectionMode.None) {
                             val res = GlassCoreBridge.clickSelection(
@@ -179,20 +179,20 @@ fun GlassList(
                     GlassIcon(
                         key = item.icon,
                         size = 18.dp,
-                        tint = if (selected) colors.accent else colors.textSecondary,
+                        tint = if (selected) colors.textOnAccent else colors.textSecondary,
                     )
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = item.title,
-                        color = colors.textPrimary,
+                        color = if (selected) colors.textOnAccent else colors.textPrimary,
                         fontSize = GlassGeneratedTokens.Typography.fs15,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     )
                     if (!item.subtitle.isNullOrBlank()) {
                         Text(
                             text = item.subtitle,
-                            color = colors.textTertiary,
+                            color = if (selected) colors.textOnAccent.copy(alpha = 0.80f) else colors.textTertiary,
                             fontSize = GlassGeneratedTokens.Typography.fs12,
                         )
                     }
@@ -200,14 +200,14 @@ fun GlassList(
                 if (!item.meta.isNullOrBlank()) {
                     Text(
                         text = item.meta,
-                        color = colors.textSecondary,
+                        color = if (selected) colors.textOnAccent.copy(alpha = 0.84f) else colors.textSecondary,
                         fontSize = GlassGeneratedTokens.Typography.fs12,
                     )
                 }
                 if (item.chevron) {
-                    GlassIcon(key = GlassGeneratedTokens.IconKey.CHEVRON_RIGHT, size = 14.dp, tint = colors.textTertiary)
+                    GlassIcon(key = GlassGeneratedTokens.IconKey.CHEVRON_RIGHT, size = 14.dp, tint = if (selected) colors.textOnAccent.copy(alpha = 0.85f) else colors.textTertiary)
                 } else if (selected && selectionMode == ListSelectionMode.Multiple) {
-                    GlassIcon(key = GlassGeneratedTokens.IconKey.CHECK, size = 16.dp, tint = colors.accent)
+                    GlassIcon(key = GlassGeneratedTokens.IconKey.CHECK, size = 16.dp, tint = colors.textOnAccent)
                 }
             }
             if (idx < items.lastIndex) {
@@ -233,10 +233,10 @@ fun GlassTile(
         modifier = modifier
             .defaultMinSize(minWidth = 104.dp, minHeight = 88.dp)
             .clip(shape)
-            .background(if (selected) colors.accentSoft else colors.surfaceWell, shape)
+            .background(if (selected) colors.accent.copy(alpha = 0.92f) else colors.surfaceWell, shape)
             .border(
-                width = if (selected) 1.dp else 0.5.dp,
-                color = if (selected) colors.accent else colors.lineSoft,
+                width = if (selected) 0.5.dp else 0.5.dp,
+                color = if (selected) Color.White.copy(alpha = 0.24f) else colors.lineSoft,
                 shape = shape,
             )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -248,7 +248,7 @@ fun GlassTile(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlassIcon(key = icon, size = 20.dp, tint = if (selected) colors.accent else colors.textSecondary)
+            GlassIcon(key = icon, size = 20.dp, tint = if (selected) colors.textOnAccent else colors.textSecondary)
             if (!badge.isNullOrBlank()) {
                 GlassBadge(label = badge, variant = BadgeVariant.Accent)
             }
@@ -256,7 +256,7 @@ fun GlassTile(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                color = colors.textPrimary,
+                color = if (selected) colors.textOnAccent else colors.textPrimary,
                 fontSize = GlassGeneratedTokens.Typography.fs13,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -265,7 +265,7 @@ fun GlassTile(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    color = colors.textTertiary,
+                    color = if (selected) colors.textOnAccent.copy(alpha = 0.80f) else colors.textTertiary,
                     fontSize = GlassGeneratedTokens.Typography.fs11,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -594,7 +594,7 @@ fun GlassTreeView(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 44.dp)
                     .clip(glassShape(GlassGeneratedTokens.Radii.sm))
-                    .background(if (selected) colors.accentSoft else Color.Transparent)
+                    .background(if (selected) colors.accent.copy(alpha = 0.92f) else Color.Transparent)
                     .alpha(if (row.disabled) 0.45f else 1f)
                     .clickable(enabled = !row.disabled && row.kind is FfiTreeRowKind.Node) {
                         if (row.branch) {
@@ -636,12 +636,12 @@ fun GlassTreeView(
                             GlassIcon(
                                 key = row.icon!!,
                                 size = 16.dp,
-                                tint = if (selected) colors.accent else colors.textSecondary,
+                                tint = if (selected) colors.textOnAccent else colors.textSecondary,
                             )
                         }
                         Text(
                             text = row.label,
-                            color = if (selected) colors.accent else colors.textPrimary,
+                            color = if (selected) colors.textOnAccent else colors.textPrimary,
                             fontSize = GlassGeneratedTokens.Typography.fs13,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier.weight(1f),
@@ -890,7 +890,7 @@ fun GlassOutline(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 40.dp)
                     .clip(glassShape(GlassGeneratedTokens.Radii.sm))
-                    .background(if (active) colors.surfaceNavSelected else Color.Transparent)
+                    .background(if (active) colors.accent.copy(alpha = 0.92f) else Color.Transparent)
                     .clickable { onSelect(item.id) }
                     .padding(start = (10 + item.depth * 16).dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -900,12 +900,12 @@ fun GlassOutline(
                     GlassIcon(
                         key = item.icon,
                         size = 15.dp,
-                        tint = if (active) colors.accent else colors.textTertiary,
+                        tint = if (active) colors.textOnAccent else colors.textTertiary,
                     )
                 }
                 Text(
                     text = item.label,
-                    color = if (active) colors.textPrimary else colors.textSecondary,
+                    color = if (active) colors.textOnAccent else colors.textSecondary,
                     fontSize = GlassGeneratedTokens.Typography.fs13,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 )

@@ -2,6 +2,8 @@ package com.glassdesign.gallery.sections
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +55,7 @@ import com.glassdesign.theme.GlassTheme
  * Gallery dogfood screen exercising the declarative framework + SwiftUI 27 interaction grammar
  * with minimal-argument call sites and default visual styling.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FrameworkDogfoodScreen(locale: GlassLocale) {
     val colors = GlassTheme.colors
@@ -92,7 +95,10 @@ fun FrameworkDogfoodScreen(locale: GlassLocale) {
         // 2) Path-based GlassNavigationStack with system BackHandler + smooth AnimatedContent
         GlassSectionTitle(t("GlassNavigationStack 三层导航（支持系统返回）", "GlassNavigationStack Push/Pop & System Back"))
         GlassCard {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 GlassButton(t("进入一级子页", "Push Detail A"), { navPath = navPath + GlassNavEntry("detail-a", t("子页 A", "Detail A")) })
                 GlassButton(t("进入二级子页", "Push Detail B"), { navPath = navPath + GlassNavEntry("detail-b", t("子页 B", "Detail B")) })
                 GlassButton(t("打开命令面板", "Command Palette"), { paletteOpen = true })
@@ -125,80 +131,45 @@ fun FrameworkDogfoodScreen(locale: GlassLocale) {
             )
         }
 
-        // 3) Full GlassFrameworkApp shell: TabBar minimization on scroll, bottomAccessory slot,
-        //    toolbar priority overflow, and command palette via button or Ctrl+K.
-        GlassSectionTitle(t("GlassFrameworkApp + TabBar + 附属栏 + 优先级收纳", "GlassFrameworkApp + TabBar + Accessory + Priority Overflow"))
-        Text(
-            text = t(
-                "在下方区域内向下滚动：TabBar 自动进入最小化紧凑态，向上滚动或到底恢复；上方工具栏的 Low 优先级按钮自动收纳进“更多”。",
-                "Scroll inside the area below: TabBar minimizes on scroll down and restores on scroll up or bottom; low-priority toolbar actions move into More.",
-            ),
-            color = colors.textSecondary,
-            fontSize = 12.sp,
-        )
-        GlassFrameworkApp(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(540.dp)
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.K) {
-                        paletteOpen = true
-                        true
-                    } else {
-                        false
-                    }
-                },
-            themeMode = GlassTheme.themeMode,
-            locale = locale,
-            bottomNav = {
-                GlassTabBar(
-                    items = listOf(
-                        GlassTabBarItem("overview", t("概览", "Overview"), "layout-grid"),
-                        GlassTabBarItem("activity", t("动态", "Activity"), "compass"),
-                        GlassTabBarItem("profile", t("我的", "Profile"), "settings"),
-                    ),
-                    selectedId = tabId,
-                    onSelect = { tabId = it },
-                    minimizationState = barMinimization,
-                )
-            },
-            bottomMinimization = barMinimization,
-            bottomAccessory = {
-                GlassSurfacePrimitive(kind = SurfaceKind.Capsule) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(text = t("迷你状态胶囊（Bottom Accessory）", "Mini Status Capsule"), color = colors.textPrimary, fontSize = 12.sp)
-                        GlassButton(t("打开面板", "Palette"), { paletteOpen = true })
-                    }
-                }
-            },
-            toolbarActions = listOf(
-                GlassToolbarAction("share", t("分享页面", "Share Page"), { tabId = "activity" }, icon = "square-pen", pinned = true),
-                GlassToolbarAction("filter", t("筛选当前列表", "Filter Items"), { tabId = "overview" }, priority = GlassToolbarPriority.High),
-                GlassToolbarAction("export", t("导出完整分析报告", "Export Detailed Report"), { tabId = "profile" }, priority = GlassToolbarPriority.Low),
-                GlassToolbarAction("archive", t("归档历史演示数据", "Archive Demo Data"), { tabId = "activity" }, priority = GlassToolbarPriority.Low),
-            ),
-        ) { contentPadding ->
-            LazyColumn(
-                state = listState,
-                contentPadding = contentPadding,
-                modifier = Modifier.fillMaxSize(),
+        // 3) Single-root architecture: avoid nesting a second GlassFrameworkApp / LazyColumn inside
+        //    the scrollable dogfood screen. Preview the declarative glass controls directly.
+        GlassSectionTitle(t("AppleGlass-17 材质层级预览", "AppleGlass-17 Surface Hierarchy"))
+        GlassCard {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(24) { index ->
-                    GlassSurfacePrimitive(
-                        kind = SurfaceKind.Capsule,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
+                listOf(
+                    SurfaceKind.Capsule to "Capsule",
+                    SurfaceKind.Panel to "Panel",
+                    SurfaceKind.Menu to "Menu",
+                    SurfaceKind.Sheet to "Sheet",
+                    SurfaceKind.Toast to "Toast",
+                    SurfaceKind.Dock to "Dock",
+                ).forEach { (kind, name) ->
+                    GlassSurfacePrimitive(kind = kind) {
                         Text(
-                            text = t("列表项目 #${index + 1}（当前标签 $tabId）", "Scrollable row #${index + 1} (tab $tabId)"),
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            text = name,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             color = colors.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                         )
                     }
+                }
+            }
+            GlassSurfacePrimitive(kind = SurfaceKind.Capsule) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = t("迷你附属栏", "Mini Capsule"),
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                    GlassButton(t("打开面板", "Open"), { paletteOpen = true })
                 }
             }
         }

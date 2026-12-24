@@ -74,7 +74,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -87,9 +87,13 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.glassdesign.ffi.GlassCoreBridge
+import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.buildCrystalOutlinePath
+import androidx.compose.ui.graphics.takeOrElse
+import com.glassdesign.glass.LocalAdaptiveGlassContentColor
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
+import com.glassdesign.glass.glassSurface
 import com.glassdesign.glass.interactiveHighlight
 import com.glassdesign.glass.liquidGlassSurface
 import com.glassdesign.glass.rememberLiquidPressState
@@ -279,10 +283,11 @@ fun GlassIconButton(
         IconButtonVariant.Plain -> Color.Transparent
         IconButtonVariant.Default -> colors.surfaceControl
     }
+    val adaptiveFg = LocalAdaptiveGlassContentColor.current
     val fg = when (variant) {
         IconButtonVariant.On -> colors.textOnAccent
         IconButtonVariant.Tonal -> colors.accent
-        IconButtonVariant.Plain, IconButtonVariant.Default -> colors.textPrimary
+        IconButtonVariant.Plain, IconButtonVariant.Default -> adaptiveFg.takeOrElse { colors.textPrimary }
     }
     val shape = CircleShape
 
@@ -684,48 +689,29 @@ fun GlassSegmented(
         label = "segmentSelection",
     )
 
-    val barModifier = if (useLiveBackdrop) {
-        Modifier.restrainedLiquidGlass(
-            backdrop = stageBackdrop,
-            shape = { outerShape },
-            tint = outerFill,
-            blurRadius = 6.dp,
-            refractionHeight = 12.dp,
-            refractionAmount = 16.dp,
-            intensity = glassIntensity,
-            fullRefraction = fullRefraction,
-            isDark = isDark,
-            shadow = Shadow(
-                radius = 12.dp,
-                offset = DpOffset(0.dp, 2.dp),
-                color = Color.Black.copy(alpha = if (isDark) 0.24f else 0.10f),
-                alpha = 0.55f,
-            ),
-        )
-    } else {
-        Modifier.liquidGlassSurface(
-            shape = outerShape,
-            tint = outerFill,
-            highlightAlpha = if (isDark) 0.78f else 0.65f,
-        )
-    }
+    val barModifier = Modifier.glassSurface(
+        surface = SurfaceKind.Capsule,
+        shape = outerShape,
+        tint = outerFill,
+        elevationShadow = true,
+    )
 
-    val lensActive = useLiveBackdrop && fullRefraction && pressProgress > 0.01f && slotWidthPx > 0f
+    val lensActive = false
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(heightDp),
+            .height(heightDp)
+            .onSizeChanged { size ->
+                val innerPx = (size.width - with(density) { 6.dp.roundToPx() }).coerceAtLeast(1)
+                slotWidthPx = innerPx / count.toFloat()
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
-        // Layer 0: Restrained liquid glass outer capsule
+        // Layer 0: Unified AppleGlass capsule surface
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .onGloballyPositioned {
-                    val innerPx = (it.size.width - with(density) { 6.dp.roundToPx() }).coerceAtLeast(1)
-                    slotWidthPx = innerPx / count.toFloat()
-                }
                 .then(barModifier)
                 .interactiveHighlight(
                     state = highlightState,
@@ -734,10 +720,10 @@ fun GlassSegmented(
                 ),
         )
 
-        // Layer 1: Resting selection pill underneath labels
-        if (slotWidthPx > 0f && (!useLiveBackdrop || !fullRefraction || pressProgress < 0.99f)) {
-            val slotWidthDp = with(density) { slotWidthPx.toDp() }
-            val restAlpha = if (useLiveBackdrop && fullRefraction) (1f - pressProgress).coerceIn(0f, 1f) else 1f
+        // Layer 1: Always-mounted selection pill (no mid-layout add/remove churn)
+        run {
+            val slotWidthDp = with(density) { slotWidthPx.coerceAtLeast(0f).toDp() }
+            val restAlpha = if (slotWidthPx <= 0f) 0f else if (useLiveBackdrop && fullRefraction) (1f - pressProgress).coerceIn(0f, 1f) else 1f
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -903,8 +889,8 @@ fun GlassSegmented(
             }
         }
 
-        // Layer 3: Offscreen magnified active-state labels sampled by lifted lens pill
-        if (useLiveBackdrop && fullRefraction) {
+        // Layer 3: Offscreen magnified active-state labels sampled by lifted lens pill (gated by lensActive)
+        if (lensActive && useLiveBackdrop && fullRefraction) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1018,7 +1004,7 @@ fun GlassBadge(
 ) {
     val colors = GlassTheme.colors
     val (bg, fg) = when (variant) {
-        BadgeVariant.Accent -> colors.accentSoft to colors.accent
+        BadgeVariant.Accent -> colors.accent.copy(alpha = 0.92f) to colors.textOnAccent
         BadgeVariant.Danger -> colors.dangerSoft to colors.danger
         BadgeVariant.Default -> colors.surfaceWell to colors.textSecondary
     }
@@ -1055,12 +1041,12 @@ fun GlassChip(
     val shape = glassCapsuleShape()
     val pressState = rememberLiquidPressState()
     val bg by animateColorAsState(
-        targetValue = if (selected) colors.accentSoft else colors.surfaceControl,
+        targetValue = if (selected) colors.accent.copy(alpha = 0.92f) else colors.surfaceControl,
         animationSpec = tween(GlassGeneratedTokens.Motion.DUR_1_MS),
         label = "chipFill",
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) colors.accent else colors.textPrimary,
+        targetValue = if (selected) colors.textOnAccent else colors.textPrimary,
         animationSpec = tween(GlassGeneratedTokens.Motion.DUR_1_MS),
         label = "chipFg",
     )

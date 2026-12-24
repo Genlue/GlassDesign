@@ -66,7 +66,7 @@ pub fn NavColumn(children: Children) -> impl IntoView {
         <aside class="l-nav c-pane" aria-label="导航栏">
             <div class="l-nav__head"></div>
             <div class="l-nav__body" node_ref=body>{children()}</div>
-            <div class="c-topveil c-topveil--nav" data-on="0"></div>
+            <div class="c-topveil c-topveil--nav" aria-hidden="true"></div>
         </aside>
     }
 }

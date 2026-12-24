@@ -25,6 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,15 +40,37 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.glassdesign.glass.CrystalLayerBackdrop
 import com.glassdesign.glass.GlassBackdropStage
+import com.glassdesign.glass.LocalCrystalBackdrop
+import com.glassdesign.glass.LocalGlassBackdropEpoch
+import com.glassdesign.glass.rememberCrystalLayerBackdrop
+import com.glassdesign.theme.ResolvedGlassTier
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassEffectsTier
 import com.glassdesign.theme.GlassLocale
@@ -121,6 +146,155 @@ internal fun computeGlassBarAutoMinimization(
 }
 
 @Composable
+private fun FrameworkUniformTopVeil(
+    height: Dp,
+    outputBackdrop: CrystalLayerBackdrop? = null,
+    modifier: Modifier = Modifier,
+) {
+    if (height <= 0.dp) return
+    val colors = GlassTheme.colors
+    val crystalBackdrop = LocalCrystalBackdrop.current
+    val needsBlur = GlassTheme.resolvedTier != ResolvedGlassTier.SolidFallback &&
+        crystalBackdrop != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val tintColor = colors.surfaceWindow.copy(
+        alpha = when {
+            GlassTheme.resolvedTier == ResolvedGlassTier.SolidFallback -> 1f
+            colors.isDark -> 0.50f
+            else -> 0.58f
+        },
+    )
+    val hairlineColor = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height),
+    ) {
+        if (needsBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blurLayer = rememberGraphicsLayer()
+            var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            selfCoords = coords
+                            outputBackdrop?.layerCoordinates = coords
+                        }
+                    }
+                    .drawWithContent {
+                        val dstCoords = selfCoords
+                        if (dstCoords != null && dstCoords.isAttached &&
+                            crystalBackdrop.layerCoordinates?.isAttached == true &&
+                            !crystalBackdrop.isRecording &&
+                            size.width > 1f && size.height > 1f
+                        ) {
+                            val blurPx = with(density) { 12.dp.toPx() }
+                            val padPx = ceil(blurPx * 2f).coerceAtLeast(4f)
+                            val paddedSize = IntSize(
+                                width = (size.width + padPx * 2f).roundToInt().coerceAtLeast(2),
+                                height = (size.height + padPx * 2f).roundToInt().coerceAtLeast(2),
+                            )
+                            val drawDensity = this
+                            blurLayer.clip = false
+                            blurLayer.record(paddedSize) {
+                                val prevDensity = drawContext.density
+                                drawContext.density = drawDensity
+                                try {
+                                    drawRect(colors.surfaceWindow)
+                                    with(crystalBackdrop) {
+                                        drawSourceAt(dstCoords, padPx)
+                                    }
+                                } finally {
+                                    drawContext.density = prevDensity
+                                }
+                            }
+                            blurLayer.renderEffect = RenderEffect.createBlurEffect(
+                                blurPx,
+                                blurPx,
+                                Shader.TileMode.CLAMP,
+                            ).asComposeRenderEffect()
+
+                            // Composite the ALREADY-blurred + tinted top veil (plus bottom hairline)
+                            // into `outputBackdrop` so topBar capsules strictly sample the post-veil
+                            // optical layer rather than piercing through to raw unblurred page text.
+                            if (outputBackdrop != null) {
+                                val veilIntSize = IntSize(
+                                    width = size.width.roundToInt().coerceAtLeast(1),
+                                    height = size.height.roundToInt().coerceAtLeast(1),
+                                )
+                                outputBackdrop.isRecording = true
+                                try {
+                                    outputBackdrop.graphicsLayer.record(veilIntSize) {
+                                        val prevDensity = drawContext.density
+                                        drawContext.density = drawDensity
+                                        try {
+                                            drawRect(colors.surfaceWindow)
+                                            translate(left = -padPx, top = -padPx) {
+                                                drawLayer(blurLayer)
+                                            }
+                                            drawRect(tintColor)
+                                            val hairPx = with(density) { 0.5.dp.toPx() }
+                                            drawRect(
+                                                color = hairlineColor,
+                                                topLeft = Offset(0f, size.height - hairPx),
+                                                size = androidx.compose.ui.geometry.Size(size.width, hairPx),
+                                            )
+                                        } finally {
+                                            drawContext.density = prevDensity
+                                        }
+                                    }
+                                } finally {
+                                    outputBackdrop.isRecording = false
+                                }
+                            }
+
+                            clipRect {
+                                translate(left = -padPx, top = -padPx) {
+                                    drawLayer(blurLayer)
+                                }
+                                drawRect(tintColor)
+                            }
+                        } else {
+                            drawRect(tintColor)
+                        }
+                    },
+            )
+        } else {
+            Box(modifier = Modifier.fillMaxSize().background(tintColor))
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(hairlineColor),
+        )
+    }
+}
+
+/**
+ * Lightweight in-window overlay registry hosted by [GlassFrameworkApp] inside its
+ * [GlassBackdropStage] `overlayContent`, allowing controls such as [GlassTimePicker]
+ * to present real GPU-refracted `AppleGlass-17` sheets/popovers without leaving the window.
+ */
+class GlassOverlayHost {
+    internal val entries = mutableStateMapOf<Any, @Composable BoxScope.() -> Unit>()
+
+    fun put(key: Any, content: @Composable BoxScope.() -> Unit) {
+        entries[key] = content
+    }
+
+    fun remove(key: Any) {
+        entries.remove(key)
+    }
+}
+
+val LocalGlassOverlayHost = staticCompositionLocalOf<GlassOverlayHost?> { null }
+
+@Composable
 fun GlassFrameworkApp(
     modifier: Modifier = Modifier,
     resourceManager: GlassResourceManager = rememberGlassResourceManager(),
@@ -139,6 +313,7 @@ fun GlassFrameworkApp(
     trustedEd25519Keys: Map<String, String> = emptyMap(),
     manifestUrl: String? = null,
     bottomMinimizationEnabled: Boolean = true,
+    overlays: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit,
 ) {
     LaunchedEffect(resourceManager, trustedEd25519Keys, manifestUrl) {
@@ -181,6 +356,7 @@ fun GlassFrameworkApp(
             // disable minimization), observe any descendant LazyColumn / verticalScroll via nested
             // scroll without requiring a `scrollState` parameter.
             val builtInMinimization = remember { GlassBarMinimizationState() }
+            var backdropEpoch by remember { mutableLongStateOf(0L) }
             val useBuiltInMinimization = bottomMinimization == null && bottomMinimizationEnabled
             val effectiveMinimization = bottomMinimization ?: if (bottomMinimizationEnabled) builtInMinimization else null
 
@@ -199,7 +375,11 @@ fun GlassFrameworkApp(
                     )
 
                     private fun update(deltaY: Float, isFling: Boolean = false) {
-                        if (!useBuiltInMinimization || !deltaY.isFinite()) return
+                        if (!deltaY.isFinite()) return
+                        if (kotlin.math.abs(deltaY) > 6f || isFling) {
+                            backdropEpoch++
+                        }
+                        if (!useBuiltInMinimization) return
                         if (isFling && deltaY < -8f) {
                             autoState = autoState.copy(minimized = false, downTravelPx = 0f)
                         } else {
@@ -216,7 +396,8 @@ fun GlassFrameworkApp(
                     }
 
                     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                        update(available.y)
+                        // In Compose NestedScroll, scrolling down content yields negative available.y.
+                        update(-available.y)
                         return Offset.Zero
                     }
 
@@ -226,12 +407,12 @@ fun GlassFrameworkApp(
                         source: NestedScrollSource,
                     ): Offset {
                         // Catch post-child fling frames via consumed delta so momentum also updates.
-                        update(consumed.y)
+                        update(-consumed.y)
                         return Offset.Zero
                     }
 
                     override suspend fun onPreFling(available: Velocity): Velocity {
-                        update(available.y, isFling = true)
+                        update(-available.y, isFling = true)
                         return Velocity.Zero
                     }
                 }
@@ -245,10 +426,16 @@ fun GlassFrameworkApp(
                 label = "frameworkBottomBarMinimization",
             )
 
-            BoxWithConstraints(
+            val overlayHost = remember { GlassOverlayHost() }
+            CompositionLocalProvider(
+                LocalGlassBarMinimization provides effectiveMinimization,
+                LocalGlassOverlayHost provides overlayHost,
+                LocalGlassBackdropEpoch provides backdropEpoch,
+            ) {
+                BoxWithConstraints(
                 modifier = modifier
                     .fillMaxSize()
-                    .then(if (useBuiltInMinimization) Modifier.nestedScroll(autoScrollConnection) else Modifier),
+                    .nestedScroll(autoScrollConnection),
             ) {
                 val isExpandedTablet = maxWidth >= 600.dp && tabletRail != null
                 val safePadding = PaddingValues(
@@ -284,30 +471,51 @@ fun GlassFrameworkApp(
                     showAmbientOrbs = showAmbientOrbs,
                     overlayContent = {
                         if (topBar != null) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = statusTop)
-                                    .onSizeChanged { size ->
-                                        topBarHeightDp = with(density) { size.height.toDp() }
-                                    },
+                            val veilHeight = statusTop + if (topBarHeightDp > 0.dp) topBarHeightDp else 64.dp
+                            val topVeilBackdrop = rememberCrystalLayerBackdrop()
+                            val hasStageBlur = GlassTheme.resolvedTier != ResolvedGlassTier.SolidFallback &&
+                                LocalCrystalBackdrop.current != null &&
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                            FrameworkUniformTopVeil(
+                                height = veilHeight,
+                                outputBackdrop = if (hasStageBlur) topVeilBackdrop else null,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
+                            // Route topBar capsules to sample `topVeilBackdrop` (the ALREADY
+                            // blurred & tinted uniform veil layer), never raw page content underneath.
+                            CompositionLocalProvider(
+                                LocalCrystalBackdrop provides if (hasStageBlur) topVeilBackdrop else LocalCrystalBackdrop.current,
                             ) {
-                                topBar()
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = statusTop)
+                                        .onSizeChanged { size ->
+                                            topBarHeightDp = with(density) { size.height.toDp() }
+                                        },
+                                ) {
+                                    topBar()
+                                }
                             }
                         }
 
                         if (isExpandedTablet) {
+                            val railTopPad = statusTop + if (topBar != null) {
+                                (if (topBarHeightDp > 0.dp) topBarHeightDp + 8.dp else 68.dp)
+                            } else {
+                                16.dp
+                            }
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
                                     .fillMaxHeight()
-                                    .padding(start = 14.dp, top = statusTop + 16.dp, bottom = navBottom + 16.dp)
+                                    .padding(start = 14.dp, top = railTopPad, bottom = navBottom + 16.dp)
                                     .onSizeChanged { size ->
                                         railWidthDp = with(density) { size.width.toDp() }
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                tabletRail?.invoke()
+                                tabletRail()
                             }
 
                             if (bottomAccessory != null) {
@@ -362,20 +570,14 @@ fun GlassFrameworkApp(
                                         }
                                     }
                                     if (bottomNav != null) {
-                                        Box(
-                                            modifier = Modifier.graphicsLayer {
-                                                scaleX = bottomBarScale
-                                                scaleY = bottomBarScale
-                                            },
-                                        ) {
-                                            bottomNav()
-                                        }
+                                        // Pass minimization down via state instead of uniformly shrinking the whole bar.
+                                        Box { bottomNav() }
                                     }
                                 }
                             }
                         }
 
-                        if (toolbarActions.isNotEmpty() && topBar == null) {
+                        if (toolbarActions.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -384,11 +586,20 @@ fun GlassFrameworkApp(
                                 GlassToolbarActions(actions = toolbarActions)
                             }
                         }
+
+                        // In-window overlays (GlassDrawer, GlassCommandPalette, GlassToastHost)
+                        // mounted inside GlassBackdropStage's overlayContent so they inherit live
+                        // GPU `stageCrystalBackdrop` and render real frosted AppleGlass-17 blur.
+                        overlays?.invoke(this)
+                        overlayHost.entries.values.forEach { entry ->
+                            entry(this)
+                        }
                     },
                     backgroundContent = {
                         content(safePadding)
                     },
                 )
+            }
             }
         }
     }

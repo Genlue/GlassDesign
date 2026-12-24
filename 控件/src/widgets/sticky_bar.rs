@@ -32,6 +32,7 @@ pub fn StickyBar(
     children: Children,
 ) -> impl IntoView {
     let sentinel_ref = NodeRef::<html::Div>::new();
+    let pill_ref = NodeRef::<html::Div>::new();
     let stuck = RwSignal::new(false);
     let was_stuck = RwSignal::new(false);
     let listeners = StoredValue::new_local(Vec::<GlobalListener>::new());
@@ -40,6 +41,18 @@ pub fn StickyBar(
     } else {
         DEFAULT_STICK_OFFSET
     };
+
+    Effect::new(move |_| {
+        let is_stuck = sticky && stuck.get();
+        if let Some(pill) = pill_ref.get() {
+            let el: web_sys::Element = pill.into();
+            if is_stuck {
+                crate::base::svg_lens::refresh_lens_for(&el);
+            } else {
+                crate::base::svg_lens::detach_lens_for(&el);
+            }
+        }
+    });
 
     Effect::new(move |_| {
         listeners.set_value(Vec::new());
@@ -101,7 +114,7 @@ pub fn StickyBar(
             data-was-stuck=move || if was_stuck.get() { "1" } else { "0" }
             style=style_attr
         >
-            <div class=pill_cls>
+            <div class=pill_cls node_ref=pill_ref>
                 <div class="c-sticky-bar__lead">{children()}</div>
                 {actions.map(|a| view! { <div class="c-sticky-bar__actions">{a()}</div> })}
             </div>

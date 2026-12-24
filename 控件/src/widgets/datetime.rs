@@ -1157,19 +1157,148 @@ fn TimeWheelColumn(
     disabled: bool,
     on_select: Callback<usize>,
 ) -> impl IntoView {
-    let count = len.max(1);
-    let dragging = RwSignal::new(false);
-    let drag_y = RwSignal::new(0.0f64);
-    let drag_accum = RwSignal::new(0.0f64);
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
-    let step_by = move |delta: isize| {
+    const ROW_H: f64 = 32.0;
+
+    let count = len.max(1);
+    let init_idx = selected_idx.get_untracked() as f64;
+    let pos = RwSignal::new(init_idx);
+    let dragging = RwSignal::new(false);
+    let last_y = RwSignal::new(0.0f64);
+    let last_ts = RwSignal::new(0.0f64);
+    let last_emitted = RwSignal::new(selected_idx.get_untracked().rem_euclid(count));
+    let velocity = RwSignal::new(0.0f64); // items/sec
+    let snap_target = RwSignal::new(Option::<f64>::None);
+    let animating = RwSignal::new(false);
+    let anim_handle: StoredValue<Option<i32>, LocalStorage> = StoredValue::new_local(None);
+    let anim_cb: StoredValue<Option<Rc<RefCell<Option<wasm_bindgen::closure::Closure<dyn FnMut(f64)>>>>>, LocalStorage> =
+        StoredValue::new_local(None);
+
+    let emit_if_changed = move |p: f64| {
+        let idx = (p.round() as isize).rem_euclid(count as isize) as usize;
+        if idx != last_emitted.get_untracked() {
+            last_emitted.set(idx);
+            on_select.run(idx);
+        }
+    };
+
+    let stop_anim = move || {
+        animating.set(false);
+        if let Some(id) = anim_handle.get_value() {
+            if let Some(w) = web_sys::window() {
+                let _ = w.cancel_animation_frame(id);
+            }
+            anim_handle.set_value(None);
+        }
+    };
+
+    let start_anim = move || {
+        if animating.get_untracked() {
+            return;
+        }
+        let Some(win) = web_sys::window() else { return };
+        animating.set(true);
+        let prev_ts = Rc::new(RefCell::new(None::<f64>));
+        let closure_slot: Rc<RefCell<Option<wasm_bindgen::closure::Closure<dyn FnMut(f64)>>>> =
+            Rc::new(RefCell::new(None));
+        anim_cb.set_value(Some(closure_slot.clone()));
+        let slot_clone = closure_slot.clone();
+
+        let cb = wasm_bindgen::closure::Closure::<dyn FnMut(f64)>::new(move |ts: f64| {
+            if !animating.get_untracked() {
+                return;
+            }
+            let dt = {
+                let mut prev = prev_ts.borrow_mut();
+                let d = prev.map(|t| ((ts - t) / 1000.0).clamp(0.001, 0.05)).unwrap_or(1.0 / 60.0);
+                *prev = Some(ts);
+                d
+            };
+
+            let cur = pos.get_untracked();
+            if let Some(target) = snap_target.get_untracked() {
+                // Critically-damped smooth glide / snap ease toward target
+                let diff = target - cur;
+                if diff.abs() < 0.003 {
+                    pos.set(target);
+                    emit_if_changed(target);
+                    snap_target.set(None);
+                    velocity.set(0.0);
+                    animating.set(false);
+                    anim_handle.set_value(None);
+                    return;
+                }
+                let alpha = 1.0 - (-16.0 * dt).exp();
+                let next = cur + diff * alpha;
+                pos.set(next);
+                emit_if_changed(next);
+            } else {
+                // Free inertial coast with smooth friction, then snap cleanly to nearest integer
+                let mut v = velocity.get_untracked();
+                let next = cur + v * dt;
+                v *= (-5.4 * dt).exp();
+                pos.set(next);
+                velocity.set(v);
+                emit_if_changed(next);
+                if v.abs() < 1.35 {
+                    snap_target.set(Some(next.round()));
+                }
+            }
+
+            if let Some(w) = web_sys::window() {
+                if let Some(ref c) = *slot_clone.borrow() {
+                    if let Ok(id) = w.request_animation_frame(c.as_ref().unchecked_ref()) {
+                        anim_handle.set_value(Some(id));
+                    }
+                }
+            }
+        });
+
+        let id = win.request_animation_frame(cb.as_ref().unchecked_ref()).ok();
+        *closure_slot.borrow_mut() = Some(cb);
+        anim_handle.set_value(id);
+    };
+
+    let glide_by = move |delta: isize| {
         if disabled {
             return;
         }
-        let cur = selected_idx.get_untracked() as isize;
-        let next = (cur + delta).rem_euclid(count as isize) as usize;
-        on_select.run(next);
+        let base_target = snap_target
+            .get_untracked()
+            .unwrap_or_else(|| pos.get_untracked().round());
+        velocity.set(0.0);
+        snap_target.set(Some(base_target + delta as f64));
+        start_anim();
     };
+
+    // Keep wheel synced smoothly when external buttons (e.g. 此刻 / Now) change selected_idx
+    Effect::new(move |_| {
+        let ext = selected_idx.get().rem_euclid(count);
+        if dragging.get_untracked() || animating.get_untracked() {
+            return;
+        }
+        let cur = pos.get_untracked();
+        let cur_idx = (cur.round() as isize).rem_euclid(count as isize) as usize;
+        if ext != cur_idx {
+            let mut delta = ext as isize - cur_idx as isize;
+            let half = (count as isize) / 2;
+            if delta > half {
+                delta -= count as isize;
+            } else if delta < -half {
+                delta += count as isize;
+            }
+            last_emitted.set(ext);
+            snap_target.set(Some(cur.round() + delta as f64));
+            start_anim();
+        }
+    });
+
+    on_cleanup(move || {
+        stop_anim();
+        anim_cb.set_value(None);
+    });
 
     view! {
         <div class="c-timepicker__wheel-col">
@@ -1180,19 +1309,41 @@ fn TimeWheelColumn(
                 tabindex=if disabled { "-1" } else { "0" }
                 aria-label=move || title.get()
                 on:wheel=move |ev: web_sys::WheelEvent| {
+                    if disabled {
+                        return;
+                    }
                     ev.prevent_default();
                     let dy = ev.delta_y();
-                    if dy.abs() > 1.0 {
-                        step_by(if dy > 0.0 { 1 } else { -1 });
+                    if dy.abs() < 0.5 {
+                        return;
                     }
+                    // Smoothly accumulate fractional wheel travel and glide-snap to nearest row
+                    let cur = snap_target.get_untracked().unwrap_or_else(|| pos.get_untracked());
+                    let step_delta = if ev.delta_mode() == 1 {
+                        dy.signum()
+                    } else {
+                        (dy / 48.0).clamp(-3.0, 3.0)
+                    };
+                    let next_target = (cur + step_delta).round();
+                    velocity.set(0.0);
+                    snap_target.set(Some(if next_target == cur.round() {
+                        cur.round() + dy.signum()
+                    } else {
+                        next_target
+                    }));
+                    start_anim();
                 }
                 on:pointerdown=move |ev: web_sys::PointerEvent| {
                     if disabled || ev.button() != 0 {
                         return;
                     }
+                    stop_anim();
+                    snap_target.set(None);
+                    velocity.set(0.0);
                     dragging.set(true);
-                    drag_y.set(ev.client_y() as f64);
-                    drag_accum.set(0.0);
+                    let y = ev.client_y() as f64;
+                    last_y.set(y);
+                    last_ts.set(js_sys::Date::now());
                     if let Some(el) = ev.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) {
                         let _ = el.set_pointer_capture(ev.pointer_id());
                     }
@@ -1202,59 +1353,92 @@ fn TimeWheelColumn(
                         return;
                     }
                     let y = ev.client_y() as f64;
-                    let dy = y - drag_y.get_untracked();
-                    drag_y.set(y);
-                    let mut acc = drag_accum.get_untracked() + dy;
-                    let step_px = 24.0;
-                    while acc >= step_px {
-                        acc -= step_px;
-                        step_by(-1);
-                    }
-                    while acc <= -step_px {
-                        acc += step_px;
-                        step_by(1);
-                    }
-                    drag_accum.set(acc);
+                    let now = js_sys::Date::now();
+                    let dy = y - last_y.get_untracked();
+                    let dt = ((now - last_ts.get_untracked()) / 1000.0).clamp(0.004, 0.12);
+                    last_y.set(y);
+                    last_ts.set(now);
+
+                    let d_items = -dy / ROW_H;
+                    let next = pos.get_untracked() + d_items;
+                    pos.set(next);
+                    // Low-pass filter instantaneous drag velocity for natural fling feel
+                    let inst_v = (d_items / dt).clamp(-28.0, 28.0);
+                    let prev_v = velocity.get_untracked();
+                    velocity.set(prev_v * 0.45 + inst_v * 0.55);
+                    emit_if_changed(next);
                 }
                 on:pointerup=move |ev: web_sys::PointerEvent| {
+                    if !dragging.get_untracked() {
+                        return;
+                    }
                     dragging.set(false);
                     if let Some(el) = ev.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) {
                         let _ = el.release_pointer_capture(ev.pointer_id());
                     }
+                    let v = velocity.get_untracked();
+                    if v.abs() > 1.8 {
+                        snap_target.set(None);
+                    } else {
+                        snap_target.set(Some(pos.get_untracked().round()));
+                    }
+                    start_anim();
                 }
-                on:pointercancel=move |_| dragging.set(false)
+                on:pointercancel=move |_| {
+                    if dragging.get_untracked() {
+                        dragging.set(false);
+                        snap_target.set(Some(pos.get_untracked().round()));
+                        start_anim();
+                    }
+                }
                 on:keydown=move |ev: web_sys::KeyboardEvent| {
                     match ev.key().as_str() {
                         "ArrowUp" => {
                             ev.prevent_default();
-                            step_by(-1);
+                            glide_by(-1);
                         }
                         "ArrowDown" => {
                             ev.prevent_default();
-                            step_by(1);
+                            glide_by(1);
                         }
                         "PageUp" => {
                             ev.prevent_default();
-                            step_by(-5);
+                            glide_by(-5);
                         }
                         "PageDown" => {
                             ev.prevent_default();
-                            step_by(5);
+                            glide_by(5);
                         }
                         _ => {}
                     }
                 }
             >
-                {[-2isize, -1, 0, 1, 2]
+                {[-3isize, -2, -1, 0, 1, 2, 3]
                     .into_iter()
                     .map(|off| {
-                        let idx_sig = move || {
-                            let cur = selected_idx.get() as isize;
-                            (cur + off).rem_euclid(count as isize) as usize
-                        };
                         let text_sig = move || {
-                            let val = offset_base + idx_sig() as u32 * step;
+                            let base = pos.get().floor() as isize;
+                            let idx = (base + off).rem_euclid(count as isize) as usize;
+                            let val = offset_base + idx as u32 * step;
                             format!("{val:02}")
+                        };
+                        let style_sig = move || {
+                            let p = pos.get();
+                            let frac = p - p.floor();
+                            let d = off as f64 - frac;
+                            let abs_d = d.abs();
+                            let y_px = d * ROW_H;
+                            let op = (1.0 - abs_d * 0.36).clamp(0.14, 1.0);
+                            let sc = (1.0 - abs_d * 0.085).clamp(0.76, 1.0);
+                            let fw = if abs_d < 0.45 { 600 } else { 400 };
+                            format!(
+                                "transform:translate3d(0,calc(-50% + {y_px:.2}px),0) scale({sc:.3});opacity:{op:.3};font-weight:{fw}"
+                            )
+                        };
+                        let selected_sig = move || {
+                            let p = pos.get();
+                            let frac = p - p.floor();
+                            ((off as f64 - frac).abs() < 0.45).to_string()
                         };
                         view! {
                             <button
@@ -1262,11 +1446,18 @@ fn TimeWheelColumn(
                                 type="button"
                                 tabindex="-1"
                                 role="option"
-                                data-offset=off.to_string()
-                                aria-selected=(off == 0).to_string()
+                                aria-selected=selected_sig
+                                style=style_sig
                                 on:click=move |_| {
-                                    if !disabled && off != 0 {
-                                        on_select.run(idx_sig());
+                                    if !disabled && !dragging.get_untracked() {
+                                        let p = pos.get_untracked();
+                                        let base = p.floor();
+                                        let target = base + off as f64;
+                                        if (target - p).abs() > 0.2 {
+                                            velocity.set(0.0);
+                                            snap_target.set(Some(target));
+                                            start_anim();
+                                        }
                                     }
                                 }
                             >
@@ -1282,9 +1473,11 @@ fn TimeWheelColumn(
 
 /// 时间选择。值是 `HH:mm`；`show_seconds` 打开时是 `HH:mm:ss`。
 ///
-/// - 默认模式：紧凑触发按钮 + Portal 弹出的**竖向循环拨号器**（时 / 分 / 可选秒），
-///   支持滚轮、竖向拖拽、点击任意行直达与键盘方向键。
-/// - 内联模式（`grid = true`）：直接原地展示竖向循环拨号器。
+/// - **默认模式（macOS 紧凑分段步进器）**：`[ 09 : 30  ▲▼ ]`，支持点击分段选中（蓝色高亮块）、
+///   键盘直接输入两位数字自动跳格、↑/↓ 与鼠标滚轮步进、右侧微步进器调节当前段；
+///   零弹窗即可完成录入，视觉与交互完全对齐 macOS / SwiftUI 27 原生 `DatePicker`。
+/// - **`wheel = true`**：紧凑触发按钮 + Liquid Glass 弹层竖向循环拨号轮。
+/// - **`grid = true`**：原地展开竖向循环拨号轮。
 #[component]
 pub fn TimePicker(
     #[prop(into, optional)] value: MaybeProp<String>,
@@ -1295,6 +1488,8 @@ pub fn TimePicker(
     #[prop(default = 60)] step_secs: u32,
     /// 值写成 `HH:mm:ss`，并显示秒列
     #[prop(optional)] show_seconds: bool,
+    /// 弹层竖向循环拨号轮模式（保留给需要滚轮弹层的场景）
+    #[prop(optional)] wheel: bool,
     /// 内联直接展开竖向循环拨号器
     #[prop(optional)] grid: bool,
     #[prop(optional)] on_change: Option<Callback<String>>,
@@ -1419,6 +1614,7 @@ pub fn TimePicker(
                 ..AnchorSpec::bubble()
             };
             anchor::place_and_apply(&anchor_el, &panel, spec);
+            crate::base::svg_lens::refresh_lens_for(&panel);
             let on_gone: Rc<dyn Fn()> = Rc::new(move || close());
             watch.set_value(Some(anchor::watch(anchor_el, panel.into(), spec, Some(on_gone))));
         });
@@ -1568,7 +1764,8 @@ pub fn TimePicker(
     if grid {
         return view! {
             <div
-                class="c-timepicker c-timepicker--wheel-inline"
+                class="c-timepicker c-timepicker--wheel-inline g-glass-surface"
+                data-glass-kind="panel"
                 role="group"
                 aria-label=aria_label
                 aria-disabled=disabled.then_some("true")
@@ -1576,6 +1773,385 @@ pub fn TimePicker(
                 data-seconds=show_seconds.then_some("1")
             >
                 {render_wheels()}
+            </div>
+        }
+        .into_any();
+    }
+
+    let render_wheel_portal = move || {
+        view! {
+            <Portal>
+                {move || view! {
+                    <div
+                        class="c-timepicker__wheel-panel g-glass-surface"
+                        role="dialog"
+                        aria-modal="false"
+                        aria-label=aria_label
+                        tabindex="-1"
+                        data-glass-kind="sheet"
+                        node_ref=panel_ref
+                        style=move || if open.get() {
+                            format!(
+                                "z-index:{};position:fixed;left:-10000px;top:0px;visibility:hidden",
+                                layer_z()
+                            )
+                        } else {
+                            "display:none".to_string()
+                        }
+                    >
+                        {render_wheels()}
+                        <div class="c-timepicker__wheel-foot">
+                            <button
+                                class="c-datepicker__clear"
+                                type="button"
+                                on:click=move |_| {
+                                    let now = js_sys::Date::new_0();
+                                    emit_hms(
+                                        now.get_hours(),
+                                        now.get_minutes(),
+                                        if show_seconds { now.get_seconds() } else { 0 },
+                                    );
+                                }
+                            >
+                                {move || if t().hour.contains('时') { "此刻" } else { "Now" }}
+                            </button>
+                            <button
+                                class="c-timepicker__done"
+                                type="button"
+                                on:click=move |_| close()
+                            >
+                                {move || t().close}
+                            </button>
+                        </div>
+                    </div>
+                }}
+            </Portal>
+        }
+    };
+
+    // 默认模式：macOS 原生紧凑分段步进器 [ 🕒  09 : 30  ▲▼ ]
+    // 点击数字直接键入/滚轮/微步进；点击时钟图标弹出玻璃双滚轮选择器（触控/鼠标拖拽友好）。
+    if !wheel {
+        let seg_h_ref = NodeRef::<html::Span>::new();
+        let seg_m_ref = NodeRef::<html::Span>::new();
+        let seg_s_ref = NodeRef::<html::Span>::new();
+        let seg_p_ref = NodeRef::<html::Span>::new();
+        // 当前激活段：0=时, 1=分, 2=秒, 3=AM/PM；微步进器按最近聚焦段调节（默认小时或分钟）
+        let active_seg = RwSignal::new(0u8);
+        let digit_buf = RwSignal::new(Option::<u32>::None);
+
+        let focus_seg = move |idx: u8| {
+            active_seg.set(idx);
+            digit_buf.set(None);
+            let el = match idx {
+                0 => seg_h_ref.get_untracked(),
+                1 => seg_m_ref.get_untracked(),
+                2 => seg_s_ref.get_untracked(),
+                3 => seg_p_ref.get_untracked(),
+                _ => None,
+            };
+            if let Some(node) = el {
+                let _ = node.focus();
+            }
+        };
+
+        let bump_seg = move |seg: u8, delta: i32| {
+            if disabled {
+                return;
+            }
+            digit_buf.set(None);
+            let h = hour24() as i32;
+            let m = minute() as i32;
+            let s = second() as i32;
+            match seg {
+                0 => {
+                    let nh = (h + delta).rem_euclid(24) as u32;
+                    emit_hms(nh, m as u32, s as u32);
+                }
+                1 => {
+                    let nm = (m + delta).rem_euclid(60) as u32;
+                    emit_hms(h as u32, nm, s as u32);
+                }
+                2 if show_seconds => {
+                    let st = sec_step as i32;
+                    let ns = (s + delta * st).rem_euclid(60) as u32;
+                    emit_hms(h as u32, m as u32, ns);
+                }
+                3 if hour12 => {
+                    let nh = ((h + 12) % 24) as u32;
+                    emit_hms(nh, m as u32, s as u32);
+                }
+                _ => {
+                    let nh = (h + delta).rem_euclid(24) as u32;
+                    emit_hms(nh, m as u32, s as u32);
+                }
+            }
+        };
+
+        let max_seg = move || if hour12 { 3u8 } else if show_seconds { 2u8 } else { 1u8 };
+        let next_seg = move |cur: u8| -> u8 {
+            if cur == 1 && !show_seconds && hour12 {
+                3
+            } else {
+                (cur + 1).min(max_seg())
+            }
+        };
+        let prev_seg = move |cur: u8| -> u8 {
+            if cur == 3 && !show_seconds {
+                1
+            } else {
+                cur.saturating_sub(1)
+            }
+        };
+
+        let on_seg_keydown = move |ev: web_sys::KeyboardEvent, seg: u8| {
+            if disabled {
+                return;
+            }
+            let key = ev.key();
+            match key.as_str() {
+                "ArrowUp" => {
+                    ev.prevent_default();
+                    bump_seg(seg, 1);
+                }
+                "ArrowDown" => {
+                    ev.prevent_default();
+                    bump_seg(seg, -1);
+                }
+                "ArrowRight" => {
+                    ev.prevent_default();
+                    focus_seg(next_seg(seg));
+                }
+                "ArrowLeft" => {
+                    ev.prevent_default();
+                    focus_seg(prev_seg(seg));
+                }
+                "Backspace" | "Delete" => {
+                    ev.prevent_default();
+                    digit_buf.set(None);
+                    match seg {
+                        0 => emit_hms(0, minute(), second()),
+                        1 => emit_hms(hour24(), 0, second()),
+                        2 if show_seconds => emit_hms(hour24(), minute(), 0),
+                        _ => {}
+                    }
+                }
+                "a" | "A" if seg == 3 && hour12 => {
+                    ev.prevent_default();
+                    if is_pm() {
+                        emit_hms(hour24() - 12, minute(), second());
+                    }
+                }
+                "p" | "P" if seg == 3 && hour12 => {
+                    ev.prevent_default();
+                    if !is_pm() {
+                        emit_hms(hour24() + 12, minute(), second());
+                    }
+                }
+                k if k.len() == 1 && k.chars().next().is_some_and(|c| c.is_ascii_digit()) && seg <= 2 => {
+                    ev.prevent_default();
+                    let d = k.parse::<u32>().unwrap_or(0);
+                    let prev = digit_buf.get_untracked();
+                    let (val, max_v, advance_at) = match seg {
+                        0 if hour12 => {
+                            let base = prev.map(|p| p * 10 + d).unwrap_or(d);
+                            let v = if base == 0 || base > 12 { d } else { base };
+                            let h24 = if v == 12 {
+                                if is_pm() { 12 } else { 0 }
+                            } else {
+                                (v % 12) + if is_pm() { 12 } else { 0 }
+                            };
+                            emit_hms(h24, minute(), second());
+                            (v, 12u32, 2u32)
+                        }
+                        0 => {
+                            let base = prev.map(|p| p * 10 + d).unwrap_or(d);
+                            let v = if base > 23 { d } else { base };
+                            emit_hms(v, minute(), second());
+                            (v, 23u32, 3u32)
+                        }
+                        1 => {
+                            let base = prev.map(|p| p * 10 + d).unwrap_or(d);
+                            let v = if base > 59 { d } else { base };
+                            emit_hms(hour24(), v, second());
+                            (v, 59u32, 6u32)
+                        }
+                        _ => {
+                            let base = prev.map(|p| p * 10 + d).unwrap_or(d);
+                            let v = if base > 59 { d } else { base };
+                            emit_hms(hour24(), minute(), v);
+                            (v, 59u32, 6u32)
+                        }
+                    };
+                    if prev.is_some() || val >= advance_at || (val == max_v && prev.is_none() && val >= 10) {
+                        digit_buf.set(None);
+                        if seg < max_seg() {
+                            focus_seg(next_seg(seg));
+                        }
+                    } else {
+                        digit_buf.set(Some(val));
+                    }
+                }
+                _ => {}
+            }
+        };
+
+        let is_empty = move || total().is_none();
+        let h_text = move || {
+            if is_empty() {
+                "--".to_string()
+            } else {
+                let h = if hour12 { ((hour24() + 11) % 12) + 1 } else { hour24() };
+                format!("{h:02}")
+            }
+        };
+        let m_text = move || if is_empty() { "--".to_string() } else { format!("{:02}", minute()) };
+        let s_text = move || if is_empty() { "--".to_string() } else { format!("{:02}", second()) };
+        let mer_text = move || if is_pm() { t().pm.to_string() } else { t().am.to_string() };
+
+        return view! {
+            <div
+                class="c-timepicker c-timepicker--compact"
+                role="group"
+                aria-label=aria_label
+                aria-disabled=disabled.then_some("true")
+                data-empty=move || is_empty().then_some("true")
+                data-seconds=show_seconds.then_some("1")
+            >
+                <button
+                    class="c-timepicker__wheel-btn"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded=move || open.get().to_string()
+                    aria-label=aria_label
+                    title=move || if t().hour.contains('时') { "滚轮选择时间" } else { "Wheel time picker" }
+                    disabled=disabled
+                    node_ref=trigger_ref
+                    on:click=move |_| toggle()
+                >
+                    <Icon name=IconName::CLOCK size=13 />
+                </button>
+                <span class="c-timepicker__field">
+                    <span
+                        class="c-timepicker__seg"
+                        role="spinbutton"
+                        tabindex=if disabled { "-1" } else { "0" }
+                        aria-label=move || t().hour.to_string()
+                        aria-valuemin=if hour12 { "1" } else { "0" }
+                        aria-valuemax=if hour12 { "12" } else { "23" }
+                        aria-valuenow=move || (if hour12 { ((hour24() + 11) % 12) + 1 } else { hour24() }).to_string()
+                        node_ref=seg_h_ref
+                        on:focus=move |_| { active_seg.set(0); digit_buf.set(None); }
+                        on:pointerdown=move |ev: web_sys::PointerEvent| {
+                            ev.prevent_default();
+                            focus_seg(0);
+                        }
+                        on:wheel=move |ev: web_sys::WheelEvent| {
+                            if disabled { return; }
+                            ev.prevent_default();
+                            active_seg.set(0);
+                            bump_seg(0, if ev.delta_y() < 0.0 { 1 } else { -1 });
+                        }
+                        on:keydown=move |ev| on_seg_keydown(ev, 0)
+                    >{h_text}</span>
+                    <span class="c-timepicker__colon" aria-hidden="true">":"</span>
+                    <span
+                        class="c-timepicker__seg"
+                        role="spinbutton"
+                        tabindex=if disabled { "-1" } else { "0" }
+                        aria-label=move || t().minute.to_string()
+                        aria-valuemin="0"
+                        aria-valuemax="59"
+                        aria-valuenow=move || minute().to_string()
+                        node_ref=seg_m_ref
+                        on:focus=move |_| { active_seg.set(1); digit_buf.set(None); }
+                        on:pointerdown=move |ev: web_sys::PointerEvent| {
+                            ev.prevent_default();
+                            focus_seg(1);
+                        }
+                        on:wheel=move |ev: web_sys::WheelEvent| {
+                            if disabled { return; }
+                            ev.prevent_default();
+                            active_seg.set(1);
+                            bump_seg(1, if ev.delta_y() < 0.0 { 1 } else { -1 });
+                        }
+                        on:keydown=move |ev| on_seg_keydown(ev, 1)
+                    >{m_text}</span>
+                    {show_seconds.then(|| view! {
+                        <span class="c-timepicker__colon" aria-hidden="true">":"</span>
+                        <span
+                            class="c-timepicker__seg"
+                            role="spinbutton"
+                            tabindex=if disabled { "-1" } else { "0" }
+                            aria-label=move || t().second.to_string()
+                            aria-valuemin="0"
+                            aria-valuemax="59"
+                            aria-valuenow=move || second().to_string()
+                            node_ref=seg_s_ref
+                            on:focus=move |_| { active_seg.set(2); digit_buf.set(None); }
+                            on:pointerdown=move |ev: web_sys::PointerEvent| {
+                                ev.prevent_default();
+                                focus_seg(2);
+                            }
+                            on:wheel=move |ev: web_sys::WheelEvent| {
+                                if disabled { return; }
+                                ev.prevent_default();
+                                active_seg.set(2);
+                                bump_seg(2, if ev.delta_y() < 0.0 { 1 } else { -1 });
+                            }
+                            on:keydown=move |ev| on_seg_keydown(ev, 2)
+                        >{s_text}</span>
+                    })}
+                    {hour12.then(|| view! {
+                        <span
+                            class="c-timepicker__seg c-timepicker__meridiem"
+                            role="spinbutton"
+                            tabindex=if disabled { "-1" } else { "0" }
+                            aria-label="AM/PM"
+                            node_ref=seg_p_ref
+                            on:focus=move |_| { active_seg.set(3); digit_buf.set(None); }
+                            on:pointerdown=move |ev: web_sys::PointerEvent| {
+                                ev.prevent_default();
+                                focus_seg(3);
+                                bump_seg(3, 1);
+                            }
+                            on:wheel=move |ev: web_sys::WheelEvent| {
+                                if disabled { return; }
+                                ev.prevent_default();
+                                active_seg.set(3);
+                                bump_seg(3, 1);
+                            }
+                            on:keydown=move |ev| on_seg_keydown(ev, 3)
+                        >{mer_text}</span>
+                    })}
+                </span>
+                <div class="c-timepicker__stepper" aria-hidden="true">
+                    <button
+                        class="c-timepicker__step"
+                        type="button"
+                        tabindex="-1"
+                        disabled=disabled
+                        on:pointerdown=move |ev: web_sys::PointerEvent| {
+                            ev.prevent_default();
+                            bump_seg(active_seg.get_untracked(), 1);
+                        }
+                    >
+                        <Icon name=IconName::CHEVRON_UP size=10 />
+                    </button>
+                    <button
+                        class="c-timepicker__step"
+                        type="button"
+                        tabindex="-1"
+                        disabled=disabled
+                        on:pointerdown=move |ev: web_sys::PointerEvent| {
+                            ev.prevent_default();
+                            bump_seg(active_seg.get_untracked(), -1);
+                        }
+                    >
+                        <Icon name=IconName::CHEVRON_DOWN size=10 />
+                    </button>
+                </div>
+                {render_wheel_portal()}
             </div>
         }
         .into_any();
@@ -1609,51 +2185,7 @@ pub fn TimePicker(
                 <span class="c-timepicker__value">{display_text}</span>
             </button>
 
-            <Portal>
-                {move || view! {
-                    <div
-                        class="c-timepicker__wheel-panel"
-                        role="dialog"
-                        aria-modal="false"
-                        aria-label=aria_label
-                        tabindex="-1"
-                        node_ref=panel_ref
-                        style=move || if open.get() {
-                            format!(
-                                "z-index:{};position:fixed;left:-10000px;top:0px;visibility:hidden",
-                                layer_z()
-                            )
-                        } else {
-                            "display:none".to_string()
-                        }
-                    >
-                        {render_wheels()}
-                        <div class="c-timepicker__wheel-foot">
-                            <button
-                                class="c-datepicker__clear"
-                                type="button"
-                                on:click=move |_| {
-                                    let now = js_sys::Date::new_0();
-                                    emit_hms(
-                                        now.get_hours(),
-                                        now.get_minutes(),
-                                        if show_seconds { now.get_seconds() } else { 0 },
-                                    );
-                                }
-                            >
-                                {move || if t().hour == "时" { "此刻" } else { "Now" }}
-                            </button>
-                            <button
-                                class="c-timepicker__done"
-                                type="button"
-                                on:click=move |_| close()
-                            >
-                                {move || t().close}
-                            </button>
-                        </div>
-                    </div>
-                }}
-            </Portal>
+            {render_wheel_portal()}
         </div>
     }
     .into_any()

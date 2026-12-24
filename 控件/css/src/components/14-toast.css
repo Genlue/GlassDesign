@@ -45,18 +45,15 @@
   font-weight: 500;
   letter-spacing: var(--tracking-body);
   color: var(--text-glass-1);
-  background-image:
-    /* 上下对称的两道贴边内高光，下方乘 --hl-bottom */
-    radial-gradient(
-      140% 52% at 50% -18%,
-      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-      rgb(255 255 255 / 0) 68%
-    ),
-    radial-gradient(
-      140% 52% at 50% 118%,
-      rgb(255 255 255 / calc(0.18 * var(--lg-bloom, var(--lg-stroke-alpha)) * var(--hl-bottom))) 0%,
-      rgb(255 255 255 / 0) 68%
-    );
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.14) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.12) calc(100% - 1px),
+    rgb(255 255 255 / 0.22) 100%
+  );
   --gd-c0: 0.78;
   --gd-m1: -1.2;
   --gd-dm: 1.12;
@@ -67,9 +64,7 @@
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
     0 10px 30px -10px rgb(0 0 0 / calc(0.28 * var(--shadow-k))),
-    0 2px 6px rgb(0 0 0 / calc(0.10 * var(--shadow-k))),
-    inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom)));
+    0 2px 6px rgb(0 0 0 / calc(0.10 * var(--shadow-k)));
   will-change: transform, opacity;
 }
 
@@ -79,7 +74,7 @@
   --gd-dm: 0.8;
 }
 
-/* 两侧本色乘性压暗（替代旧盒外纯黑线） */
+/* 两侧本色乘性压暗（仅 blur / fallback 模式生效，镜片模式下由 69-framework.css 隐藏） */
 .c-toast::before {
   content: "";
   position: absolute;
@@ -92,32 +87,9 @@
   z-index: 2;
 }
 
-/* 顶部镜面：高光必须由**形状本身**裁出来，不是一块浮在里面的小圆角矩形。
-   旧写法是 `inset: 0.5px 12px auto; height: 42%` —— 那是一个 14px 高、
-   横向内缩 12px 的独立药丸：它的左右直边切在提示条自己的圆角上，
-   看起来就像额头贴了一道刘海。
-   现在改成 `inset: 0` + `border-radius: inherit`：渐变直接长在提示条上，
-   顶边自然跟着药丸的弧走；再用横向遮罩把两端收掉，
-   免得高光沿弧线竖着一刀切下去（那还是刘海，只是换了方向）。 */
+/* 镜片模式下高光完全由 DeskCanvas SVG filter 生成，此处不再叠旧白色半覆盖层 */
 .c-toast::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / calc(0.5 * var(--lg-bloom, var(--lg-stroke-alpha)))) 0%,
-    rgb(255 255 255 / 0) 52%
-  );
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    #000 12%,
-    #000 88%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
-  pointer-events: none;
+  content: none;
 }
 
 /* ---- 入场 / 退场 ----

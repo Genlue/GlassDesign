@@ -30,7 +30,10 @@
   .c-glass-sheet,
   .c-toast,
   .c-dock__pill,
-  .c-combobox__panel
+  .c-combobox__panel,
+  .c-slider__thumb,
+  .c-rangeslider__thumb,
+  .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill
 ) {
   --gd-veil-a: calc(
     var(--gd-c0, 0.14) +
@@ -416,16 +419,25 @@
    2. GlassFrameworkApp / GlassScreen / GlassSettingsGroup / GlassLoadable
    -------------------------------------------------------------------------- */
 
-/* 侧栏在 Golden Gate 语义：选中图标+文字走 accent，未选中图标克制单色 */
+/* 侧栏选中态：几乎纯强调色（92%），高对比前景图标与文字 */
 .l-glass-app .c-nav__icon {
   color: var(--text-secondary);
 }
 .l-glass-app .c-nav__item[aria-selected="true"] {
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
+}
+.l-glass-app .c-nav__item[aria-selected="true"]:hover {
+  background: color-mix(in srgb, var(--accent) 96%, transparent);
 }
 .l-glass-app .c-nav__item[aria-selected="true"] .c-nav__icon,
-.l-glass-app .c-nav__item[aria-selected="true"] .c-nav__label {
-  color: var(--accent);
+.l-glass-app .c-nav__item[aria-selected="true"] .c-nav__label,
+.l-glass-app .c-nav__item[aria-selected="true"] .c-nav__count {
+  color: var(--text-on-accent);
+}
+.l-glass-app .c-nav__item[aria-selected="true"] .c-nav__badge {
+  background: rgb(255 255 255 / 0.24);
+  color: var(--text-on-accent);
 }
 .l-glass-app .c-nav__item[aria-selected="true"] .c-nav__label {
   font-weight: 500;
@@ -435,7 +447,7 @@
   inset: 0;
   z-index: 1;
 }
-.l-glass-app .c-topveil {
+.l-glass-app .c-topveil:not(.c-topveil--nav) {
   z-index: 2;
 }
 
@@ -905,11 +917,11 @@
   transform: translateX(var(--gd-ind-x, 0px));
   border-radius: var(--r-pill);
   corner-shape: round;
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface-control));
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
   box-shadow:
-    inset 0 1px 0 var(--line-highlight),
-    inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 28%, transparent),
-    0 1px 3px rgb(0 0 0 / 0.08);
+    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16),
+    0 2px 6px -2px rgb(var(--accent-rgb, 10 132 255) / 0.42);
   opacity: 0;
   transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
     width 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
@@ -918,6 +930,10 @@
 }
 .g-tabbar__list[data-ind-ready="true"] .g-tabbar__indicator {
   opacity: 1;
+}
+/* 展开/收起过渡期间关闭滑块自身的滞后 transition，改由 rAF 逐帧像素级锁定当前选中项，杜绝左右乱飘 */
+.g-tabbar__list[data-ind-tracking="true"] .g-tabbar__indicator {
+  transition: opacity 180ms ease !important;
 }
 .g-tabbar__item {
   position: relative;
@@ -948,8 +964,11 @@
 }
 .g-tabbar__item[aria-selected="true"] {
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text-on-accent);
   font-weight: 600;
+}
+.g-tabbar__item[aria-selected="true"]:hover {
+  color: var(--text-on-accent);
 }
 .g-tabbar__icon {
   display: inline-flex;
@@ -978,7 +997,7 @@
 .g-tabbar[data-minimized="true"] .g-tabbar__item {
   padding: 0 9px;
 }
-/* 右侧主强调动作：accent tint 玻璃纯圆 44×44 */
+/* 右侧主强调动作：accent tint 玻璃纯圆 44×44（保留强调色底与高亮光学，不被镜片透明规则清空） */
 .g-glass-surface.g-tabbar__prominent-glass {
   width: 44px;
   height: 44px;
@@ -986,17 +1005,19 @@
   padding: 0;
   border-radius: 50% !important;
   corner-shape: round !important;
-  background-color: color-mix(in srgb, var(--accent) 88%, white 12%);
-  background-image: radial-gradient(
-    130% 80% at 50% 0%,
-    rgb(255 255 255 / 0.34),
-    transparent 70%
+  background-color: color-mix(in srgb, var(--accent) 90%, white 10%);
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.12) 2px,
+    transparent 6px,
+    transparent calc(100% - 4px),
+    rgb(255 255 255 / 0.14) 100%
   );
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.42),
-    inset 0 -1px 0 rgb(0 0 0 / 0.14),
-    0 0 0 0.5px rgb(0 0 0 / 0.10),
-    0 6px 18px -6px rgb(var(--accent-rgb, 10 132 255) / 0.5);
+    inset 0 1px 0 rgb(255 255 255 / 0.36),
+    inset 0 -1px 0 rgb(0 0 0 / 0.12),
+    0 6px 18px -6px rgb(var(--accent-rgb, 10 132 255) / 0.48);
   color: var(--text-on-accent);
 }
 .g-tabbar__prominent {
@@ -1032,6 +1053,7 @@
   width: 100%;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   overflow: hidden;
   border-radius: var(--r-xl);
   corner-shape: round;
@@ -1040,6 +1062,8 @@
   display: flex;
   align-items: center;
   gap: var(--s-3);
+  width: 100%;
+  box-sizing: border-box;
   padding: 0 var(--s-5);
   border-bottom: 0.5px solid var(--line);
   flex: none;
@@ -1193,11 +1217,21 @@
    正常 SVG 镜片模式下 CSS 表面完全透明（透明涂层在 filter 内部 FaceGrade 后、暗弧与高光前混合），
    不在 backdrop-filter 输出上盖任何半透漆或 inset 亮线；blur / solid 模式走下方原 CSS 曲线涂层兜底。
    ========================================================================== */
-:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .c-topveil {
-  /* 顶栏模糊/染纱若夹在胶囊与内容之间，胶囊会采到已模糊底而「一坨」；正常镜片模式下移除它，直接采贯穿内容 */
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .c-topveil:not(.c-topveil--nav) {
+  /* 未滚动时完全透明；滚动后由下方 [data-scrolled="1"] 浮现全高横向均匀模糊栏 */
+  height: var(--veil-h, var(--toolbar-h, 52px));
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .c-topveil:not(.c-topveil--nav)[data-scrolled="1"],
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .l-main[data-scrolled="1"] > .c-topveil:not(.c-topveil--nav) {
+  height: var(--veil-h, var(--toolbar-h, 52px));
+  background: rgb(var(--topveil-rgb) / var(--veil-tint, var(--topveil-a, 0.72)));
+  backdrop-filter: blur(var(--veil-blur, 8px)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--veil-blur, 8px)) saturate(150%);
+  mask-image: none;
+  -webkit-mask-image: none;
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) .l-app .l-main {
   /* .l-main 实色底（如 #1e1e20）会挡住壁纸，让镜片折射不到底层彩色内容 */
@@ -1209,32 +1243,88 @@
   background-image: none;
   box-shadow: 0 10px 26px -14px rgb(0 0 0 / calc(0.24 * var(--shadow-k, 1)));
   corner-shape: round;
+  /* 正常镜片模式下由 SVG filter 内的 covMap 精确裁切四弧水滴/圆角矩形，
+     移除外层 CSS clip-path: path(...) 以避免 Chromium/Skia 在大弧半径下静默丢弃整层 backdrop-filter。 */
+  clip-path: none !important;
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:is(
   .g-glass-surface, .c-menu, .c-combobox__panel, .c-popover, .c-glass-sheet,
-  .c-glass-panel, .c-glass-chrome, .c-toast, .c-dock__pill
+  .c-glass-panel, .c-glass-chrome, .c-toast, .c-dock__pill,
+  .c-slider__thumb, .c-rangeslider__thumb, .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill
 ) {
   backdrop-filter: var(--gd-lens-filter, blur(6px));
   -webkit-backdrop-filter: var(--gd-lens-filter, blur(6px));
+  backface-visibility: hidden;
+  will-change: backdrop-filter;
+}
+/* 独立 GPU 合成层：严禁覆盖滑块拇指的 `translate: -50% -50%` 居中定位 */
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:is(
+  .g-glass-surface, .c-menu, .c-combobox__panel, .c-popover, .c-glass-sheet,
+  .c-glass-panel, .c-glass-chrome, .c-toast, .c-dock__pill,
+  .c-sticky-bar[data-stuck="1"] .c-sticky-bar__pill
+):not(.c-slider__thumb, .c-rangeslider__thumb) {
+  translate: 0 0 0;
+}
+
+/* 胶囊智能反色（依据其下方真实背景亮度，仅反转前景图标/文字，不改变深浅模式与胶囊玻璃材质） */
+[data-gd-lens-mounted="true"][data-gd-contrast="dark"]:is(
+  .c-capsule,
+  .g-glass-surface[data-glass-kind="capsule"],
+  .g-glass-surface[data-glass-kind="dock"],
+  .c-dock__pill
+):not(.g-tabbar__prominent-glass) {
+  --text-primary: rgb(255 255 255 / 0.94);
+  --text-secondary: rgb(255 255 255 / 0.78);
+  --text-tertiary: rgb(255 255 255 / 0.56);
+  color: rgb(255 255 255 / 0.94);
+}
+[data-gd-lens-mounted="true"][data-gd-contrast="light"]:is(
+  .c-capsule,
+  .g-glass-surface[data-glass-kind="capsule"],
+  .g-glass-surface[data-glass-kind="dock"],
+  .c-dock__pill
+):not(.g-tabbar__prominent-glass) {
+  --text-primary: rgb(20 20 22 / 0.92);
+  --text-secondary: rgb(20 20 22 / 0.70);
+  --text-tertiary: rgb(20 20 22 / 0.50);
+  color: rgb(20 20 22 / 0.92);
+}
+[data-gd-lens-mounted="true"][data-gd-contrast] :is(.c-btn:not(.c-btn--primary), .c-iconbtn, .c-seg__item:not([aria-checked="true"]), .g-tabbar__item:not([aria-selected="true"])) {
+  color: var(--text-primary);
+}
+[data-gd-lens-mounted="true"][data-gd-contrast] .c-divider {
+  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].c-capsule {
-  box-shadow: 0 6px 20px -8px rgb(0 0 0 / calc(0.22 * var(--shadow-k, 1)));
+  box-shadow: 0 2px 10px -4px rgb(0 0 0 / calc(0.10 * var(--shadow-k, 1)));
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:is(.c-slider__thumb, .c-rangeslider__thumb) {
+  box-shadow: 0 2px 10px -2px rgb(0 0 0 / calc(0.28 * var(--shadow-k, 1)));
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].c-capsule::before {
   backdrop-filter: var(--gd-lens-filter, blur(6px));
   -webkit-backdrop-filter: var(--gd-lens-filter, blur(6px));
+  translate: 0 0 0;
+  backface-visibility: hidden;
+  will-change: backdrop-filter;
   background-color: transparent;
   background-image: none;
   box-shadow: none;
   border-radius: 0;
-  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
+  /* 精确四弧水滴轮廓由滤镜末尾 in covMap 负责；避免大弧 radius path() 触发 Skia 丢层 */
+  clip-path: none !important;
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].c-capsule::after {
   opacity: 0 !important;
 }
-:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:not(.c-capsule)::before {
-  /* 隐藏旧 ::before 外黑线/乘性压暗层，不在滤镜输出上叠旧层 */
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"]:not(.c-capsule):not(.g-glass-surface--interactive)::before {
+  /* 隐藏旧 ::before 外黑线/乘性压暗层，但保留交互式镜片的指针微光 shimmer */
   opacity: 0 !important;
+}
+:root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"].g-tabbar__prominent-glass {
+  /* 主强调圆钮保持 accent 实心质感，同时保留镜片内折射与高光 */
+  color: var(--text-on-accent);
+  box-shadow: 0 6px 18px -6px rgb(var(--accent-rgb, 10 132 255) / 0.52);
 }
 :root:not([data-gd-effects="blur"], [data-gd-effects="solid"]):not([data-gd-solid]) [data-gd-lens-mounted="true"] .c-menu__arrow {
   display: none;

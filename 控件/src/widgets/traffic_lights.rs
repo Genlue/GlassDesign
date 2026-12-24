@@ -101,7 +101,7 @@ fn Light(
         >
             <svg class="c-traffic__svg" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
                 <circle class="c-traffic__rim" cx="14" cy="14" r="13.5"></circle>
-                <circle class="c-traffic__body" cx="14" cy="14" r="13"></circle>
+                <circle class="c-traffic__body" cx="14" cy="14" r="13.9"></circle>
                 {busy.then(|| view! { <circle class="c-traffic__dot" cx="14" cy="14" r="5"></circle> })}
                 <g class="c-traffic__glyph">
                     <path

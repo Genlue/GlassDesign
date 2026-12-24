@@ -69,7 +69,8 @@
 /* 选中放在 hover 之后：悬停中的已选项不能丢掉选中底色。
    淡底而不是实心强调色 —— 项里往往还有副标题和图标，实心底会把层次吃掉。 */
 .c-collection__item[aria-selected="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
+  color: var(--text-on-accent);
 }
 
 /* 禁用：整体降透明度，并且彻底断掉指针命中（键盘由 roving tabindex 退出） */

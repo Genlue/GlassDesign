@@ -23,7 +23,7 @@
 
 .c-chip[aria-pressed="true"],
 .c-chip[aria-selected="true"] {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 92%, transparent);
   color: var(--text-on-accent);
 }
 

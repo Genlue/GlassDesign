@@ -97,24 +97,37 @@
   transition: none;
 }
 
-/* 刻度：和轨道同起同止，所以第 0 / 最后一根正好压在两端的拇指下面 */
+/* 刻度：位于轨道正下方，与轨道同起同止，层级低于按住放大的玻璃拇指 */
 .c-rangeslider__ticks {
   position: absolute;
-  top: 50%;
+  top: calc(50% + 6px);
   inset-inline: 0;
-  height: 0;
-  z-index: 3;
+  height: 6px;
+  z-index: 1;
   pointer-events: none;
 }
 
 .c-rangeslider__tick {
   position: absolute;
-  top: 50%;
-  width: 1px;
-  height: calc(var(--thumb-h) * 0.5);
-  transform: translate(-50%, -50%);
+  top: 0;
+  width: 2px;
+  height: 5px;
+  transform: translateX(-50%);
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--text-tertiary) 60%, transparent);
+  background: rgb(0 0 0 / 0.28);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.c-rangeslider__tick[data-active="1"] {
+  background: rgb(0 0 0 / 0.65);
+}
+
+[data-theme="dark"] .c-rangeslider__tick {
+  background: rgb(255 255 255 / 0.40);
+}
+
+[data-theme="dark"] .c-rangeslider__tick[data-active="1"] {
+  background: rgb(255 255 255 / 0.90);
 }
 
 /* 拇指的模糊半径要能过渡。注册成 <length> 才能插值 ——
@@ -139,43 +152,28 @@
   translate: -50% -50%;
   border-radius: var(--r-pill);
   overflow: hidden;
-  background:
-    /* 基础涂层：与其它七个面同一套 coating/coatingColor */
-    linear-gradient(
-      color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent),
-      color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--lg-coating) * 100%), transparent)
-    ),
-    radial-gradient(
-      115% 150% at var(--thumb-arc-x) 50%,
-      rgb(255 255 255 / 0) 44%,
-      rgb(255 255 255 / calc(0.8 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--rf, 1))) 53%,
-      rgb(255 255 255 / 0) 63%
-    ),
-    radial-gradient(
-      115% 150% at var(--thumb-arc-x) 50%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 0%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.42 * var(--lg-amount-k, 0.76) * var(--rf, 1))) 38%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / 0) 56%
-    ),
-    radial-gradient(
-      130% 115% at 50% 120%,
-      rgb(var(--slider-fill-rgb, var(--accent-rgb)) / calc(0.5 * var(--lg-amount-k, 0.76))),
-      transparent 64%
-    );
-  /* 纯模糊兜底；支持 SVG 时由 63-glass-svg.css 附加 url(#gd-glass-rthumb) */
+  --gd-c0: 0.08;
+  --gd-m1: -0.04;
+  --gd-dm: 0.08;
+  background-color: color-mix(in srgb, var(--lg-coating-color, rgb(var(--glass-rgb))) calc(var(--gd-veil-a, var(--lg-coating, 0.14)) * 100%), transparent);
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.14) 1px,
+    transparent 3px,
+    transparent calc(100% - 3px),
+    rgb(255 255 255 / 0.12) calc(100% - 1px),
+    rgb(255 255 255 / 0.22) 100%
+  );
+  clip-path: var(--droplet-clip, inset(0 round var(--r-pill)));
   backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   -webkit-backdrop-filter: blur(calc(var(--thumb-blur-px) * var(--glass-blur-k, 1)))
     saturate(calc(var(--lg-vibrancy) * 100%));
   box-shadow:
-    /* 触点影用令牌，和按钮 / 单值滑块同一档 */
     var(--shadow-thumb),
-    0 1.5px 4px rgb(0 0 0 / calc(0.26 * var(--shadow-k))),
-    0 0.5px 1px rgb(0 0 0 / calc(0.18 * var(--shadow-k))),
-    0 0 0 0.75px rgb(0 0 0 / calc(0.16 * var(--shadow-k))),
-    inset 0 1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)))),
-    inset 0 -1px 0 rgb(255 255 255 / calc(0.95 * var(--lg-css-stroke-alpha, var(--lg-stroke-alpha)) * var(--hl-bottom))),
-    inset 0 -1px 2px rgb(0 0 0 / calc(0.12 * var(--shadow-k)));
+    0 2px 6px rgb(0 0 0 / calc(0.22 * var(--shadow-k))),
+    0 0.5px 1.5px rgb(0 0 0 / calc(0.14 * var(--shadow-k)));
   transform-origin: 50% 50%;
   transform: scale(calc(var(--thumb-s, 1) * var(--thumb-scale, 1)));
   transition:

@@ -13,7 +13,7 @@ pub use appearance::AppearancePage;
 pub use basic::BasicPage;
 pub use data::DataPage;
 pub use forms::FormPage;
-pub use framework::FrameworkAppDemo;
+pub use framework::FrameworkPage;
 pub use nav::NavPage;
 pub use overlays::OverlayPage;
 pub use panels::PanelsPage;

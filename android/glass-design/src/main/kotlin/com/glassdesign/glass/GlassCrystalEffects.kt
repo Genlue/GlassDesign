@@ -159,6 +159,7 @@ class CrystalLayerBackdrop internal constructor(
      * during draw, so capture can never trigger recomposition/draw self-loops or block idle.
      */
     internal var bitmapSnapshot: android.graphics.Bitmap? = null
+    internal var bitmapRevision: Long = 0L
     internal var bitmapOriginInRoot: Offset = Offset.Zero
     internal var lastBitmapCaptureNs: Long = 0L
     internal var isCapturingBitmap: Boolean = false
@@ -244,7 +245,6 @@ fun Modifier.crystalBackdropSource(
                         }
                     }
                     drawLayer(backdrop.graphicsLayer)
-                    captureCrystalBitmapSnapshot(backdrop, intSize)
                 }
         }
     } else {
@@ -275,7 +275,6 @@ fun Modifier.crystalBackdropSource(
                     backdrop.isRecording = false
                 }
                 drawLayer(backdrop.graphicsLayer)
-                captureCrystalBitmapSnapshot(backdrop, intSize)
             }
     }
 
@@ -294,11 +293,11 @@ private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.captureCryst
     val now = System.nanoTime()
     val existing = backdrop.bitmapSnapshot
     val sizeMismatch = existing == null || existing.width != intSize.width || existing.height != intSize.height
-    if (!sizeMismatch && now - backdrop.lastBitmapCaptureNs < 80_000_000L) return
+    if (!sizeMismatch && now - backdrop.lastBitmapCaptureNs < 33_000_000L) return
 
     backdrop.isCapturingBitmap = true
     try {
-        val bmp = if (!sizeMismatch && existing != null) {
+        val bmp = if (!sizeMismatch) {
             existing
         } else {
             android.graphics.Bitmap.createBitmap(
@@ -324,6 +323,7 @@ private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.captureCryst
             drawContext.density = prevDensity
         }
         backdrop.bitmapOriginInRoot = origin
+        backdrop.bitmapRevision += 1L
         backdrop.lastBitmapCaptureNs = now
     } catch (t: Throwable) {
         // Record plain non-State timestamp to avoid retry storms; never write snapshot state.
@@ -443,50 +443,6 @@ fun Path.addBottomBarSquircle(
     val trCtrl = tr * controlRatio
     val brCtrl = br * controlRatio
     val blCtrl = bl * controlRatio
-
-    // 长条胶囊：在平滑轨道（strength > 0）时绘制四段圆弧 G1 严格相切的全边流线型微拱（1.8% 短边），
-    // 避免局部中段单独鼓起或肩部折角。
-    if (allFullRadius && strength > 0.01f) {
-        val minDim = min(width, height).coerceAtLeast(1f)
-        val aspectRatio = max(width, height) / minDim
-        val dropletFactor = ((aspectRatio - 1.15f) / 0.85f).coerceIn(0f, 1f)
-        val peak = minDim * 0.018f * dropletFactor
-        if (peak > 0.05f) {
-            val halfMinor = minDim * 0.5f
-            val endR = (halfMinor - peak).coerceAtLeast(1f)
-            val midX = offsetX + width * 0.5f
-            val midY = offsetY + height * 0.5f
-            if (width >= height) {
-                val leftCx = offsetX + endR
-                val rightCx = offsetX + width - endR
-                val halfSpan = (rightCx - leftCx) * 0.5f
-                if (halfSpan > 1f) {
-                    val rArc = (halfSpan * halfSpan + halfMinor * halfMinor - endR * endR) / (2f * (halfMinor - endR))
-                    val alphaDeg = (asin((halfSpan / max(rArc - endR, 0.001f)).coerceIn(0f, 0.999f)) * 180.0 / PI).toFloat()
-                    arcTo(Rect(midX - rArc, offsetY, midX + rArc, offsetY + 2f * rArc), -90f - alphaDeg, 2f * alphaDeg, true)
-                    arcTo(Rect(rightCx - endR, midY - endR, rightCx + endR, midY + endR), -90f + alphaDeg, 180f - 2f * alphaDeg, false)
-                    arcTo(Rect(midX - rArc, offsetY + height - 2f * rArc, midX + rArc, offsetY + height), 90f - alphaDeg, 2f * alphaDeg, false)
-                    arcTo(Rect(leftCx - endR, midY - endR, leftCx + endR, midY + endR), 90f + alphaDeg, 180f - 2f * alphaDeg, false)
-                    close()
-                    return
-                }
-            } else {
-                val topCy = offsetY + endR
-                val botCy = offsetY + height - endR
-                val halfSpan = (botCy - topCy) * 0.5f
-                if (halfSpan > 1f) {
-                    val rArc = (halfSpan * halfSpan + halfMinor * halfMinor - endR * endR) / (2f * (halfMinor - endR))
-                    val alphaDeg = (asin((halfSpan / max(rArc - endR, 0.001f)).coerceIn(0f, 0.999f)) * 180.0 / PI).toFloat()
-                    arcTo(Rect(offsetX + width - 2f * rArc, midY - rArc, offsetX + width, midY + rArc), -alphaDeg, 2f * alphaDeg, true)
-                    arcTo(Rect(midX - endR, botCy - endR, midX + endR, botCy + endR), alphaDeg, 180f - 2f * alphaDeg, false)
-                    arcTo(Rect(offsetX, midY - rArc, offsetX + 2f * rArc, midY + rArc), 180f - alphaDeg, 2f * alphaDeg, false)
-                    arcTo(Rect(midX - endR, topCy - endR, midX + endR, topCy + endR), 180f + alphaDeg, 180f - 2f * alphaDeg, false)
-                    close()
-                    return
-                }
-            }
-        }
-    }
 
     moveTo(offsetX + tl, offsetY)
     lineTo(offsetX + width - tr, offsetY)

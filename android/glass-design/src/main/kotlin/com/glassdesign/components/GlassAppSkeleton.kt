@@ -3,8 +3,10 @@ package com.glassdesign.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -14,6 +16,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -72,6 +76,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -87,9 +92,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.glassdesign.glass.GlassEffectContainer
 import com.glassdesign.glass.GlassSurfacePrimitive
+import com.glassdesign.glass.LocalCrystalBackdrop
+import com.glassdesign.glass.rememberAdaptiveGlassContentColor
 import com.glassdesign.glass.LocalInsideGlassSurface
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
+import com.glassdesign.glass.glassShape
 import com.glassdesign.icons.GlassIcon
 import com.glassdesign.theme.GlassLocale
 import com.glassdesign.theme.GlassTheme
@@ -716,6 +724,8 @@ data class GlassTabBarItem(
     val iconName: String? = null,
 )
 
+val LocalGlassBarMinimization = androidx.compose.runtime.compositionLocalOf<GlassBarMinimizationState?> { null }
+
 @Composable
 fun GlassTabBar(
     items: List<GlassTabBarItem>,
@@ -729,101 +739,361 @@ fun GlassTabBar(
     minimizationState: GlassBarMinimizationState? = null,
 ) {
     val colors = GlassTheme.colors
-    val effectiveMinimized = minimized || (minimizationState?.minimized == true)
-    val barScale by animateFloatAsState(
-        targetValue = if (effectiveMinimized) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "glassTabBarScale",
+    val ambientMin = LocalGlassBarMinimization.current
+    val externalMinimized = minimized || (minimizationState?.minimized == true) || (ambientMin?.minimized == true)
+    // Allow user to tap the collapsed single circle to expand back out without having to scroll up.
+    var userExpandedOverride by remember { mutableStateOf(false) }
+    LaunchedEffect(externalMinimized) {
+        if (!externalMinimized) userExpandedOverride = false
+    }
+    val effectiveMinimized = externalMinimized && !userExpandedOverride
+    val density = LocalDensity.current
+    val barDiameter = 52.dp
+    val gapDp = 10.dp
+    val hasProminent = prominentIconName != null && onProminentClick != null
+
+    // Continuous bouncy Q-elastic spring driving collapse/expand of pill width, left glide,
+    // inactive-tab fade, active-icon centering, and Search circle follow-along in lockstep.
+    val collapseProgress by animateFloatAsState(
+        targetValue = if (effectiveMinimized) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.60f, stiffness = 330f),
+        label = "tabBarCollapseSpring",
+    )
+    // Gentle jelly pulse peaking mid-transition (sin(pi * p)).
+    val jellyPulse = kotlin.math.sin((collapseProgress.coerceIn(0f, 1f)) * kotlin.math.PI).toFloat()
+
+    // Track per-tab bounds inside the expanded pill so the sliding selection capsule stays
+    // pixel-locked and smoothly springs with bouncy overshoot on tab select.
+    val tabBounds = remember { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
+    var naturalPillWidthPx by remember { mutableStateOf(0f) }
+    val activeItem = items.firstOrNull { it.id == selectedId } ?: items.firstOrNull()
+    val crystalBackdrop = LocalCrystalBackdrop.current
+    var pillCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    var searchCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    val pillAdaptiveFg = rememberAdaptiveGlassContentColor(
+        backdrop = crystalBackdrop,
+        targetCoords = pillCoords,
+        fallback = colors.textSecondary,
+    )
+    val searchAdaptiveFg = rememberAdaptiveGlassContentColor(
+        backdrop = crystalBackdrop,
+        targetCoords = searchCoords,
+        fallback = colors.textPrimary,
     )
 
-    GlassEffectContainer(modifier = modifier, spacing = 8.dp) {
-        GlassSurfacePrimitive(
-            kind = SurfaceKind.Capsule,
-            shape = glassCapsuleShape(),
-            modifier = Modifier.graphicsLayerCompat(barScale),
-            contentAlignment = Alignment.Center,
+    val targetBounds = tabBounds[selectedId]
+    val targetX = with(density) { (targetBounds?.left ?: 0f).toDp() }
+    val targetW = with(density) { (targetBounds?.width ?: 0f).toDp() }
+    val targetH = with(density) { (targetBounds?.height ?: 0f).toDp() }
+    val indX by animateDpAsState(
+        targetValue = targetX,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
+        label = "tabIndX",
+    )
+    val indW by animateDpAsState(
+        targetValue = targetW,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
+        label = "tabIndW",
+    )
+    val indStretch = (kotlin.math.abs((indX - targetX).value) / 70f).coerceIn(0f, 0.16f)
+
+    // Press Q-elastic bounce for Search button and collapsed circle.
+    val searchInteraction = remember { MutableInteractionSource() }
+    val searchPressed by searchInteraction.collectIsPressedAsState()
+    val searchScale by animateFloatAsState(
+        targetValue = if (searchPressed) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 460f),
+        label = "tabSearchPress",
+    )
+    val pillInteraction = remember { MutableInteractionSource() }
+    val pillPressed by pillInteraction.collectIsPressedAsState()
+    val pillPressScale by animateFloatAsState(
+        targetValue = if (pillPressed && effectiveMinimized) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 460f),
+        label = "tabPillPress",
+    )
+
+    // Authentic iOS 27 `tabBarMinimizeBehavior(.onScrollDown)` with full Q-elastic spring physics:
+    // - Both pill and detached Search circle share exact `barDiameter = 52dp` (radius `26dp`).
+    // - Single continuous morph glides pill LEFT to a 52x52 pure circle while the 52x52 Search
+    //   circle glides left in lockstep (`pillX + pillW + 10dp`) on every frame.
+    GlassEffectContainer(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        spacing = gapDp,
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(barDiameter),
         ) {
-            Row(
-                modifier = Modifier.padding(4.dp).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items.forEach { item ->
-                    val isSelected = item.id == selectedId
-                    val itemInteraction = remember { MutableInteractionSource() }
-                    val pressed by itemInteraction.collectIsPressedAsState()
-                    Row(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .semantics {
-                                contentDescription = item.label
-                                role = Role.Tab
-                            }
-                            .clip(glassCapsuleShape())
-                            .background(
-                                when {
-                                    isSelected -> colors.surfaceSelection
-                                    pressed -> colors.surfaceControlHover
-                                    else -> Color.Transparent
-                                },
-                            )
-                            .selectable(
-                                selected = isSelected,
-                                interactionSource = itemInteraction,
-                                indication = null,
-                                role = Role.Tab,
-                                onClick = { onSelect(item.id) },
-                            )
-                            .padding(horizontal = if (effectiveMinimized) 12.dp else 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (item.iconName != null) {
-                            GlassIcon(
-                                key = item.iconName,
-                                tint = if (isSelected) colors.accent else colors.textSecondary,
-                                size = 16.dp,
-                            )
-                        }
-                        if (!effectiveMinimized) {
+            val containerWPx = with(density) { maxWidth.toPx() }
+            val barDiameterPx = with(density) { barDiameter.toPx() }
+            val gapPx = with(density) { gapDp.toPx() }
+            val reservedForSearch = if (hasProminent) (barDiameterPx + gapPx) else 0f
+            val maxPillW = (containerWPx - reservedForSearch).coerceAtLeast(barDiameterPx)
+            val fallbackExpandedPillW = (items.size * with(density) { 74.dp.toPx() } + with(density) { 8.dp.toPx() })
+                .coerceIn(barDiameterPx, maxPillW)
+            val expandedPillW = if (naturalPillWidthPx > barDiameterPx) {
+                naturalPillWidthPx.coerceAtMost(maxPillW)
+            } else {
+                fallbackExpandedPillW
+            }
+            val totalExpandedW = expandedPillW + reservedForSearch
+            val expandedStartXPx = ((containerWPx - totalExpandedW) * 0.5f).coerceAtLeast(0f)
+
+            val p = collapseProgress
+            // Allow gentle Q-elastic overshoot while keeping positive dimensions.
+            val currentPillW = (expandedPillW + (barDiameterPx - expandedPillW) * p).coerceAtLeast(barDiameterPx * 0.88f)
+            val currentPillX = (expandedStartXPx * (1f - p)).coerceAtLeast(0f)
+            val currentSearchX = currentPillX + currentPillW + gapPx
+
+            val expandedContentAlpha = (1f - p * 1.65f).coerceIn(0f, 1f)
+            val collapsedIconAlpha = ((p - 0.30f) / 0.45f).coerceIn(0f, 1f)
+
+            // Hidden one-shot natural width measure row (runs only while naturalPillWidthPx == 0).
+            if (naturalPillWidthPx <= 0f) {
+                Row(
+                    modifier = Modifier
+                        .graphicsLayer { alpha = 0f }
+                        .padding(4.dp)
+                        .onGloballyPositioned { coords ->
+                            val w = coords.size.width.toFloat() + with(density) { 8.dp.toPx() }
+                            if (w > 1f) naturalPillWidthPx = w
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items.forEach { item ->
+                        Column(
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Text(
                                 text = item.label,
-                                color = if (isSelected) colors.accent else colors.textSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
                 }
             }
-        }
 
-        if (prominentIconName != null && onProminentClick != null) {
+            // Tab pill (continuous Q-elastic morph: expanded pill ↔ 52x52 pure circle on the LEFT).
             Box(
                 modifier = Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .minimumInteractiveComponentSize()
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = prominentContentDescription
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onProminentClick,
-                    ),
-                contentAlignment = Alignment.Center,
+                    .offset { androidx.compose.ui.unit.IntOffset(currentPillX.toInt(), 0) }
+                    .width(with(density) { currentPillW.toDp() })
+                    .height(barDiameter)
+                    .onGloballyPositioned { pillCoords = it }
+                    .graphicsLayer {
+                        val jx = 1f + jellyPulse * 0.07f
+                        val jy = 1f - jellyPulse * 0.05f
+                        scaleX = jx * pillPressScale
+                        scaleY = jy * pillPressScale
+                    },
             ) {
                 GlassSurfacePrimitive(
                     kind = SurfaceKind.Capsule,
-                    shape = CircleShape,
-                    interactive = true,
+                    shape = glassCapsuleShape(),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(44.dp),
                 ) {
-                    GlassIcon(key = prominentIconName, tint = colors.textPrimary, size = 18.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(glassCapsuleShape())
+                            .padding(4.dp)
+                            .selectableGroup(),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        // Expanded sliding accent indicator + all stacked tabs.
+                        if (expandedContentAlpha > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = expandedContentAlpha },
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (targetBounds != null && indW > 0.dp && targetH > 0.dp) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = indX)
+                                            .width(indW)
+                                            .height(targetH)
+                                            .graphicsLayer {
+                                                scaleX = 1f + indStretch
+                                                scaleY = 1f - indStretch * 0.45f
+                                            }
+                                            .clip(glassCapsuleShape())
+                                            .background(colors.accent.copy(alpha = if (colors.isDark) 0.90f else 0.92f))
+                                            .border(
+                                                0.5.dp,
+                                                Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.30f),
+                                                glassCapsuleShape(),
+                                            ),
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    items.forEach { item ->
+                                        val isSelected = item.id == selectedId
+                                        val itemInteraction = remember { MutableInteractionSource() }
+                                        val itemPressed by itemInteraction.collectIsPressedAsState()
+                                        val itemScale by animateFloatAsState(
+                                            targetValue = if (itemPressed) 0.88f else 1f,
+                                            animationSpec = spring(dampingRatio = 0.46f, stiffness = 460f),
+                                            label = "tabItemPress_${item.id}",
+                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .graphicsLayer {
+                                                    scaleX = itemScale
+                                                    scaleY = itemScale
+                                                }
+                                                .onGloballyPositioned { coords ->
+                                                    if (p < 0.05f) {
+                                                        val pos = coords.positionInParent()
+                                                        val r = androidx.compose.ui.geometry.Rect(
+                                                            left = pos.x,
+                                                            top = pos.y,
+                                                            right = pos.x + coords.size.width.toFloat(),
+                                                            bottom = pos.y + coords.size.height.toFloat(),
+                                                        )
+                                                        val prev = tabBounds[item.id]
+                                                        if (prev == null ||
+                                                            kotlin.math.abs(prev.left - r.left) > 0.5f ||
+                                                            kotlin.math.abs(prev.width - r.width) > 0.5f ||
+                                                            kotlin.math.abs(prev.height - r.height) > 0.5f
+                                                        ) {
+                                                            tabBounds[item.id] = r
+                                                        }
+                                                    }
+                                                }
+                                                .semantics {
+                                                    contentDescription = item.label
+                                                    role = Role.Tab
+                                                }
+                                                .clip(glassCapsuleShape())
+                                                .selectable(
+                                                    selected = isSelected,
+                                                    enabled = !effectiveMinimized,
+                                                    interactionSource = itemInteraction,
+                                                    indication = null,
+                                                    role = Role.Tab,
+                                                    onClick = { onSelect(item.id) },
+                                                ),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            if (item.iconName != null) {
+                                                GlassIcon(
+                                                    key = item.iconName,
+                                                    tint = if (isSelected) colors.textOnAccent else pillAdaptiveFg.copy(alpha = 0.78f),
+                                                    size = 18.dp,
+                                                )
+                                            }
+                                            Text(
+                                                text = item.label,
+                                                color = if (isSelected) colors.textOnAccent else pillAdaptiveFg.copy(alpha = 0.82f),
+                                                fontSize = 10.sp,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Collapsed single pure-circle active icon (tap to expand back out with Q-bounce).
+                        if (collapsedIconAlpha > 0.01f && activeItem != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        alpha = collapsedIconAlpha
+                                        val s = 0.68f + 0.32f * collapsedIconAlpha
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                    .clip(CircleShape)
+                                    .background(colors.accent.copy(alpha = if (colors.isDark) 0.90f else 0.92f))
+                                    .border(
+                                        0.5.dp,
+                                        Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.30f),
+                                        CircleShape,
+                                    )
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = activeItem.label
+                                    }
+                                    .clickable(
+                                        interactionSource = pillInteraction,
+                                        indication = null,
+                                        onClick = {
+                                            userExpandedOverride = true
+                                            minimizationState?.minimized = false
+                                            ambientMin?.minimized = false
+                                        },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (activeItem.iconName != null) {
+                                    GlassIcon(
+                                        key = activeItem.iconName,
+                                        tint = colors.textOnAccent,
+                                        size = 20.dp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Detached 52x52 pure-circle Search button gliding LEFT in lockstep with the pill.
+            if (hasProminent) {
+                Box(
+                    modifier = Modifier
+                        .offset { androidx.compose.ui.unit.IntOffset(currentSearchX.toInt(), 0) }
+                        .size(barDiameter)
+                        .onGloballyPositioned { searchCoords = it }
+                        .graphicsLayer {
+                            val jx = 1f + jellyPulse * 0.06f
+                            val jy = 1f - jellyPulse * 0.045f
+                            scaleX = jx * searchScale
+                            scaleY = jy * searchScale
+                        }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = prominentContentDescription
+                        }
+                        .clickable(
+                            interactionSource = searchInteraction,
+                            indication = null,
+                            onClick = onProminentClick,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlassSurfacePrimitive(
+                        kind = SurfaceKind.Capsule,
+                        shape = glassCapsuleShape(),
+                        interactive = true,
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(barDiameter),
+                    ) {
+                        GlassIcon(key = prominentIconName, tint = searchAdaptiveFg, size = 20.dp)
+                    }
                 }
             }
         }
@@ -934,13 +1204,7 @@ fun GlassCommandPalette(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-        ),
-    ) {
+    val paletteContent: @Composable () -> Unit = {
         LaunchedEffect(Unit) {
             if (!didFocus) {
                 runCatching { focusRequester.requestFocus() }.onSuccess { didFocus = true }
@@ -950,7 +1214,7 @@ fun GlassCommandPalette(
             modifier = Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent(::handleKeyEvent)
-                .background(Color.Black.copy(alpha = 0.28f))
+                .background(Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.24f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -960,9 +1224,9 @@ fun GlassCommandPalette(
         ) {
             GlassSurfacePrimitive(
                 kind = SurfaceKind.Sheet,
-                shape = RoundedCornerShape(GlassGeneratedTokens.Radii.lg),
+                shape = glassShape(GlassGeneratedTokens.Radii.xl),
                 modifier = Modifier
-                    .padding(top = 84.dp, start = 16.dp, end = 16.dp)
+                    .padding(top = 88.dp, start = 16.dp, end = 16.dp)
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .clickable(
@@ -972,30 +1236,51 @@ fun GlassCommandPalette(
                     ),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .heightIn(min = 54.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (query.isEmpty()) {
-                            Text(text = resolvedPlaceholder, color = colors.textTertiary, fontSize = 15.sp)
-                        }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp),
-                            cursorBrush = SolidColor(colors.accent),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                                .onGloballyPositioned {
-                                    if (!didFocus) {
-                                        runCatching { focusRequester.requestFocus() }.onSuccess { didFocus = true }
-                                    }
-                                },
+                        GlassIcon(
+                            key = GlassGeneratedTokens.IconKey.SEARCH,
+                            tint = colors.textSecondary,
+                            size = 18.dp,
                         )
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (query.isEmpty()) {
+                                Text(text = resolvedPlaceholder, color = colors.textTertiary, fontSize = 15.sp)
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp),
+                                cursorBrush = SolidColor(colors.accent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                                    .onGloballyPositioned {
+                                        if (!didFocus) {
+                                            runCatching { focusRequester.requestFocus() }.onSuccess { didFocus = true }
+                                        }
+                                    },
+                            )
+                        }
+                        if (query.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceControl)
+                                    .clickable { query = "" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                GlassIcon(key = GlassGeneratedTokens.IconKey.X, tint = colors.textSecondary, size = 14.dp)
+                            }
+                        }
                     }
                     Box(
                         modifier = Modifier
@@ -1005,7 +1290,7 @@ fun GlassCommandPalette(
                     )
                     if (filtered.isEmpty()) {
                         Box(
-                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            modifier = Modifier.fillMaxWidth().padding(28.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(text = resolvedEmpty, color = colors.textTertiary, fontSize = 13.sp)
@@ -1015,17 +1300,18 @@ fun GlassCommandPalette(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 320.dp)
-                                .padding(6.dp),
+                                .heightIn(max = 360.dp)
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             itemsIndexed(filtered, key = { _, item -> item.id }) { _, item ->
                                 val isActive = item.id == activeId
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .clip(RoundedCornerShape(GlassGeneratedTokens.Radii.sm))
-                                        .background(if (isActive) colors.surfaceSelection else Color.Transparent)
+                                        .heightIn(min = 50.dp)
+                                        .clip(glassShape(GlassGeneratedTokens.Radii.md))
+                                        .background(if (isActive) colors.accent.copy(alpha = 0.92f) else Color.Transparent)
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
@@ -1037,29 +1323,29 @@ fun GlassCommandPalette(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.weight(1f),
                                     ) {
                                         if (item.iconName != null) {
                                             GlassIcon(
                                                 key = item.iconName,
-                                                tint = if (isActive) colors.accent else colors.textSecondary,
-                                                size = 15.dp,
+                                                tint = if (isActive) colors.textOnAccent else colors.textSecondary,
+                                                size = 16.dp,
                                             )
                                         }
-                                        Column {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                 text = item.title,
-                                                color = colors.textPrimary,
+                                                color = if (isActive) colors.textOnAccent else colors.textPrimary,
                                                 fontSize = 14.sp,
-                                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             if (!item.subtitle.isNullOrEmpty()) {
                                                 Text(
                                                     text = item.subtitle,
-                                                    color = colors.textTertiary,
+                                                    color = if (isActive) colors.textOnAccent.copy(alpha = 0.82f) else colors.textTertiary,
                                                     fontSize = 12.sp,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
@@ -1069,7 +1355,19 @@ fun GlassCommandPalette(
                                     }
                                     if (!item.shortcut.isNullOrEmpty()) {
                                         Spacer(Modifier.width(8.dp))
-                                        Text(text = item.shortcut, color = colors.textTertiary, fontSize = 12.sp)
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(glassCapsuleShape())
+                                                .background(if (isActive) Color.White.copy(alpha = 0.22f) else colors.surfaceControl)
+                                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                        ) {
+                                            Text(
+                                                text = item.shortcut,
+                                                color = if (isActive) colors.textOnAccent else colors.textTertiary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1077,6 +1375,23 @@ fun GlassCommandPalette(
                     }
                 }
             }
+        }
+    }
+
+    // Prefer in-window rendering whenever a GlassBackdropStage is present so the palette inherits
+    // live GPU `stageCrystalBackdrop` and displays genuine frosted AppleGlass-17 blur over the page.
+    if (LocalCrystalBackdrop.current != null) {
+        BackHandler(enabled = open, onBack = onDismiss)
+        paletteContent()
+    } else {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true,
+            ),
+        ) {
+            paletteContent()
         }
     }
 }
