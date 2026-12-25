@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -572,6 +573,9 @@ internal fun Modifier.appleGlassSurface(
     val contentLayer = rememberGraphicsLayer()
     val density = LocalDensity.current
     var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Value-typed root position state so moving/collapsing surfaces (e.g. TabBar Search circle,
+    // sliding drawers, scrolling chips) invalidate drawWithContent and resample the live backdrop.
+    var positionInRoot by remember { mutableStateOf(Offset.Zero) }
 
     val shadowModifier = if (elevationShadow && shadowElevation > 0.dp) {
         Modifier.shadow(
@@ -590,9 +594,13 @@ internal fun Modifier.appleGlassSurface(
         .onGloballyPositioned { coords ->
             if (coords.isAttached) {
                 selfCoords = coords
+                positionInRoot = coords.positionInRoot()
             }
         }
         .drawWithContent {
+            // Read positionInRoot during draw so any offset/collapse animation resamples the backdrop.
+            @Suppress("UNUSED_EXPRESSION")
+            positionInRoot
             val instance = shaderInstance
             val dstCoords = selfCoords
 
