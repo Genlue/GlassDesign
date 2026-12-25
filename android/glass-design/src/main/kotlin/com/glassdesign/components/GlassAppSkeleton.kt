@@ -928,10 +928,17 @@ fun GlassTabBar(
                                                 scaleY = 1f - indStretch * 0.45f
                                             }
                                             .clip(glassCapsuleShape())
-                                            .background(colors.accent.copy(alpha = if (colors.isDark) 0.90f else 0.92f))
+                                            .background(
+                                                if (colors.isDark) Color.White.copy(alpha = 0.16f)
+                                                else Color.White.copy(alpha = 0.86f),
+                                            )
                                             .border(
-                                                0.5.dp,
-                                                Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.30f),
+                                                0.6.dp,
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    0.0f to Color.White.copy(alpha = if (colors.isDark) 0.44f else 0.72f),
+                                                    0.5f to Color.White.copy(alpha = 0.08f),
+                                                    1.0f to Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.30f),
+                                                ),
                                                 glassCapsuleShape(),
                                             ),
                                     )
@@ -997,13 +1004,13 @@ fun GlassTabBar(
                                             if (item.iconName != null) {
                                                 GlassIcon(
                                                     key = item.iconName,
-                                                    tint = if (isSelected) colors.textOnAccent else pillAdaptiveFg.copy(alpha = 0.78f),
+                                                    tint = if (isSelected) colors.textPrimary else pillAdaptiveFg.copy(alpha = 0.72f),
                                                     size = 18.dp,
                                                 )
                                             }
                                             Text(
                                                 text = item.label,
-                                                color = if (isSelected) colors.textOnAccent else pillAdaptiveFg.copy(alpha = 0.82f),
+                                                color = if (isSelected) colors.textPrimary else pillAdaptiveFg.copy(alpha = 0.76f),
                                                 fontSize = 10.sp,
                                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                                 maxLines = 1,
@@ -1027,10 +1034,17 @@ fun GlassTabBar(
                                         scaleY = s
                                     }
                                     .clip(CircleShape)
-                                    .background(colors.accent.copy(alpha = if (colors.isDark) 0.90f else 0.92f))
+                                    .background(
+                                        if (colors.isDark) Color.White.copy(alpha = 0.16f)
+                                        else Color.White.copy(alpha = 0.86f),
+                                    )
                                     .border(
-                                        0.5.dp,
-                                        Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.30f),
+                                        0.6.dp,
+                                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                                            0.0f to Color.White.copy(alpha = if (colors.isDark) 0.44f else 0.72f),
+                                            0.5f to Color.White.copy(alpha = 0.08f),
+                                            1.0f to Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.30f),
+                                        ),
                                         CircleShape,
                                     )
                                     .semantics {
@@ -1051,7 +1065,7 @@ fun GlassTabBar(
                                 if (activeItem.iconName != null) {
                                     GlassIcon(
                                         key = activeItem.iconName,
-                                        tint = colors.textOnAccent,
+                                        tint = colors.textPrimary,
                                         size = 20.dp,
                                     )
                                 }

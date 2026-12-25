@@ -143,7 +143,7 @@ fun GlassButton(
     }
     val fg = when (variant) {
         ButtonVariant.Primary, ButtonVariant.Danger -> colors.textOnAccent
-        ButtonVariant.Tonal -> colors.accent
+        ButtonVariant.Tonal -> colors.textPrimary
         ButtonVariant.Plain, ButtonVariant.Default -> colors.textPrimary
     }
     val shape = glassCapsuleShape()

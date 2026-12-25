@@ -105,7 +105,7 @@ fun GlassField(
             if (value.isEmpty() && placeholder.isNotEmpty()) {
                 Text(
                     text = placeholder,
-                    color = colors.textQuaternary,
+                    color = colors.textTertiary,
                     fontSize = GlassGeneratedTokens.Typography.fs13,
                 )
             }
@@ -179,7 +179,7 @@ fun GlassTextArea(
         if (value.isEmpty() && placeholder.isNotEmpty()) {
             Text(
                 text = placeholder,
-                color = colors.textQuaternary,
+                color = colors.textTertiary,
                 fontSize = GlassGeneratedTokens.Typography.fs13,
             )
         }
