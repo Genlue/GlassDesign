@@ -1815,34 +1815,18 @@ fun GlassLiquidBottomTabs(
     }
 
     val shellGlassMod = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
-        Modifier.liquidGlass(
-            backdrop = backdrop,
+        Modifier.glassSurface(
+            surface = SurfaceKind.Dock,
             shape = barShape,
-            blurRadius = 8.dp,
-            refractionHeight = 16.dp,
-            refractionAmount = 20.dp,
-            tint = configuredTint,
-            vibrancySaturation = GlassTheme.optics.tierFor(SurfaceKind.Capsule).saturate.toFloat().coerceIn(0.8f, 2.6f),
-            drawShadow = true,
-            highlightAlpha = if (isDark) 0.78f else 0.65f,
+            crystalBackdrop = backdrop,
+            elevationShadow = true,
         )
     } else if (useLiveBackdrop) {
-        Modifier.restrainedLiquidGlass(
+        Modifier.glassSurface(
+            surface = SurfaceKind.Dock,
+            shape = barShape,
             backdrop = stageBackdrop,
-            shape = { barShape },
-            tint = configuredTint,
-            blurRadius = 8.dp,
-            refractionHeight = 16.dp,
-            refractionAmount = 20.dp,
-            intensity = glassIntensity,
-            fullRefraction = fullRefraction,
-            isDark = isDark,
-            shadow = Shadow(
-                radius = 16.dp,
-                offset = DpOffset(0.dp, 4.dp),
-                color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.12f),
-                alpha = 0.65f,
-            ),
+            elevationShadow = true,
         )
     } else {
         Modifier.liquidGlassSurface(
@@ -2073,7 +2057,7 @@ fun GlassLiquidBottomTabs(
                                     chromaticAberration = true,
                                 )
                             },
-                            highlight = { if (isDark) Highlight.Default else null },
+                            highlight = null,
                             onDrawSurface = {
                                 val p = pressProgress
                                 val outline = barShape.createOutline(size, layoutDirection, this)
@@ -2082,6 +2066,16 @@ fun GlassLiquidBottomTabs(
                                         0.0f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.16f) * p),
                                         0.6f to Color.Transparent,
                                     ),
+                                )
+                                drawOutline(
+                                    outline = outline,
+                                    brush = Brush.verticalGradient(
+                                        0.0f to Color.White.copy(alpha = (if (isDark) 0.28f else 0.48f) * p),
+                                        0.28f to Color.Transparent,
+                                        0.72f to Color.Transparent,
+                                        1.0f to Color.White.copy(alpha = (if (isDark) 0.28f else 0.48f) * p),
+                                    ),
+                                    style = Stroke(width = 0.9.dp.toPx()),
                                 )
                                 if (!isDark) {
                                     drawOutline(
@@ -2250,34 +2244,18 @@ fun GlassLiquidVerticalDock(
     }
 
     val shellGlassMod = if (backdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback) {
-        Modifier.liquidGlass(
-            backdrop = backdrop,
+        Modifier.glassSurface(
+            surface = SurfaceKind.Dock,
             shape = barShape,
-            blurRadius = 8.dp,
-            refractionHeight = 16.dp,
-            refractionAmount = 20.dp,
-            tint = configuredTint,
-            vibrancySaturation = GlassTheme.optics.tierFor(SurfaceKind.Capsule).saturate.toFloat().coerceIn(0.8f, 2.6f),
-            drawShadow = true,
-            highlightAlpha = if (isDark) 0.78f else 0.65f,
+            crystalBackdrop = backdrop,
+            elevationShadow = true,
         )
     } else if (useLiveBackdrop) {
-        Modifier.restrainedLiquidGlass(
+        Modifier.glassSurface(
+            surface = SurfaceKind.Dock,
+            shape = barShape,
             backdrop = stageBackdrop,
-            shape = { barShape },
-            tint = configuredTint,
-            blurRadius = 8.dp,
-            refractionHeight = 16.dp,
-            refractionAmount = 20.dp,
-            intensity = glassIntensity,
-            fullRefraction = fullRefraction,
-            isDark = isDark,
-            shadow = Shadow(
-                radius = 16.dp,
-                offset = DpOffset(0.dp, 4.dp),
-                color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.12f),
-                alpha = 0.65f,
-            ),
+            elevationShadow = true,
         )
     } else {
         Modifier.liquidGlassSurface(
@@ -2549,7 +2527,7 @@ fun GlassLiquidVerticalDock(
                                     chromaticAberration = true,
                                 )
                             },
-                            highlight = { if (isDark) Highlight.Default else null },
+                            highlight = null,
                             onDrawSurface = {
                                 val p = pressProgress
                                 val outline = barShape.createOutline(size, layoutDirection, this)
@@ -2558,6 +2536,16 @@ fun GlassLiquidVerticalDock(
                                         0.0f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.16f) * p),
                                         0.6f to Color.Transparent,
                                     ),
+                                )
+                                drawOutline(
+                                    outline = outline,
+                                    brush = Brush.verticalGradient(
+                                        0.0f to Color.White.copy(alpha = (if (isDark) 0.28f else 0.48f) * p),
+                                        0.28f to Color.Transparent,
+                                        0.72f to Color.Transparent,
+                                        1.0f to Color.White.copy(alpha = (if (isDark) 0.28f else 0.48f) * p),
+                                    ),
+                                    style = Stroke(width = 0.9.dp.toPx()),
                                 )
                                 if (!isDark) {
                                     drawOutline(

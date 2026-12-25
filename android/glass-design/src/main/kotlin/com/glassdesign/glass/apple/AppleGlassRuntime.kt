@@ -343,60 +343,42 @@ half4 main(float2 fragCoord) {
     float depth = -d;
     float2 n = field.yz;
     float2 bgLocal = fragCoord + uBgOffsetPx;
-    bool isCircle = (uKind > 1.5 && uKind < 2.5);
+    // Unified GlassTabBar (AppleGlass-17) optical path for ALL glass surfaces:
+    // - Always runs dual-ray refraction (inner -25dp + outer bevel +16dp @ 0.60 opacity).
+    // - Always uses the exact top & bottom specular highlight and perimeter edge darkening
+    //   (no per-kind circle 360° or thumb highlight overrides).
     bool isThumb = (uKind > 2.5);
-
-    // Real AppleGlass-17 dual-ray refraction (inner -25dp + outer bevel +16dp @ 0.60 opacity).
-    // Low optical pre-blur (2.5-3.5dp) keeps glass crystal-clear instead of milky frosted blur.
     float innerDisp = nativeGlassDisplacement(d, nativeAtlasLensParameters.x, nativeAtlasLensParameters.y);
     float4 bgSample = float4(content.eval(bgLocal + n * innerDisp));
     float3 baseColor = (bgSample.a > 0.001) ? (bgSample.rgb / bgSample.a) : float3(0.0);
 
-    if (!isThumb) {
-        float outerOpacity = 0.60 * clamp((d + pointScale) / max(pointScale, 0.0001), 0.0, 1.0);
-        if (outerOpacity > 0.001) {
-            float outerDisp = nativeGlassDisplacement(d, nativeAtlasLensParameters.z, nativeAtlasLensParameters.w);
-            baseColor = mix(baseColor, nativeGlassTap(bgLocal + n * outerDisp), outerOpacity);
-        }
+    float outerOpacity = 0.60 * clamp((d + pointScale) / max(pointScale, 0.0001), 0.0, 1.0);
+    if (outerOpacity > 0.001) {
+        float outerDisp = nativeGlassDisplacement(d, nativeAtlasLensParameters.z, nativeAtlasLensParameters.w);
+        float4 outerSample = float4(content.eval(bgLocal + n * outerDisp));
+        float3 outerColor = (outerSample.a > 0.001) ? (outerSample.rgb / outerSample.a) : baseColor;
+        baseColor = mix(baseColor, outerColor, outerOpacity);
     }
 
     float3 faceColor = isThumb ? mix(baseColor, faceFill.rgb, faceFill.a * bgSample.a) : appleGlassFaceColor(baseColor);
 
-    // Smooth C1 perimeter edge darkening (aligned with SwiftUI 27 & Windows droplet.rs):
-    // - Pure circle Dark: NO side black lines (eliminates vertical-oval pinch illusion).
-    // - Pure circle Light: uniform 360° whisper gray hairline.
-    // - Capsule/Rect/Thumb: soft side arcs, minimal top/bottom.
+    // Exact GlassTabBar C1 perimeter edge darkening across all shapes (including circles and thumbs).
     float sideW = smoothstep(0.28, 0.95, abs(n.x));
     float edgeIn = smoothstep(-0.9 * pointScale, 0.2 * pointScale, depth);
     float edgeOut = 1.0 - smoothstep(0.55 * pointScale, 1.65 * pointScale, depth);
     float rimSmooth = edgeIn * edgeOut;
-    float edgeAlpha = 0.0;
-    if (isCircle) {
-        edgeAlpha = (uIsDark > 0.5) ? 0.0 : (rimSmooth * 0.14);
-    } else if (isThumb) {
-        edgeAlpha = (uIsDark > 0.5) ? (rimSmooth * (0.28 + 0.44 * sideW)) : (rimSmooth * (0.14 + 0.24 * sideW));
-    } else if (uIsDark > 0.5) {
-        edgeAlpha = rimSmooth * sideW * 0.42;
-    } else {
-        edgeAlpha = rimSmooth * (0.09 + 0.09 * sideW);
-    }
+    float edgeAlpha = (uIsDark > 0.5)
+        ? (rimSmooth * sideW * 0.42)
+        : (rimSmooth * (0.09 + 0.09 * sideW));
     faceColor = mix(faceColor, float3(0.0), clamp(edgeAlpha, 0.0, 0.85));
 
-    // Smooth C1 edge-hugging specular highlight (top & bottom crescent, or 360° balanced on circle).
-    float topBotW = isCircle
-        ? (0.48 + 0.52 * smoothstep(0.0, 0.90, abs(n.y)))
-        : (isThumb ? smoothstep(0.0, 0.72, abs(n.y)) : smoothstep(0.0, 0.85, abs(n.y)));
+    // Exact GlassTabBar C1 top & bottom specular highlight across all shapes.
+    float topBotW = smoothstep(0.0, 0.85, abs(n.y));
     float hlAlpha = 0.0;
-    if (isThumb) {
-        float hlIn = smoothstep(-0.6 * pointScale, 0.28 * pointScale, depth);
-        float hlDecay = exp(-max(depth - 0.28 * pointScale, 0.0) / (1.35 * pointScale));
-        float peak = (uIsDark > 0.5) ? 0.68 : 0.76;
-        hlAlpha = hlIn * peak * hlDecay * topBotW;
-    } else if (uIsDark > 0.5) {
+    if (uIsDark > 0.5) {
         float hlIn = smoothstep(-0.8 * pointScale, 0.25 * pointScale, depth);
         float hlDecay = exp(-max(depth - 0.25 * pointScale, 0.0) / (1.05 * pointScale));
-        float peak = isCircle ? 0.24 : 0.28;
-        hlAlpha = hlIn * peak * hlDecay * topBotW;
+        hlAlpha = hlIn * 0.28 * hlDecay * topBotW;
     } else {
         float hlIn = smoothstep(0.25 * pointScale, 1.15 * pointScale, depth);
         float hlDecay = exp(-max(depth - 1.15 * pointScale, 0.0) / (0.85 * pointScale));
@@ -407,7 +389,7 @@ half4 main(float2 fragCoord) {
     float outAlpha = isThumb
         ? clamp(max(bgSample.a, max(faceFill.a, max(edgeAlpha, hlAlpha))), 0.0, 1.0)
         : 1.0;
-    // Where Thumb has empty backdrop (bgSample.a == 0), tint with whisper veil/rim/specular only.
+    // Where Thumb samples transparent backdrop around a track, render the identical glass veil/rim/top-bottom highlight.
     if (isThumb && bgSample.a <= 0.001) {
         float3 glassTint = mix(faceFill.rgb, float3(0.0), clamp(edgeAlpha, 0.0, 0.85));
         glassTint = mix(glassTint, float3(1.0), clamp(hlAlpha, 0.0, 0.88));
@@ -528,16 +510,11 @@ internal class AppleGlassShaderInstance private constructor(
             shader.setFloatUniform("uDropletEnds2", e[8], e[9], e[10], e[11])
             shader.setFloatUniform("uDropletEnds3", e[12], e[13], e[14], e[15])
         }
-        val isThumb = kindCode > 2.5f
         val halfHPx = (min(spec.widthPx, spec.heightPx) * 0.5f).coerceAtLeast(1f)
-        // Exact AppleGlass-17 refraction lens parameters (12.5dp inner @ -25dp, 16dp outer @ +16dp).
-        // Thumb stays bounded (< halfH) so slider tracks/ticks never fold or tear.
-        val innerH = if (isThumb) (halfHPx * 0.72f) else (AppleGlassOpticalTuning.refractionLensHeightDp * d)
-        val innerAmt = if (isThumb) {
-            -(halfHPx * 0.46f).coerceIn(2.5f * d, 4.2f * d)
-        } else {
-            -(AppleGlassOpticalTuning.innerAmountDp * d).coerceAtMost(halfHPx * 1.15f)
-        }
+        // Exact GlassTabBar (AppleGlass-17) refraction lens parameters for all surfaces.
+        // Inner amount stays bounded by halfHPx * 1.15 so small controls never fold.
+        val innerH = AppleGlassOpticalTuning.refractionLensHeightDp * d
+        val innerAmt = -(AppleGlassOpticalTuning.innerAmountDp * d).coerceAtMost(halfHPx * 1.15f)
         shader.setFloatUniform(
             "nativeAtlasLensParameters",
             1f / innerH.coerceAtLeast(1f),
@@ -587,6 +564,9 @@ internal fun Modifier.appleGlassSurface(
     shadowColor: Color,
     edgeFillColor: Color,
     kindCode: Float = if (capsuleCorner) 1f else 0f,
+    largePanelVeilColor: Color = veilColor,
+    largePanelVeilAlpha: Float = veilAlpha,
+    largePanelBlurDp: Float = 2.6f,
 ): Modifier = composed {
     val outlineCache = remember { CachedCrystalOutline() }
     val contentLayer = rememberGraphicsLayer()
@@ -639,9 +619,8 @@ internal fun Modifier.appleGlassSurface(
             val drewShader = if (canSampleGpu) {
                 try {
                     val isThumb = kindCode > 2.5f
-                    val isSheet = kindCode < 0.5f && min(size.width, size.height) > 120f * density.density
                     // Full 26dp margin so AppleGlass-17's -25dp refraction displacement samples real backdrop pixels.
-                    val padPx = ceil((if (isThumb) 8f else 26f) * density.density).coerceAtLeast(4f)
+                    val padPx = ceil(26f * density.density).coerceAtLeast(4f)
                     val paddedSize = IntSize(
                         width = (size.width + padPx * 2f).roundToInt().coerceAtLeast(2),
                         height = (size.height + padPx * 2f).roundToInt().coerceAtLeast(2),
@@ -665,6 +644,9 @@ internal fun Modifier.appleGlassSurface(
 
                     val isCircleShape = (capsuleCorner && kotlin.math.abs(size.width - size.height) <= 1.5f)
                     val resolvedKind = if (isThumb) 3f else if (isCircleShape || kindCode in 1.5f..2.5f) 2f else kindCode
+                    val isLargePanel = kindCode < 0.5f && min(size.width, size.height) >= 96f * density.density
+                    val effectiveVeilColor = if (isLargePanel) largePanelVeilColor else veilColor
+                    val effectiveVeilAlpha = if (isLargePanel) largePanelVeilAlpha else veilAlpha
                     instance.updateUniforms(
                         widthPx = size.width,
                         heightPx = size.height,
@@ -675,18 +657,13 @@ internal fun Modifier.appleGlassSurface(
                         cornerRadiusPx = cornerPx,
                         density = density.density,
                         isDark = isDark,
-                        veilAlpha = veilAlpha,
-                        veilColor = veilColor,
+                        veilAlpha = effectiveVeilAlpha,
+                        veilColor = effectiveVeilColor,
                         dropletMode = capsuleCorner,
                         kindCode = resolvedKind,
                     )
-                    // Crisp AppleGlass-17 optical blur (NOT heavy 8.5dp milky frosted blur!):
-                    // Capsules/tab bar: 2.6dp crystal clarity; Panels/sheets: 4.2dp legible glass; Thumb: 0f razor sharp.
-                    val hwBlurPx = when {
-                        isThumb -> 0f
-                        isSheet -> 4.2f * density.density
-                        else -> 2.6f * density.density
-                    }
+                    // Exact GlassTabBar AppleGlass-17 optical blur (2.6dp); gently frosted on large panels for readability.
+                    val hwBlurPx = (if (isLargePanel) largePanelBlurDp else 2.6f) * density.density
                     contentLayer.renderEffect = instance.createRenderEffect(hwBlurPx).asComposeRenderEffect()
                     clipPath(outlinePath) {
                         translate(left = -padPx, top = -padPx) {

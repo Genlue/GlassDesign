@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
+import com.glassdesign.glass.glassSurface
 import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
@@ -129,41 +130,12 @@ fun GlassToastHost(
                     MessageTone.Warning -> GlassGeneratedTokens.IconKey.TRIANGLE_ALERT to colors.warning
                     MessageTone.Danger -> GlassGeneratedTokens.IconKey.X_CIRCLE to colors.danger
                 }
-                val stageBackdrop = GlassTheme.backdrop
-                val resolvedTier = GlassTheme.resolvedTier
-                val intensity = GlassTheme.optics.glassIntensity.coerceIn(0.2f, 1.4f)
                 val toastShape = glassCapsuleShape()
-                val useLiveGlass = stageBackdrop != null && resolvedTier != ResolvedGlassTier.SolidFallback
-                val toastTint = if (useLiveGlass) {
-                    colors.glassRgb.copy(alpha = if (colors.isDark) 0.56f else 0.66f)
-                } else {
-                    colors.surfaceControlSolid.copy(alpha = 0.94f)
-                }
-                val toastMod = if (useLiveGlass) {
-                    Modifier.restrainedLiquidGlass(
-                        backdrop = stageBackdrop,
-                        shape = { toastShape },
-                        tint = toastTint,
-                        blurRadius = 10.dp,
-                        refractionHeight = 12.dp,
-                        refractionAmount = 16.dp,
-                        intensity = intensity,
-                        fullRefraction = resolvedTier == ResolvedGlassTier.FullRefraction,
-                        isDark = colors.isDark,
-                        shadow = Shadow(
-                            radius = 14.dp,
-                            offset = DpOffset(0.dp, 3.dp),
-                            color = Color.Black.copy(alpha = if (colors.isDark) 0.30f else 0.12f),
-                            alpha = 0.65f,
-                        ),
-                    )
-                } else {
-                    Modifier.liquidGlassSurface(
-                        shape = toastShape,
-                        tint = toastTint,
-                        highlightAlpha = if (colors.isDark) 0.78f else 0.65f,
-                    )
-                }
+                val toastMod = Modifier.glassSurface(
+                    surface = SurfaceKind.Toast,
+                    shape = toastShape,
+                    elevationShadow = true,
+                )
                 Row(
                     modifier = Modifier
                         .then(toastMod)

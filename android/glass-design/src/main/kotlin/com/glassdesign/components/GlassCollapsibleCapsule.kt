@@ -281,11 +281,10 @@ fun GlassCollapsibleCapsule(
     // 展开/收缩中段产生微妙的液滴表面张力拉伸（横向微拉、纵向微收），起止精确回归 1.0
     val liquidPulse = sin(morphProgress.coerceIn(0f, 1f) * PI).toFloat()
 
-    // Route uniformly through glassSurface (AppleGlass-17 AGSL on API 33+, consistent fallback below).
+    // Route uniformly through glassSurface (exact GlassTabBar AppleGlass-17 material, no heavy tint override).
     val glassMod = Modifier.glassSurface(
         surface = SurfaceKind.Capsule,
         shape = shape,
-        tint = tint,
         elevationShadow = true,
     )
 

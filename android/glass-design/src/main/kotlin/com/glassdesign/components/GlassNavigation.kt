@@ -416,8 +416,7 @@ fun GlassTabs(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .clip(shape)
-            .liquidGlassSurface(shape = shape, tint = colors.surfaceWell)
+            .glassSurface(surface = SurfaceKind.Capsule, shape = shape, elevationShadow = false)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,

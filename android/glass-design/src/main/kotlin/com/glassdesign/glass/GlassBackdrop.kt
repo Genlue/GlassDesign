@@ -318,7 +318,7 @@ fun Modifier.restrainedLiquidGlass(
     intensity: Float = 1f,
     fullRefraction: Boolean = true,
     isDark: Boolean = true,
-    highlight: Highlight? = if (isDark) Highlight.Default else null,
+    highlight: Highlight? = null,
     shadow: Shadow? = null,
     saturate: Float? = null,
 ): Modifier {
@@ -634,33 +634,31 @@ fun Modifier.glassSurface(
     }
     if (appleShaderInstance != null && crystalLayerBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val isThumb = surface == SurfaceKind.Thumb
-        // Neutral veil aligned with SwiftUI 27 & Windows svg_lens calibration (zero blue cast).
-        val isSheetOrPanel = surface == SurfaceKind.Sheet || surface == SurfaceKind.Panel || surface == SurfaceKind.Menu
-        // True AppleGlass-17 faceFill tint (NOT heavy milky frosted paint!):
-        // Dark:  nearly clear neutral smoked tint (0.04 on capsules/dock, 0.42 on sheets/panels)
-        // Light: whisper crisp white glass (0.20 on capsules/dock, 0.52 on sheets/panels)
-        val defaultVeil = when {
-            isThumb && isDark -> Color(210f / 255f, 214f / 255f, 222f / 255f, 1f)
-            isThumb -> Color(248f / 255f, 248f / 255f, 250f / 255f, 1f)
-            isSheetOrPanel && isDark -> Color(30f / 255f, 32f / 255f, 36f / 255f, 1f)
-            isSheetOrPanel -> Color(255f / 255f, 255f / 255f, 255f / 255f, 1f)
-            else -> Color(255f / 255f, 255f / 255f, 255f / 255f, 1f)
-        }
-        val veilColor = tint ?: defaultVeil
-        val effectiveVeilAlpha = when {
-            isThumb -> if (isDark) 0.12f else 0.10f
-            tint != null -> tint.alpha
-            surface == SurfaceKind.Sheet -> if (isDark) 0.42f else 0.52f
-            surface == SurfaceKind.Menu -> if (isDark) 0.36f else 0.44f
-            surface == SurfaceKind.Panel -> if (isDark) 0.28f else 0.36f
-            surface == SurfaceKind.Toast -> if (isDark) 0.30f else 0.38f
-            // Capsules, Dock, Chrome: true AppleGlass-17 clear lens (0.00 Dark / 0.20 Light!)
-            else -> if (isDark) 0.04f else 0.20f
-        }
+        // Exact GlassTabBar (AppleGlass-17) material across ALL glass surfaces:
+        // Dark: clear neutral glass (0.04 white veil), Light: crisp white glass (0.20 white veil).
+        // Explicit chromatic tints (e.g. primary/danger buttons, active switch track) preserve their hue & alpha.
+        val veilColor = tint ?: Color.White
+        val effectiveVeilAlpha = tint?.alpha ?: if (isDark) 0.04f else 0.20f
+        val isCapsuleShape = surface.defaultUsesCapsule() || shape is GlassDropletCapsuleShape || shape == androidx.compose.foundation.shape.CircleShape
         val kindCode = when {
             isThumb -> 3f
-            surface.defaultUsesCapsule() || shape is GlassDropletCapsuleShape -> 1f
+            isCapsuleShape -> 1f
             else -> 0f
+        }
+        val isReadabilityPanel = tint == null && (surface == SurfaceKind.Sheet || surface == SurfaceKind.Menu || surface == SurfaceKind.Panel)
+        val largePanelVeilColor = if (isReadabilityPanel) {
+            if (isDark) Color(28f / 255f, 30f / 255f, 34f / 255f, 1f) else Color.White
+        } else {
+            veilColor
+        }
+        val largePanelVeilAlpha = if (isReadabilityPanel) {
+            when (surface) {
+                SurfaceKind.Sheet -> if (isDark) 0.58f else 0.72f
+                SurfaceKind.Menu -> if (isDark) 0.50f else 0.62f
+                else -> if (isDark) 0.44f else 0.56f
+            }
+        } else {
+            effectiveVeilAlpha
         }
         val edgeFill = colors.wallpaperStops.firstOrNull() ?: colors.surfaceWindow
         return this.appleGlassSurface(
@@ -670,13 +668,16 @@ fun Modifier.glassSurface(
             isDark = isDark,
             veilAlpha = effectiveVeilAlpha,
             veilColor = veilColor,
-            capsuleCorner = surface.defaultUsesCapsule() || shape is GlassDropletCapsuleShape,
+            capsuleCorner = isCapsuleShape,
             fallbackCornerRadius = cornerRadius,
             elevationShadow = shadowSpec != null,
             shadowElevation = shadowSpec?.radius ?: 0.dp,
             shadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.12f),
             edgeFillColor = edgeFill,
             kindCode = kindCode,
+            largePanelVeilColor = largePanelVeilColor,
+            largePanelVeilAlpha = largePanelVeilAlpha,
+            largePanelBlurDp = if (isReadabilityPanel) 5.0f else 2.6f,
         )
     }
 

@@ -472,30 +472,22 @@ fun GlassFrameworkApp(
                     overlayContent = {
                         if (topBar != null) {
                             val veilHeight = statusTop + if (topBarHeightDp > 0.dp) topBarHeightDp else 64.dp
-                            val topVeilBackdrop = rememberCrystalLayerBackdrop()
-                            val hasStageBlur = GlassTheme.resolvedTier != ResolvedGlassTier.SolidFallback &&
-                                LocalCrystalBackdrop.current != null &&
-                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                             FrameworkUniformTopVeil(
                                 height = veilHeight,
-                                outputBackdrop = if (hasStageBlur) topVeilBackdrop else null,
+                                outputBackdrop = null,
                                 modifier = Modifier.align(Alignment.TopCenter),
                             )
-                            // Route topBar capsules to sample `topVeilBackdrop` (the ALREADY
-                            // blurred & tinted uniform veil layer), never raw page content underneath.
-                            CompositionLocalProvider(
-                                LocalCrystalBackdrop provides if (hasStageBlur) topVeilBackdrop else LocalCrystalBackdrop.current,
+                            // Keep topBar capsules sampling the exact same live stageCrystalBackdrop
+                            // as the bottom floating GlassTabBar (identical glass clarity & refraction).
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = statusTop)
+                                    .onSizeChanged { size ->
+                                        topBarHeightDp = with(density) { size.height.toDp() }
+                                    },
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .padding(top = statusTop)
-                                        .onSizeChanged { size ->
-                                            topBarHeightDp = with(density) { size.height.toDp() }
-                                        },
-                                ) {
-                                    topBar()
-                                }
+                                topBar()
                             }
                         }
 

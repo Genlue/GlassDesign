@@ -91,11 +91,13 @@ import com.glassdesign.glass.SurfaceKind
 import com.glassdesign.glass.buildCrystalOutlinePath
 import androidx.compose.ui.graphics.takeOrElse
 import com.glassdesign.glass.LocalAdaptiveGlassContentColor
+import com.glassdesign.glass.crystalBackdropSource
 import com.glassdesign.glass.glassCapsuleShape
 import com.glassdesign.glass.glassShape
 import com.glassdesign.glass.glassSurface
 import com.glassdesign.glass.interactiveHighlight
 import com.glassdesign.glass.liquidGlassSurface
+import com.glassdesign.glass.rememberCrystalLayerBackdrop
 import com.glassdesign.glass.rememberLiquidPressState
 import com.glassdesign.glass.restrainedLiquidGlass
 import com.glassdesign.icons.GlassIcon
@@ -173,10 +175,16 @@ fun GlassButton(
                     if (variant == ButtonVariant.Plain) {
                         Modifier
                     } else {
-                        Modifier.liquidGlassSurface(
+                        Modifier.glassSurface(
+                            surface = SurfaceKind.Capsule,
                             shape = shape,
-                            tint = bg,
-                            highlightAlpha = if (variant == ButtonVariant.Primary || variant == ButtonVariant.Danger) 1.20f else 0.95f,
+                            tint = when (variant) {
+                                ButtonVariant.Primary -> colors.accent.copy(alpha = 0.78f)
+                                ButtonVariant.Danger -> colors.danger.copy(alpha = 0.78f)
+                                ButtonVariant.Tonal -> colors.accentSoft
+                                else -> null
+                            },
+                            elevationShadow = false,
                         )
                     },
                 )
@@ -234,7 +242,17 @@ fun GlassButton(
                 .clip(glassCapsuleShape())
                 .then(
                     if (variant == ButtonVariant.Plain) Modifier
-                    else Modifier.liquidGlassSurface(shape = glassCapsuleShape(), tint = bg, highlightAlpha = 0.95f),
+                    else Modifier.glassSurface(
+                        surface = SurfaceKind.Capsule,
+                        shape = glassCapsuleShape(),
+                        tint = when (variant) {
+                            ButtonVariant.Primary -> colors.accent.copy(alpha = 0.78f)
+                            ButtonVariant.Danger -> colors.danger.copy(alpha = 0.78f)
+                            ButtonVariant.Tonal -> colors.accentSoft
+                            else -> null
+                        },
+                        elevationShadow = false,
+                    ),
                 )
                 .clickable(
                     enabled = !disabled,
@@ -322,10 +340,15 @@ fun GlassIconButton(
                     if (variant == IconButtonVariant.Plain) {
                         Modifier
                     } else {
-                        Modifier.liquidGlassSurface(
+                        Modifier.glassSurface(
+                            surface = SurfaceKind.Capsule,
                             shape = shape,
-                            tint = bg,
-                            highlightAlpha = if (variant == IconButtonVariant.On) 1.22f else 0.95f,
+                            tint = when (variant) {
+                                IconButtonVariant.On -> colors.accent.copy(alpha = 0.78f)
+                                IconButtonVariant.Tonal -> colors.accentSoft
+                                else -> null
+                            },
+                            elevationShadow = false,
                         )
                     },
                 ),
@@ -443,17 +466,28 @@ fun GlassSwitch(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GlassGeneratedTokens.Spacing.s4),
     ) {
+        val switchTrackBackdrop = rememberCrystalLayerBackdrop()
+        val switchTrackTint = if (animatedFraction > 0.01f) {
+            onTrackColor.copy(alpha = (if (!disabled) 0.76f else 0.36f) * animatedFraction)
+        } else {
+            null
+        }
         Box(
             modifier = Modifier
-                .size(width = trackWidth, height = trackHeight)
-                .clip(CircleShape)
-                .liquidGlassSurface(
-                    shape = CircleShape,
-                    tint = trackColor,
-                    highlightAlpha = 0.85f + 0.35f * animatedFraction,
-                ),
+                .size(width = trackWidth, height = trackHeight),
             contentAlignment = Alignment.CenterStart,
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .crystalBackdropSource(backdrop = switchTrackBackdrop, enabled = true, staticKey = null)
+                    .glassSurface(
+                        surface = SurfaceKind.Capsule,
+                        shape = CircleShape,
+                        tint = switchTrackTint,
+                        elevationShadow = false,
+                    ),
+            )
             Box(
                 modifier = Modifier
                     .padding(horizontal = trackPadding)
@@ -470,13 +504,25 @@ fun GlassSwitch(
                         ambientColor = Color.Black.copy(alpha = 0.18f),
                         spotColor = Color.Black.copy(alpha = 0.24f),
                     )
-                    .liquidGlassSurface(
+                    .glassSurface(
+                        surface = SurfaceKind.Thumb,
                         shape = CircleShape,
-                        tint = thumbTint,
-                        highlightAlpha = 1.35f + 0.45f * lensProgress,
-                        borderWidth = (0.8f + 0.35f * lensProgress).dp,
+                        crystalBackdrop = switchTrackBackdrop,
+                        elevationShadow = false,
                     ),
-            )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = (1f - lensProgress) * if (!disabled) 0.96f else 0.65f }
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color(0xFFFAFBFC), Color(0xFFF1F2F5), Color(0xFFE4E6EB)),
+                            ),
+                        ),
+                )
+            }
         }
         if (!label.isNullOrBlank()) {
             Text(
@@ -692,7 +738,6 @@ fun GlassSegmented(
     val barModifier = Modifier.glassSurface(
         surface = SurfaceKind.Capsule,
         shape = outerShape,
-        tint = outerFill,
         elevationShadow = true,
     )
 
@@ -965,7 +1010,7 @@ fun GlassSegmented(
                                     chromaticAberration = true,
                                 )
                             },
-                            highlight = { if (isDark) Highlight.Default else null },
+                            highlight = null,
                             onDrawSurface = {
                                 val p = pressProgress
                                 val outline = outerShape.createOutline(size, layoutDirection, this)
@@ -974,6 +1019,16 @@ fun GlassSegmented(
                                         0.0f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.18f) * p),
                                         0.6f to Color.Transparent,
                                     ),
+                                )
+                                drawOutline(
+                                    outline = outline,
+                                    brush = Brush.verticalGradient(
+                                        0.0f to Color.White.copy(alpha = (if (isDark) 0.28f else 0.48f) * p),
+                                        0.28f to Color.Transparent,
+                                        0.72f to Color.Transparent,
+                                        1.0f to Color.White.copy(alpha = (if (isDark) 0.28f else 0.48f) * p),
+                                    ),
+                                    style = Stroke(width = 0.9.dp.toPx()),
                                 )
                                 if (!isDark) {
                                     drawOutline(
@@ -1071,11 +1126,11 @@ fun GlassChip(
     ) {
         Row(
             modifier = Modifier
-                .clip(shape)
-                .liquidGlassSurface(
+                .glassSurface(
+                    surface = SurfaceKind.Capsule,
                     shape = shape,
-                    tint = bg,
-                    highlightAlpha = if (selected) 1.24f else 0.92f,
+                    tint = if (selected) colors.accent.copy(alpha = 0.78f) else null,
+                    elevationShadow = false,
                 )
                 .padding(start = 11.dp, end = if (removable) 6.dp else 11.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
